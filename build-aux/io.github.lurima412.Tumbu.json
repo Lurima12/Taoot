@@ -1,0 +1,55 @@
+{
+  "app-id": "io.github.lurima412.Tumbu",
+  "runtime": "org.gnome.Platform",
+  "runtime-version": "51",
+  "sdk": "org.gnome.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
+  "command": "tumbu",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=dri",
+    "--device=usb",
+    "--share=network",
+    "--socket=pulseaudio"
+  ],
+  "build-options": {
+    "append-path": "/usr/lib/sdk/rust-stable/bin",
+    "env": {
+      "CARGO_HOME": "/run/build/tumbu/cargo"
+    }
+  },
+  "modules": [
+    {
+      "name": "tumbu",
+      "buildsystem": "simple",
+      "build-commands": [
+        "cargo build --release --locked --offline",
+        "install -Dm755 target/release/tumbu /app/bin/tumbu",
+        "install -Dm644 data/io.github.lurima412.Tumbu.desktop /app/share/applications/io.github.lurima412.Tumbu.desktop",
+        "install -Dm644 data/io.github.lurima412.Tumbu.metainfo.xml /app/share/metainfo/io.github.lurima412.Tumbu.metainfo.xml",
+        "install -Dm644 data/io.github.lurima412.Tumbu.gschema.xml /app/share/glib-2.0/schemas/io.github.lurima412.Tumbu.gschema.xml",
+        "glib-compile-schemas /app/share/glib-2.0/schemas",
+        "install -Dm644 data/icons/hicolor/scalable/apps/io.github.lurima412.Tumbu.svg /app/share/icons/hicolor/scalable/apps/io.github.lurima412.Tumbu.svg",
+        "install -Dm644 LICENSE /app/share/licenses/io.github.lurima412.Tumbu/LICENSE"
+      ],
+      "sources": [
+        "cargo-sources.json",
+        {
+          "type": "dir",
+          "path": "..",
+          "skip": [
+            "target",
+            "build-dir",
+            ".flatpak-builder",
+            "repo",
+            ".git"
+          ]
+        }
+      ]
+    }
+  ]
+}

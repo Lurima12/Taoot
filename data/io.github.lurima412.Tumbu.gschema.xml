@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.lurima412.Tumbu" path="/io/github/lurima412/Tumbu/">
+    <key name="window-width" type="i">
+      <default>1000</default>
+      <summary>Window width</summary>
+      <description>Last window width in pixels.</description>
+    </key>
+    <key name="window-height" type="i">
+      <default>700</default>
+      <summary>Window height</summary>
+      <description>Last window height in pixels.</description>
+    </key>
+  </schema>
+</schemalist>

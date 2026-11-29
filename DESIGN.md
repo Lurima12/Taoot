@@ -1,0 +1,150 @@
+# DESIGN.md — Tumbu: what the user receives
+
+## Goals and principles
+- **P1 Native first:** libadwaita widgets, GNOME HIG, follow system light/dark and accent. No custom theme.
+- **P2 scrcpy stays the engine:** the app builds CLI arguments and launches scrcpy; it never re-implements mirroring.
+- **P3 Parity over simplification:** every scrcpy option is reachable; friendly controls for common ones, raw args for the rest.
+- **P4 Phone at hand:** mockup + details live in the collapsible left sidebar next to every page; one click hides it.
+- **P5 No hidden commands:** the exact command is always visible ("Show command") and copyable.
+- **P6 Fail visibly:** every adb/scrcpy failure shows a human cause plus raw stderr.
+
+## Requirements
+| ID | Requirement | Source: stated / chosen / inferred (needs confirming) |
+| --- | --- | --- |
+| R1 | GUI for scrcpy in Rust + GTK4 + libadwaita, GNOME-native look | stated |
+| R2 | All scrcpy features available (every option reachable, raw-args fallback) | stated |
+| R3 | Built-in terminal for adb commands | stated |
+| R4 | Android device mockup (static illustration, phone or tablet) inside a collapsible left sidebar | stated |
+| R5 | Detailed phone information in that same sidebar | stated |
+| R6 | Connect over USB cable | stated |
+| R7 | Connect wirelessly (pair, connect, switch USB -> Wi-Fi) | stated |
+| R8 | Sideload APK by drag and drop (flagship) | stated |
+| R9 | Flatpak; local bundle/own repo first, Flathub later | stated + chosen |
+| R10 | UI text English only; strings i18n-ready | chosen |
+| R11 | Mirror = separate scrcpy window; app is launcher + controls | chosen |
+| R12 | Several devices listed; one selected; one phone and one mirroring session at a time | stated |
+| R13 | Sidebar and each info group collapsible; state remembered | stated |
+
+## Key features (must exist in v1)
+| ID | Feature | Reqs | Milestone |
+| --- | --- | --- | --- |
+| F1 | Device list: live USB add/remove, states ready/unauthorized/offline, several devices | R6, R12 | M2 |
+| F2 | Guided setup: empty state, USB-debugging steps, missing adb/scrcpy and sandbox-permission warnings | R6, R9 | M1-M2 |
+| F3 | Wireless: pair by code, connect, switch USB -> Wi-Fi, auto-discover (mDNS), reconnect saved devices | R7 | M6 |
+| F4 | Mirror launcher: Start/Stop, scrcpy's own window, session log, no orphan processes | R11 | M4 |
+| F5 | Full scrcpy options UI + presets + raw args + command preview | R2 | M5 |
+| F6 | Device sidebar: static phone/tablet illustration + detailed info, collapsible, state remembered | R4, R5, R13 | M3 |
+| F7 | APK drag-and-drop install: queue, progress, readable errors, optional flags | R8 | M7 |
+| F8 | ADB terminal: command console, history, destructive-command confirm (no interactive shell in v1) | R3 | M8 |
+| F9 | Logs: per-session scrcpy/adb output, copy, clear | R2 | M4 |
+| F10 | Native GNOME UX: adaptive layout, light/dark, shortcuts (Ctrl+N, Ctrl+Return, F9), toasts, About | R1 | M0, M9 |
+| F11 | Flatpak: scrcpy + adb provisioned, least-privilege sandbox, `.flatpak` bundle | R9 | M0-M1, M9 |
+
+Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous mirroring sessions, embedded video, file push on drop, split APK/XAPK, quick-toggle bar, screenshots, Windows/macOS, rooting, file/package manager, Flathub submission, telemetry.
+
+## Window and navigation
+`AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
+- **Left sidebar** (collapsible): top = device list + "Add device"; below = the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. Default width TBD at M3.
+- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar.
+- **Narrow (~360 px):** the sidebar collapses (`AdwBreakpoint`) and slides in from the left as an overlay when [Sidebar] is pressed.
+
+## Wireframes (ASCII, structure only)
+**W1 — wide, sidebar open.** `v` expanded, `>` collapsed. Mockup is a static illustration (phone shown; tablet variant below).
+```
++------------------------------------------------------------------------------+
+| [Sidebar] Tumbu          Mirror | Terminal | Logs          [Menu]            |
++------------------------+-----------------------------------------------------+
+| DEVICES                | Mirror                                              |
+| > My phone        USB   | [> Start mirroring]  [Stop]                         |
+|   Example Phone    Wi-Fi  |                                                     |
+| [+ Add device]         | Video                                           [v] |
+| ---------------------- |   Max size   [1024          ]                       |
+|      .---------.       |   Bit rate   [8M            ]                       |
+|      | (o)     |       |   Codec      [h264        v ]                       |
+|      |  phone  |       | Audio                                           [>] |
+|      |         |       | Camera                                          [>] |
+|      '---------'       | Control                                         [>] |
+| My phone   USB  85%     | Recording                                       [>] |
+| [Refresh]              | Window                                          [>] |
+| v Device               | Advanced                                        [>] |
+|    Model   My phone     |                                                     |
+|    Serial  ABC123      | scrcpy -s ABC123 -m 1024 ...                        |
+| > System               | [Show command] [Copy] [Presets v]                   |
+| > Display              |                                                     |
+| > Hardware             |                                                     |
+| > Battery              |                                                     |
+| > Storage / Network    |                                                     |
++------------------------+-----------------------------------------------------+
+```
+**W2 — sidebar collapsed** (content takes the full width).
+```
++------------------------------------------------------------------------------+
+| [Sidebar] Tumbu          Mirror | Terminal | Logs          [Menu]            |
++------------------------------------------------------------------------------+
+| Mirror   [> Start mirroring]  [Stop]                                         |
+| (options use the full width; [Sidebar] re-opens the sidebar)                 |
++------------------------------------------------------------------------------+
+```
+**W3 — narrow:** content (left); sidebar overlay opened with [S] (right).
+```
++----------------------------+   +----------------------------+
+| [S] Tumbu               [M]|   | [S] Tumbu               [M]|
++----------------------------+   +------------------+---------+
+| Mirror | Terminal | Logs   |   | > My phone   USB  |:::::::::|
+| [> Start mirroring]        |   |  .-------.       |:::::::::|
+| Video                 [>]  |   |  | (o)   |       |:::::::::|
+| Audio                 [>]  |   |  '-------'       |:::::::::|
+| Control               [>]  |   | v Device > System|:::::::::|
++----------------------------+   +------------------+---------+
+```
+
+## Screens
+| ID | Screen | Content |
+| --- | --- | --- |
+| S0 | Empty state | `AdwStatusPage` "Connect your phone": enable Developer options + USB debugging; buttons "Add device", "Pair wirelessly"; mockup/info hidden |
+| S1 | Add device dialog | `AdwDialog`: discovered devices (mDNS), Pair (IP:port + code), Connect (IP:port), "Switch a USB device to wireless" |
+| S2 | Device card + info | Mockup and info groups under the device list (below) |
+| S3 | Mirror | scrcpy options, presets, command preview, Start/Stop |
+| S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
+| S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
+
+### S2 Device card + info, in the left sidebar (R4, R5, R13)
+- **Mockup** (top): static, brand-free illustration; no screenshot, no live image. Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices). Caption: name, USB/Wi-Fi, battery. [Refresh] reloads info.
+- **Info** below, one `AdwExpanderRow` per group, each row copyable: Device (name, model, manufacturer, serial) · System (Android version, API level, build, security patch) · Display (resolution, density, refresh rate) · Hardware (CPU ABI, RAM) · Battery (level, charging, temperature) · Storage (used/total) · Network (connection, IP). Device starts expanded.
+- Values come from `adb shell getprop`, `wm size`, `wm density`, `dumpsys battery`, `df`, `/proc/meminfo`; names vary by Android version, so **verify per field** and show "Unavailable" rather than fail.
+- No device selected: a "No device" placeholder replaces mockup + info.
+
+### S3 Mirror (R2, R11)
+Top: **Start mirroring** (suggested action; disabled while a session runs) / **Stop**. Then `AdwExpanderRow` groups (approx; regenerate the real matrix from the bundled `scrcpy --help` in M5):
+**Video** (size, bit rate, fps, codec, encoder, crop, orientation, display, virtual/flex display, hwdec) · **Audio** (source, codec, bit rate, mute, duplication) · **Camera** (id, facing, size, zoom) · **Control** (no control, keyboard/mouse mode, gamepad, OTG, screen off, stay awake, keep active, power off on close, show touches) · **Recording** (file, format, no playback, time limit, v4l2 sink: needs a sandbox permission, see States) · **Window** (title, borderless, on top, fullscreen, position/size, no window, background) · **Connection** (serial, USB/TCP, `--tcpip`) · **Advanced** (raw arguments, split with shell-word rules, never run through a shell).
+Also: presets, "Show command" + copy, running state with elapsed time, exit code + stderr tail on stop. scrcpy's in-window shortcuts stay in its own window.
+
+### S4 Terminal (R3)
+- Bound to the selected device (`adb -s <serial> ...`); the user types `install app.apk`, not `adb install ...`.
+- Single console, no tabs: line input, history, output pane, copy/clear, cancel. One-shot `shell <cmd>` works; interactive `adb shell` is out of v1.
+- Confirm (`AdwAlertDialog`) before `uninstall`, `reboot`, `sideload`, `shell rm`, `shell pm clear`, flashing and anything on the destructive-pattern list (one file; extending it is not a CR).
+
+### Drag and drop (R8, flagship)
+- Whole window is a drop target; drag-over shows an overlay "Drop APK to install on <device>".
+- `.apk` -> `adb -s <serial> install -r <file>`; several files queue; per-file row with progress, result, adb message, "Retry". Popover (default off): downgrade `-d`, grant permissions `-g`, test packages `-t`.
+- No device -> toast "Connect a phone first". Non-APK -> toast "Only .apk files are supported" (file push = possible CR).
+
+## States and edge cases
+| State | Behaviour |
+| --- | --- |
+| adb/scrcpy missing or broken | Banner with cause + details; actions disabled |
+| Device `unauthorized` / offline | Unauthorized: row + sidebar say "Allow USB debugging on the phone". Offline: row greyed, running session ends cleanly with a message |
+| Option needs a sandbox permission (v4l2 sink; OTG if USB access proves insufficient) | Option stays visible, flagged; `AdwBanner`/dialog explains and shows a copyable `flatpak override --user --device=all io.github.lurima412.Tumbu`, then "restart the app". The app never changes permissions itself |
+| Wireless IP/port changed | "Reconnect" in row menu; saved devices keep the name only, never the pairing code |
+| scrcpy exit non-zero / install fails / adb server clash | Toast + Logs entry: exit code or adb's reason verbatim; clash gets its own message (K1, D7) |
+
+## Accessibility and copy
+Full keyboard navigation (sidebar toggle included); labels on icon-only buttons; mockup has an accessible description (form factor, model, connection); no meaning by colour alone. Copy is English only, gettext-wrapped (`po/`).
+
+## Acceptance checklist
+- [ ] R1/R10 native look, light + dark, wide + narrow; no non-English UI text
+- [ ] R2 option matrix complete (C2) · R3 console + shell, destructive commands confirmed
+- [ ] R4/R5/R13 sidebar: phone or tablet illustration + info, collapses (sidebar and groups), state remembered, left overlay on narrow
+- [ ] R6/R7 USB live add/remove; pair, connect, switch-to-wireless on a real Android 11+ phone
+- [ ] R8 APK drop installs, failures readable · R9 `.flatpak` runs on a clean user
+- [ ] R11 mirroring opens scrcpy's own window · R12 two devices listed, one selected, one mirroring session

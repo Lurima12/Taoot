@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.lurima412.Tumbu</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Tumbu</name>
+  <summary>A native GNOME GUI for scrcpy</summary>
+  <description>
+    <p>Tumbu is an unofficial GNOME front-end for scrcpy. It lists Android devices connected over USB or Wi-Fi, shows phone details, launches scrcpy in its own window, and installs APKs by drag and drop.</p>
+    <p>scrcpy by Genymobile and Romain Vimont does the mirroring; Tumbu only builds its command line and shows the output.</p>
+  </description>
+  <launchable type="desktop-id">io.github.lurima412.Tumbu.desktop</launchable>
+  <content_rating type="oars-1.1"/>
+</component>

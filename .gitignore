@@ -1,0 +1,7 @@
+/target
+/build-dir
+/.flatpak-builder
+/repo
+*.flatpak
+vendor/
+.cargo-home/

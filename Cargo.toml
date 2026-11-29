@@ -1,0 +1,12 @@
+[package]
+name = "tumbu"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.92"
+license = "GPL-3.0-or-later"
+description = "A native GNOME GUI for scrcpy"
+
+[dependencies]
+gettext-rs = { version = "0.9", features = ["gettext-system"] }
+gtk = { package = "gtk4", version = "0.11", features = ["v4_24"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_10", "gtk_v4_24"] }

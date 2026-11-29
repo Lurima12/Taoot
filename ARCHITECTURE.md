@@ -1,0 +1,85 @@
+# ARCHITECTURE.md — environment, scope, organization
+
+## Environment
+| Item | Value | Label |
+| --- | --- | --- |
+| Language / UI | Rust (stable), GTK4 + libadwaita via gtk4-rs / libadwaita-rs | stated |
+| Packaging | Flatpak; `.flatpak` bundle or own repo first | stated + chosen |
+| Dev host | Ubuntu, GNOME (from the user's earlier setup) | approx |
+| Platform runtime | `org.gnome.Platform` latest stable at M0 (user's host is GNOME 50: check the runtime exists) | verify before use (D5) |
+| CPU architecture | x86_64 only for v1 | inferred (D6) |
+| Licence | GPL-3.0 (SPDX `-or-later` vs `-only`: default `-or-later`, confirm) | stated + inferred |
+| Engine | scrcpy v5.0 (2026-10-05, Apache-2.0) + adb from its bundle (platform-tools 37.0.1) | verified |
+| Crates | gtk4, libadwaita, serde/serde_json, async channel crate, `shell-words`-style splitter | pin versions at M0; verify |
+
+## Scope
+**In:** everything in DESIGN R1..R13.
+**Out (v1):** embedded video, other OSes, split-APK/XAPK, file manager, package manager UI, Flathub submission, telemetry, network use beyond adb.
+
+## Organization (suggested, to confirm)
+```
+src/
+  main.rs  application.rs
+  ui/        window.rs sidebar.rs device_card.rs drop_overlay.rs
+    pages/   mirror.rs terminal.rs logs.rs
+    dialogs/ add_device.rs
+    widgets/ device_mockup.rs
+  core/      (no GTK imports)
+    toolchain.rs   locate + version-check scrcpy/adb, set env
+    adb/       client.rs track.rs pair.rs install.rs
+    device/    model.rs info.rs
+    scrcpy/    options.rs args.rs session.rs
+    settings.rs presets.rs
+data/   *.desktop  *.metainfo.xml  *.gschema.xml  icons/
+build-aux/  io.github.lurima412.Tumbu.json (Flatpak manifest), cargo-sources.json
+po/  docs/  (OPTION-MATRIX.md, notes)
+```
+
+## Design notes
+- **adb:** invoked as a subprocess with an argument vector. Hotplug via a long-running `adb track-devices` child; reconnect/backoff on exit.
+- **scrcpy:** one child process per mirroring session; capture stdout/stderr into Logs; kill on window close/quit (C7).
+- **Options model:** a typed `ScrcpyOptions` struct -> `args.rs` builds `Vec<String>`; UI binds to the struct; presets serialize it (JSON); raw args appended last.
+- **Rust dependencies:** `build-aux/cargo-sources.json` (generated from `Cargo.lock`) feeds flatpak-builder; the module builds `cargo --offline` because the build sandbox has no network. Regenerate it whenever `Cargo.lock` changes.
+- **Threads:** UI on the GLib main loop; subprocess I/O async (GIO or a small runtime, decide in M1); results back to the UI through channels.
+- **Settings:** GSettings (suggested) for window/state; presets and saved device names as JSON under the app's config dir. Never store pairing codes.
+- **Sidebar:** `AdwOverlaySplitView` (sidebar at start) wrapping the page stack; inside it a scrolled column: device list, `device_card.rs` (mockup + info groups). `collapsed` driven by an `AdwBreakpoint` for the narrow left overlay (verify property names at M3). Sidebar open/closed and expanded groups persisted in GSettings.
+- **Mockup:** `device_mockup.rs` shows one of two static SVG illustrations (phone, tablet) chosen from the detected form factor (DESIGN S2); no screenshot capture, no brand assets.
+- **Drop:** `GtkDropTarget` for `GdkFileList`; sandboxed paths may arrive via the document portal, so test `adb install` on those paths in M7 (unverified).
+
+## Flatpak plan
+**Provisioning (D3, default):** fetch the official scrcpy Linux tarball (contains scrcpy, scrcpy-server and adb; verified for v5.0) as `extra-data` at install time, with pinned URL + sha256, so the app does not redistribute it. Source-building scrcpy (SDL3, FFmpeg, libusb, server jar) is the Flathub-friendly path and is postponed. Whether the GNOME runtime ships SDL3/FFmpeg is unverified.
+
+**Proposed `finish-args`** (each needs a written reason, C5):
+| Permission | Reason | Label |
+| --- | --- | --- |
+| `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc` | UI and scrcpy's window | approx |
+| `--device=dri` | GPU for scrcpy hardware decoding | verify |
+| `--device=usb` (Flatpak >= 1.15.11), else `--device=all` | adb over USB | verified |
+| `--share=network` | adb TCP/IP, wireless debugging, mDNS | approx |
+| `--socket=pulseaudio` | scrcpy audio playback | approx |
+| no `--filesystem=home` | APKs come via drag-drop/portal; add a narrower grant only if M7 proves it necessary | decision |
+
+**Optional, user-enabled permission:** `--device=all` (needed for `--v4l2-sink`; OTG only if `devices=usb` proves insufficient, unverified). The manifest ships without it. The app detects the missing permission (read the `[Context]` section of `/.flatpak-info`, which exists inside the sandbox: verified; exact parsing approx) and shows the DESIGN States warning with `flatpak override --user --device=all io.github.lurima412.Tumbu` (command form verified). The app never changes permissions.
+Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; scrcpy falls back to software (verified fallback behaviour), so this is not a blocker.
+
+## Risks
+| ID | Risk | Mitigation |
+| --- | --- | --- |
+| K1 | adb server version mismatch between the sandboxed adb and a host adb on port 5037 kills/restarts servers | D7: run our own adb server on a private port via `ANDROID_ADB_SERVER_PORT` (verify scrcpy honours it) |
+| K2 | Host udev rules/permissions hide USB devices from the sandbox | Show a clear help state; document steps; test on a clean user |
+| K3 | extra-data download fails/changes | pin sha256; show actionable error |
+| K4 | New scrcpy options after upgrades break parity | C2 script in CI/pre-release |
+
+## Open decisions
+| ID | Decision | Options | Default if the user says "terserah" |
+| --- | --- | --- | --- |
+| D1 | ~~Mockup screen content~~ | closed: static phone/tablet illustration (user) | - |
+| D2 | ~~Terminal engine~~ | closed: line console only; no VTE, no interactive shell in v1 (user) | - |
+| D3 | scrcpy + adb provisioning | (a) extra-data tarball, (b) bundle in package, (c) build from source | (a) now, (c) before Flathub |
+| D4 | ~~Name, app ID, licence~~ | closed: Tumbu, `io.github.lurima412.Tumbu`, GPL-3.0 (user). Confirm exact GitHub username spelling; check name conflicts (unverified) | - |
+| D5 | ~~GNOME runtime version~~ | closed: `org.gnome.Platform` 51 (GTK 4.24.1, libadwaita 1.10.0, verified) | - |
+| D6 | Architectures | x86_64 only vs. + aarch64 | x86_64 only |
+| D7 | adb server isolation | own port vs. shared host server | own port |
+
+## Confirmed plan
+Approved by the user 2026-11-29. Repo at `~/Documents/OpenCode/Profiles/Hobby/tumbu`. M0 (scaffold) done; milestones live in `PROGRESS.md`.

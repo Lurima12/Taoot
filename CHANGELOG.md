@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented here.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases follow SemVer; spec changes use dated labels.
+
+## [Unreleased]
+
+### Added
+- 2026-11-29: M0 scaffold: libadwaita window (`AdwApplicationWindow` + `AdwHeaderBar`), GSettings-backed window size, gettext wiring (`src/i18n.rs`, `po/POTFILES.in`), About dialog, Flatpak manifest with offline `cargo-sources.json`, desktop file, metainfo, placeholder icon, GPL-3.0 `LICENSE` and SPDX headers.
+- 2026-11-29: "Key features" table F1-F11 in `DESIGN.md`, with the explicit not-in-v1 list.
+- 2026-11-29: ASCII wireframes (W1 wide, W2 panel collapsed, W3 narrow) in `DESIGN.md`.
+- 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
+
+### Changed
+- 2026-11-29: D5 closed: `org.gnome.Platform` 51 (GTK 4.24.1, libadwaita 1.10.0); plan approved and repo created.
+- 2026-11-29: phone mockup + detailed info moved from an Overview page into a collapsible right-hand device panel (new R13); `DESIGN.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CRITERIA.md` updated to match.
+- 2026-11-29: mockup is now a static phone/tablet illustration (form-factor detection), not a screenshot; decision D1 closed.
+- 2026-11-29: collapsible sidebar moved from the right to the LEFT and merged with the device list (one `AdwOverlaySplitView` sidebar: devices, mockup, info); wireframes W1-W3 redrawn.
+- 2026-11-29: project named Tumbu (`io.github.lurima412.Tumbu`, GPL-3.0); one phone/session at a time; terminal is console-only in v1 (D1, D2, D4 closed); sandbox-permission warning added for options that need `--device=all`.

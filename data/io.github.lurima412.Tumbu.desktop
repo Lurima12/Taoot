@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Tumbu
+Comment=Mirror and control Android phones with scrcpy
+Exec=tumbu
+Icon=io.github.lurima412.Tumbu
+Terminal=false
+Type=Application
+Categories=Utility;GTK;
+Keywords=android;scrcpy;adb;phone;mirror;
+StartupNotify=true
