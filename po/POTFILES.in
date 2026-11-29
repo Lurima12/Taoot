@@ -1,2 +1,3 @@
 src/application.rs
-src/window.rs
+src/ui/window.rs
+src/ui/dialogs/toolchain.rs

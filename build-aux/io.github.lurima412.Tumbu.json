@@ -1,7 +1,7 @@
 {
   "app-id": "io.github.lurima412.Tumbu",
   "runtime": "org.gnome.Platform",
-  "runtime-version": "51",
+  "runtime-version": "50",
   "sdk": "org.gnome.Sdk",
   "sdk-extensions": [
     "org.freedesktop.Sdk.Extension.rust-stable"
@@ -34,7 +34,8 @@
         "install -Dm644 data/io.github.lurima412.Tumbu.gschema.xml /app/share/glib-2.0/schemas/io.github.lurima412.Tumbu.gschema.xml",
         "glib-compile-schemas /app/share/glib-2.0/schemas",
         "install -Dm644 data/icons/hicolor/scalable/apps/io.github.lurima412.Tumbu.svg /app/share/icons/hicolor/scalable/apps/io.github.lurima412.Tumbu.svg",
-        "install -Dm644 LICENSE /app/share/licenses/io.github.lurima412.Tumbu/LICENSE"
+        "install -Dm644 LICENSE /app/share/licenses/io.github.lurima412.Tumbu/LICENSE",
+        "install -Dm755 apply_extra /app/bin/apply_extra"
       ],
       "sources": [
         "cargo-sources.json",
@@ -46,7 +47,27 @@
             "build-dir",
             ".flatpak-builder",
             "repo",
-            ".git"
+            ".git",
+            "cargo",
+            ".cargo-home"
+          ]
+        },
+        {
+          "type": "extra-data",
+          "filename": "scrcpy-linux-x86_64-v5.0.tar.gz",
+          "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.0/scrcpy-linux-x86_64-v5.0.tar.gz",
+          "sha256": "f052ad9eb981879e8c5f066c5ef122b39b6c9853b383d6497219030e6549baed",
+          "size": 17883086,
+          "only-arches": [
+            "x86_64"
+          ]
+        },
+        {
+          "type": "script",
+          "dest-filename": "apply_extra",
+          "commands": [
+            "tar -xzf scrcpy-linux-x86_64-v5.0.tar.gz --strip-components=1",
+            "rm -f scrcpy-linux-x86_64-v5.0.tar.gz"
           ]
         }
       ]

@@ -5,7 +5,8 @@ use gettextrs::gettext;
 use gtk::gio;
 
 use crate::config;
-use crate::window;
+use crate::ui::dialogs::toolchain;
+use crate::ui::window;
 
 pub fn build() -> adw::Application {
     let app = adw::Application::builder()
@@ -13,6 +14,7 @@ pub fn build() -> adw::Application {
         .build();
 
     app.add_action(&about_action(&app));
+    app.add_action(&toolchain_action(&app));
 
     app.connect_activate(|app| {
         if let Some(window) = app.active_window() {
@@ -42,6 +44,19 @@ fn about_action(app: &adw::Application) -> gio::SimpleAction {
             .build();
 
         dialog.present(app.active_window().as_ref());
+    });
+
+    action
+}
+
+fn toolchain_action(app: &adw::Application) -> gio::SimpleAction {
+    let action = gio::SimpleAction::new("toolchain", None);
+    let app = app.clone();
+
+    action.connect_activate(move |_, _| {
+        if let Some(window) = app.active_window() {
+            toolchain::present(&window);
+        }
     });
 
     action

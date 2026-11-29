@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+//! Locating and inspecting the external tools Tumbu drives (scrcpy and adb).
+//!
+//! This module must stay free of GTK imports; the UI calls into it from a
+//! worker thread and receives plain data back.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// Private adb server port (decision D7): keeps Tumbu's adb server apart from
+/// any adb server the user already runs on the default port 5037.
+pub const ADB_SERVER_PORT: u16 = 5038;
+
+/// Where Flatpak's `apply_extra` script unpacks the scrcpy release.
+const FLATPAK_EXTRA_DIR: &str = "/app/extra";
+
+#[derive(Clone, Debug)]
+pub struct Toolchain {
+    pub scrcpy: PathBuf,
+    pub adb: PathBuf,
+    pub server: PathBuf,
+}
+
+#[derive(Clone, Debug)]
+pub struct ToolVersions {
+    pub scrcpy: String,
+    pub adb: String,
+}
+
+#[derive(Debug)]
+pub enum ToolchainError {
+    Missing,
+    Command(String),
+}
+
+impl fmt::Display for ToolchainError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Missing => write!(f, "scrcpy, adb or scrcpy-server was not found"),
+            Self::Command(message) => write!(f, "{message}"),
+        }
+    }
+}
+
+impl Toolchain {
+    /// Find the tools inside the Flatpak sandbox, falling back to `PATH` for
+    /// development runs outside Flatpak.
+    pub fn locate() -> Result<Self, ToolchainError> {
+        Self::in_flatpak()
+            .or_else(Self::on_path)
+            .ok_or(ToolchainError::Missing)
+    }
+
+    fn in_flatpak() -> Option<Self> {
+        let dir = Path::new(FLATPAK_EXTRA_DIR);
+        if !dir.is_dir() {
+            return None;
+        }
+
+        let scrcpy = dir.join("scrcpy");
+        let adb = dir.join("adb");
+        let server = dir.join("scrcpy-server");
+
+        (scrcpy.is_file() && adb.is_file() && server.is_file()).then_some(Self {
+            scrcpy,
+            adb,
+            server,
+        })
+    }
+
+    fn on_path() -> Option<Self> {
+        let scrcpy = find_in_path("scrcpy")?;
+        let adb = find_in_path("adb")?;
+
+        let server = std::env::var_os("SCRCPY_SERVER_PATH")
+            .map(PathBuf::from)
+            .filter(|path| path.is_file())
+            .or_else(|| {
+                scrcpy
+                    .parent()
+                    .map(|dir| dir.join("scrcpy-server"))
+                    .filter(|path| path.is_file())
+            })?;
+
+        Some(Self {
+            scrcpy,
+            adb,
+            server,
+        })
+    }
+
+    /// First line of `scrcpy --version` and `adb version`.
+    pub fn versions(&self) -> Result<ToolVersions, ToolchainError> {
+        Ok(ToolVersions {
+            scrcpy: version_of(&self.scrcpy, "--version")?,
+            adb: version_of(&self.adb, "version")?,
+        })
+    }
+}
+
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(name))
+        .find(|candidate| candidate.is_file())
+}
+
+fn version_of(exe: &Path, arg: &str) -> Result<String, ToolchainError> {
+    let output = Command::new(exe)
+        .arg(arg)
+        .output()
+        .map_err(|err| ToolchainError::Command(format!("{}: {err}", exe.display())))?;
+
+    if !output.status.success() {
+        return Err(ToolchainError::Command(format!(
+            "{} exited with {}",
+            exe.display(),
+            output.status
+        )));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let text = if stdout.trim().is_empty() {
+        stderr
+    } else {
+        stdout
+    };
+
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .map(str::to_owned)
+        .ok_or_else(|| ToolchainError::Command(format!("{} returned no version", exe.display())))
+}

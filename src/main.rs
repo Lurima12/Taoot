@@ -2,8 +2,9 @@
 
 mod application;
 mod config;
+mod core;
 mod i18n;
-mod window;
+mod ui;
 
 use adw::prelude::*;
 

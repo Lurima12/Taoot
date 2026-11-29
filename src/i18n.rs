@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use gettextrs::{
-    bind_textdomain_codeset, bindtextdomain, setlocale, textdomain, LocaleCategory,
-};
+use gettextrs::{LocaleCategory, bind_textdomain_codeset, bindtextdomain, setlocale, textdomain};
 
 use crate::config;
 

@@ -45,7 +45,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Left sidebar** (collapsible): top = device list + "Add device"; below = the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. Default width TBD at M3.
-- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar.
+- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Toolchain… (S6), About Tumbu.
 - **Narrow (~360 px):** the sidebar collapses (`AdwBreakpoint`) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
@@ -107,6 +107,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S3 | Mirror | scrcpy options, presets, command preview, Start/Stop |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
+| S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, private adb port (5038); re-check button |
 
 ### S2 Device card + info, in the left sidebar (R4, R5, R13)
 - **Mockup** (top): static, brand-free illustration; no screenshot, no live image. Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices). Caption: name, USB/Wi-Fi, battery. [Refresh] reloads info.

@@ -6,12 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-29: M1 toolchain: scrcpy 5.0 + adb 37.0.1 provisioned through Flatpak `extra-data` and `apply_extra` (no redistribution); Toolchain dialog (S6) shows versions, paths and the private adb port 5038; core `toolchain.rs` locates the tools without GTK imports.
 - 2026-11-29: M0 scaffold: libadwaita window (`AdwApplicationWindow` + `AdwHeaderBar`), GSettings-backed window size, gettext wiring (`src/i18n.rs`, `po/POTFILES.in`), About dialog, Flatpak manifest with offline `cargo-sources.json`, desktop file, metainfo, placeholder icon, GPL-3.0 `LICENSE` and SPDX headers.
 - 2026-11-29: "Key features" table F1-F11 in `DESIGN.md`, with the explicit not-in-v1 list.
 - 2026-11-29: ASCII wireframes (W1 wide, W2 panel collapsed, W3 narrow) in `DESIGN.md`.
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-11-29: Runtime pinned to `org.gnome.Platform` 50 to match the user's GNOME 50 / Ubuntu 26.04 LTS host (GTK 4.22.5, libadwaita 1.9.4); crate features set to `v4_22` / `v1_9`.
+- 2026-11-29: D3 and D7 closed with the user's defaults (extra-data provisioning, private adb port 5038); D5 closed host-matching.
 - 2026-11-29: D5 closed: `org.gnome.Platform` 51 (GTK 4.24.1, libadwaita 1.10.0); plan approved and repo created.
 - 2026-11-29: phone mockup + detailed info moved from an Overview page into a collapsible right-hand device panel (new R13); `DESIGN.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CRITERIA.md` updated to match.
 - 2026-11-29: mockup is now a static phone/tablet illustration (form-factor detection), not a screenshot; decision D1 closed.

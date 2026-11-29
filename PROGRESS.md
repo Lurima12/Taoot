@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M0 scaffold (done)    updated: 2026-11-29 UTC    by: opencode
-done:        intake, decisions, spec pack v3; M0: libadwaita window, GSettings (window size), gettext wiring, Flatpak manifest (GNOME 51) with offline `cargo-sources.json`; build + install + launch verified; fmt/clippy/test pass
+milestone:   M1 toolchain (done)    updated: 2026-11-29 UTC    by: opencode
+done:        M0 scaffold; M1: scrcpy 5.0 + adb 37.0.1 provisioned with Flatpak extra-data (`apply_extra`), versions shown in a Toolchain dialog, private adb port 5038 (D7), runtime GNOME 50 to match the host; build/install/launch and tools verified inside the sandbox
 in flight:   none
-next:        M1 toolchain: provision scrcpy 5.0 + adb via extra-data (D3), show versions, private adb server port (D7)
-blocked by:  nothing
+next:        M2 USB discovery: `track-devices`, sidebar device list, S0 empty state, unauthorized/offline states, baseline measurements
+blocked by:  nothing (a physical phone is needed to verify C10 at M2)
 ```
 
 ## Summary
@@ -36,7 +36,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | `ARCHITECTURE.md` | Environment, layout, Flatpak plan, D1..D7, risks |
 | `PROGRESS.md` | State and decisions |
 | `CHANGELOG.md` | History |
-| `src/` | Rust sources (`main.rs`, `application.rs`, `window.rs`, `config.rs`, `i18n.rs`) |
+| `src/` | Rust sources: `main.rs`, `application.rs`, `config.rs`, `i18n.rs`, `core/toolchain.rs`, `ui/` (window, dialogs) |
 | `data/` | desktop file, metainfo, GSettings schema, placeholder icon |
 | `build-aux/` | Flatpak manifest + `cargo-sources.json` |
 
@@ -57,7 +57,9 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | Mockup is a static illustration (phone or tablet by detected form factor); no screenshot | user |
 | 2026-11-29 | Features: full scrcpy parity, adb terminal, phone mockup + info, USB + wireless, APK drag-and-drop | user (initial brief) |
 | 2026-11-29 | Plan approved; repo lives in `~/Documents/OpenCode/Profiles/Hobby/tumbu` (spec pack copied there) | user |
-| 2026-11-29 | D5 closed: runtime `org.gnome.Platform` 51 (latest installed; GTK 4.24.1, libadwaita 1.10.0) | default |
+| 2026-11-29 | D5 closed: runtime `org.gnome.Platform` 50 to match the user's GNOME 50 / Ubuntu 26.04 LTS host (GTK 4.22.5, libadwaita 1.9.4) | user (clarification) |
+| 2026-11-29 | D3 closed: scrcpy 5.0 Linux tarball via Flatpak `extra-data` (no redistribution); source build stays for Flathub | user (default) |
+| 2026-11-29 | D7 closed: private adb server port 5038 via `ANDROID_ADB_SERVER_PORT` | user (default) |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -71,11 +73,16 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | Tablet detection via `ro.build.characteristics` / 600 dp rule | unverified | check on a real tablet in M3 |
 | 2026-11-29 | Platform-tools redistribution terms; runtime contents (SDL3, FFmpeg); whether OTG needs more than `devices=usb`; parsing `/.flatpak-info` for permissions; `ANDROID_ADB_SERVER_PORT` behaviour | unverified | needs check in M0/M1 |
 | 2026-11-29 | Dev host: Rust 1.93.1, Flatpak 1.16.6 (>= 1.15.11), flatpak-builder 1.4.8 | verified | `--version` on host |
-| 2026-11-29 | GNOME 51 runtime: GTK 4.24.1, libadwaita 1.10.0, GLib 2.90.1; rust-stable extension at `/usr/lib/sdk/rust-stable/bin` | verified | `flatpak run --command=sh org.gnome.Sdk//51` |
+| 2026-11-29 | GNOME 50 runtime (host match): GTK 4.22.5, libadwaita 1.9.4, GLib 2.88.4; rust-stable extension at `/usr/lib/sdk/rust-stable/bin` | verified | `flatpak run --command=sh org.gnome.Sdk//50` |
 | 2026-11-29 | Crates: gtk4 0.11.5, libadwaita 0.9.2, gettext-rs 0.9.0 | verified | crates.io via `cargo search` |
-| 2026-11-29 | Tumbu builds in Flatpak offline: `flatpak-builder` 1.4.8 + GNOME 51 SDK + rust-stable, crates from `build-aux/cargo-sources.json` | verified | `/tmp/tumbu-build.log`, exit 0 |
-| 2026-11-29 | App launches from the installed Flatpak (`flatpak ps` shows the process, no stderr after 6 s) | verified | manual run on Wayland session |
-| 2026-11-29 | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass inside the GNOME 51 SDK | verified | run via `flatpak run org.gnome.Sdk//51` |
+| 2026-11-29 | Tumbu builds in Flatpak offline on GNOME 50: `flatpak-builder` 1.4.8 + GNOME 50 SDK + rust-stable, crates from `build-aux/cargo-sources.json` | verified | `/tmp/tumbu-build50.log`, exit 0 |
+| 2026-11-29 | App launches from the installed Flatpak on `org.gnome.Platform/x86_64/50` (`flatpak ps` shows the process, no stderr after 6 s) | verified | manual run on Wayland session |
+| 2026-11-29 | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` pass inside the GNOME 50 SDK | verified | run via `flatpak run org.gnome.Sdk//50` |
+| 2026-11-29 | scrcpy v5.0 Linux tarball: 17,883,086 bytes, sha256 `f052ad9eb981879e8c5f066c5ef122b39b6c9853b383d6497219030e6549baed`; contains scrcpy, scrcpy-server, adb 37.0.1 | verified | download + `sha256sum` + `tar tzf` |
+| 2026-11-29 | scrcpy binary is statically linked for SDL3 3.4.18, FFmpeg 63.1.102 and libusb 1.0.30; only libc/libm/libudev are dynamic; `scrcpy --version` runs in GNOME 50 | verified | `ldd`, sandbox run |
+| 2026-11-29 | adb client honours `ANDROID_ADB_SERVER_PORT=5038` (listens on 5038, host 5037 untouched) | verified | `/proc/net/tcp` on host and in sandbox |
+| 2026-11-29 | scrcpy passes `ANDROID_ADB_SERVER_PORT` to its adb child and honours `ADB` / `SCRCPY_SERVER_PATH` | verified | fake-adb wrapper log, `scrcpy --help` env section |
+| 2026-11-29 | Flatpak `extra-data` + `apply_extra` extracts the tarball into `/app/extra`; scrcpy and adb run inside the app sandbox | verified | `flatpak run --command=sh` checks |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -87,19 +94,20 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | A5 | Username spelling in the app ID is exactly `lurima412`; SPDX `GPL-3.0-or-later` (not `-only`); name "Tumbu" has no conflict | M0 / M9 |
 
 ## Open questions
-D3, D6, D7 in `ARCHITECTURE.md` (all have defaults; D1, D2, D4, D5 closed). Most important before coding: D3 (scrcpy/adb provisioning and platform-tools licence).
+D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`, but extra-data means Tumbu does not redistribute them.
 
 ## Change requests
 None yet.
 
 ## Known issues
-- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so the C1 visual review for M0 is still pending. App start itself is verified.
+- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so the C1 visual review for M0/M1 is still pending. App start itself is verified.
 
 ## Build / run / review
-M0 commands (verified):
-- Build + install: `flatpak-builder --user --install --force-clean --state-dir=/tmp/tumbu-state --repo=/tmp/tumbu-repo /tmp/tumbu-build build-aux/io.github.lurima412.Tumbu.json`
+M0/M1 commands (verified):
+- Build + install: `flatpak-builder --user --install --force-clean --state-dir=/tmp/tumbu-state50 --repo=/tmp/tumbu-repo50 /tmp/tumbu-build50 build-aux/io.github.lurima412.Tumbu.json` (the scrcpy `extra-data` tarball is downloaded at install time, so this step needs network)
 - Run: `flatpak run io.github.lurima412.Tumbu`
-- Cargo checks (inside the SDK): `flatpak run --filesystem=$PWD --command=sh org.gnome.Sdk//51` then `export PATH=/usr/lib/sdk/rust-stable/bin:$PATH` and `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+- Toolchain check: menu → Toolchain…, or `flatpak run --command=sh io.github.lurima412.Tumbu -c '/app/extra/scrcpy --version; /app/extra/adb version'`
+- Cargo checks (inside the SDK): `flatpak run --filesystem=$PWD --command=sh org.gnome.Sdk//50` then `export PATH=/usr/lib/sdk/rust-stable/bin:$PATH` and `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
 - Crate sources: `build-aux/cargo-sources.json` is generated from `Cargo.lock` with `flatpak-cargo-generator` (regenerate after dependency changes). Flatpak builds have no network, so the manifest builds with `--offline`.
 
 ## Measurements

@@ -19,6 +19,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let header = adw::HeaderBar::new();
 
     let menu = gio::Menu::new();
+    menu.append(Some(&gettext("Toolchain…")), Some("app.toolchain"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
 
     let menu_button = gtk::MenuButton::builder()
@@ -30,7 +31,9 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let status = adw::StatusPage::builder()
         .title(config::APP_NAME)
-        .description(gettext("Ready. Device support arrives in the next milestone."))
+        .description(gettext(
+            "Ready. Device support arrives in the next milestone.",
+        ))
         .build();
 
     let toolbar = adw::ToolbarView::new();
