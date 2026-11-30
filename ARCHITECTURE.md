@@ -39,7 +39,7 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 - **adb:** invoked as a subprocess with an argument vector. Hotplug via a long-running `adb track-devices` child; reconnect/backoff on exit.
 - **scrcpy:** one child process per mirroring session; capture stdout/stderr into Logs; kill on window close/quit (C7).
 - **Session (M4):** `core/session.rs` owns the child behind a mutex, pins the device with `-s`, streams stdout/stderr on reader threads into an `async_channel`, and reaps the child in a waiter once both pipes close. `close_request` calls `stop()`, so no scrcpy survives the window. SIGKILL is used for now; graceful state restoration (SIGTERM) is a follow-up.
-- **Options model:** a typed `ScrcpyOptions` struct -> `args.rs` builds `Vec<String>`; UI binds to the struct; presets serialize it (JSON); raw args appended last.
+- **Options model:** a typed `ScrcpyOptions` struct -> `args.rs` builds `Vec<String>`; UI binds to the struct; presets serialize it (JSON); raw args appended last. M5 adds `split_raw_args` (POSIX-like quotes/escapes, no shell) and the C2 gate `scripts/check_option_matrix.py` against `docs/scrcpy-help-5.0.txt`.
 - **Rust dependencies:** `build-aux/cargo-sources.json` (generated from `Cargo.lock`) feeds flatpak-builder; the module builds `cargo --offline` because the build sandbox has no network. Regenerate it whenever `Cargo.lock` changes.
 - **Threads:** UI on the GLib main loop; subprocess work runs on `gio::spawn_blocking` and returns through `glib::spawn_future_local` (M1 version checks). Long-running adb/scrcpy I/O gets its own channel in M2/M4.
 - **Settings:** GSettings (suggested) for window/state; presets and saved device names as JSON under the app's config dir. Never store pairing codes.

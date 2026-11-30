@@ -4,8 +4,8 @@
 STATE
 milestone:   M5 full parity (in flight)    updated: 2026-11-30 UTC    by: opencode
 done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6..CR-9 sidebar indicators (battery, USB/Wi-Fi link, Wi-Fi radio, signal + 4G/5G, Bluetooth, notifications), larger centred mockup, header details row removed
-in flight:   M5 first slice: C2 option matrix generated from the bundled scrcpy 5.0 help + the checker script
-next:        finish the option matrix/checker, add the Advanced raw-arguments field, then the remaining option groups
+in flight:   none
+next:        M5 continued: add the remaining scrcpy option groups, presets (JSON) and the full command preview? (CR-2 removed the preview; raw args covers gaps)
 blocked by:  none
 ```
 
@@ -113,6 +113,9 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | Sidebar indicators on the phone: battery 78%, USB, cellular 4G, Bluetooth Off, 10 notifications, Details; the info groups appear only in the Device details dialog and the header row is gone | verified | AT-SPI labels |
 | 2026-11-30 | 11 parallel info calls (including `dumpsys telephony.registry`, `cmd notification list`, `settings get global bluetooth_on`) return in 156 ms | verified | timed in the sandbox |
 | 2026-11-30 | `gsm.network.type=LTE` maps to 4G and `dumpsys telephony.registry` gives the signal level; Bluetooth `settings ...=0` maps to Off | verified | phone output + unit tests |
+| 2026-11-30 | CR-9: sidebar shows Wi-Fi On (`settings get global wifi_on=1`) alongside 78%, USB, 4G, Bluetooth Off, 10 notifications and Details | verified | AT-SPI labels |
+| 2026-11-30 | C2 gate: `docs/OPTION-MATRIX.md` lists all 109 long options from the pinned scrcpy 5.0 help; `scripts/check_option_matrix.py` exits 0 with "OK: 109 long options covered" | verified | checker run |
+| 2026-11-30 | Raw arguments: Advanced → Additional arguments `--max-fps=42 --always-on-top` appears verbatim in the scrcpy argv; an unclosed quote refuses to start and shows "Raw arguments: unclosed ' quote" | verified | AT-SPI EditableText + `pgrep -ax scrcpy` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -137,7 +140,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-6 | Battery/connection/notification indicators, larger centred mockup, remove the non-working header Device details row | `ui/device_card.rs`, `ui/sidebar.rs`, `ui/widgets/device_mockup.rs`, `ui/device_switcher.rs`, `ui/window.rs`, `core/device_info.rs`, DESIGN S2/W1, ARCHITECTURE, CHANGELOG; no milestone shift | accepted, verified (labels + code; mockup size/centring is visual) |
 | CR-7 | Cellular signal icon + network generation (4G/5G, 3G/2G fallback) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (4G on the phone; parser unit-tested) |
 | CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
-| CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, build pending |
+| CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (On on the phone) |
 
 ## Known issues
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.

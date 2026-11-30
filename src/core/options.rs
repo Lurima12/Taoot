@@ -74,6 +74,8 @@ pub struct ScrcpyOptions {
     pub power_off_on_close: bool,
     /// `--window-title`; empty is treated as unset.
     pub window_title: Option<String>,
+    /// Extra tokens appended last, already split by [`split_raw_args`].
+    pub raw_args: Vec<String>,
 }
 
 impl Default for ScrcpyOptions {
@@ -94,6 +96,7 @@ impl Default for ScrcpyOptions {
             show_touches: false,
             power_off_on_close: false,
             window_title: None,
+            raw_args: Vec::new(),
         }
     }
 }
@@ -179,6 +182,8 @@ impl ScrcpyOptions {
             args.push(format!("--window-title={title}"));
         }
 
+        args.extend(self.raw_args.iter().cloned());
+
         args
     }
 
@@ -194,6 +199,77 @@ impl ScrcpyOptions {
 
         parts.join(" ")
     }
+}
+
+/// Split the Advanced field like a POSIX shell line, without ever running a
+/// shell. Whitespace separates; single quotes are literal; double quotes allow
+/// `\"` and `\\`; a backslash outside quotes escapes the next character.
+pub fn split_raw_args(input: &str) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    let mut current = String::new();
+    let mut has_current = false;
+    let mut chars = input.chars().peekable();
+    let mut quote: Option<char> = None;
+
+    while let Some(c) = chars.next() {
+        match quote {
+            Some('\'') => {
+                if c == '\'' {
+                    quote = None;
+                } else {
+                    current.push(c);
+                }
+            }
+            Some('"') => {
+                if c == '"' {
+                    quote = None;
+                } else if c == '\\' {
+                    match chars.next() {
+                        Some(next @ ('"' | '\\')) => current.push(next),
+                        Some(next) => {
+                            current.push('\\');
+                            current.push(next);
+                        }
+                        None => current.push('\\'),
+                    }
+                } else {
+                    current.push(c);
+                }
+            }
+            None => match c {
+                '\'' | '"' => {
+                    quote = Some(c);
+                    has_current = true;
+                }
+                '\\' => {
+                    if let Some(next) = chars.next() {
+                        current.push(next);
+                        has_current = true;
+                    }
+                }
+                c if c.is_whitespace() => {
+                    if has_current {
+                        args.push(std::mem::take(&mut current));
+                        has_current = false;
+                    }
+                }
+                c => {
+                    current.push(c);
+                    has_current = true;
+                }
+            },
+            _ => unreachable!(),
+        }
+    }
+
+    if let Some(quote) = quote {
+        return Err(format!("unclosed {quote} quote"));
+    }
+    if has_current {
+        args.push(current);
+    }
+
+    Ok(args)
 }
 
 /// Quote one argument for display. Safe characters stay bare; anything else
@@ -250,6 +326,7 @@ mod tests {
             show_touches: true,
             power_off_on_close: true,
             window_title: Some("My Phone".to_owned()),
+            raw_args: vec!["--foo".to_owned(), "bar baz".to_owned()],
         };
 
         assert_eq!(
@@ -272,6 +349,8 @@ mod tests {
                 "--show-touches",
                 "--power-off-on-close",
                 "--window-title=My Phone",
+                "--foo",
+                "bar baz",
             ]
         );
     }
@@ -298,5 +377,22 @@ mod tests {
             options.preview("/app/extra/scrcpy", Some("ABC123DEF456")),
             "/app/extra/scrcpy -s ABC123DEF456 '--window-title=Tumbu'\\''s phone'"
         );
+    }
+
+    #[test]
+    fn splits_raw_arguments_without_a_shell() {
+        assert_eq!(
+            split_raw_args("--max-fps 60").unwrap(),
+            vec!["--max-fps", "60"]
+        );
+        assert_eq!(
+            split_raw_args("--window-title=\"My Phone\"").unwrap(),
+            vec!["--window-title=My Phone"]
+        );
+        assert_eq!(split_raw_args("'a b' c\\ d").unwrap(), vec!["a b", "c d"]);
+        assert_eq!(split_raw_args("").unwrap(), Vec::<String>::new());
+        assert_eq!(split_raw_args("   ").unwrap(), Vec::<String>::new());
+        assert!(split_raw_args("'oops").is_err());
+        assert!(split_raw_args("\"oops").is_err());
     }
 }

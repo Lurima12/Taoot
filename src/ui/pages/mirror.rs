@@ -14,7 +14,7 @@ use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::DeviceInfo;
-use crate::core::options::{ScrcpyOptions, VideoCodec};
+use crate::core::options::{ScrcpyOptions, VideoCodec, split_raw_args};
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::pages::logs::LogsPage;
@@ -43,6 +43,7 @@ pub struct MirrorPage {
     borderless: adw::SwitchRow,
     power_off: adw::SwitchRow,
     window_title: adw::EntryRow,
+    raw: adw::EntryRow,
     option_groups: Vec<adw::PreferencesGroup>,
     device: Rc<RefCell<Option<Device>>>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
@@ -208,6 +209,33 @@ impl MirrorPage {
         window_group.add(&window_title);
         root.add(&window_group);
 
+        let raw = adw::EntryRow::builder()
+            .title(gettext("Additional arguments"))
+            .build();
+        raw.set_tooltip_text(Some(&gettext(
+            "Split like a shell line; passed last, never through a shell",
+        )));
+
+        let raw_hint = gtk::Label::builder()
+            .label(gettext(
+                "Example: --max-fps 60 --no-audio. Quotes group spaces.",
+            ))
+            .xalign(0.0)
+            .wrap(true)
+            .margin_top(6)
+            .margin_bottom(6)
+            .margin_start(12)
+            .margin_end(12)
+            .build();
+        raw_hint.add_css_class("dim-label");
+
+        let advanced_group = adw::PreferencesGroup::builder()
+            .title(gettext("Advanced"))
+            .build();
+        advanced_group.add(&raw);
+        advanced_group.add(&raw_hint);
+        root.add(&advanced_group);
+
         let page = Self {
             root,
             status,
@@ -231,12 +259,14 @@ impl MirrorPage {
             borderless,
             power_off,
             window_title,
+            raw,
             option_groups: vec![
                 video,
                 virtual_group,
                 audio_group,
                 control_group,
                 window_group,
+                advanced_group,
             ],
             device,
             info,
@@ -372,16 +402,6 @@ impl MirrorPage {
         self.output.set_subtitle(&text);
     }
 
-    fn preview_text(&self, serial: &str) -> String {
-        let program = self
-            .toolchain
-            .as_ref()
-            .map(|toolchain| toolchain.scrcpy.display().to_string())
-            .unwrap_or_else(|| "scrcpy".to_owned());
-
-        self.read_options().preview(&program, Some(serial))
-    }
-
     fn start_session(&self) {
         let Some(device) = self
             .device
@@ -398,8 +418,18 @@ impl MirrorPage {
             return;
         };
 
-        let args = self.read_options().to_args(Some(&device.serial));
-        let preview = self.preview_text(&device.serial);
+        let raw = match split_raw_args(&self.raw.text()) {
+            Ok(args) => args,
+            Err(err) => {
+                self.set_status(&format!("Raw arguments: {err}"));
+                return;
+            }
+        };
+        let mut options = self.read_options();
+        options.raw_args = raw;
+        let args = options.to_args(Some(&device.serial));
+        let program = toolchain.scrcpy.display().to_string();
+        let preview = options.preview(&program, Some(&device.serial));
         match self.session.start(toolchain, &args) {
             Ok(()) => {
                 self.logs.append(&format!("$ {preview}"));
@@ -435,6 +465,7 @@ impl MirrorPage {
             show_touches: self.show_touches.is_active(),
             power_off_on_close: self.power_off.is_active(),
             window_title: non_empty(self.window_title.text().to_string()),
+            raw_args: Vec::new(),
         }
     }
 }
