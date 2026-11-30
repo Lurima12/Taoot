@@ -48,7 +48,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
 - **Left sidebar** (collapsible): only the selected device's mockup, name, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), a [Details] button, and two bottom shortcuts: **Send files…** and **Install APKs…** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
-- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Add device… (S1), Toolchain… (S6), About Tumbu.
+- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Shortcuts… (S7), Toolchain… (S6), About Tumbu.
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
@@ -108,6 +108,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
 | S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check button |
+| S7 | Shortcuts | Menu → Shortcuts…: reference for scrcpy keys and mouse gestures while mirroring (MOD is left Alt/Super by default); copied from the bundled 5.0 help |
 
 ### S2 Device card + info (R4, R5, R13)
 - **Sidebar card:** the mockup (larger, centred vertically and horizontally), the device name, three short indicator rows (battery icon + percentage and USB/Wi-Fi link; Wi-Fi radio on/off and cellular signal icon + 4G/5G; Bluetooth on/off and notification bell + active count) and a [Details] button. Nothing else (CR-5..CR-9).

@@ -6,6 +6,7 @@ pub mod options;
 pub mod presets;
 pub mod saved_devices;
 pub mod session;
+pub mod terminal;
 pub mod toolchain;
 pub mod transfer;
 pub mod wireless;

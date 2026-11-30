@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M7 drag-and-drop (in flight)    updated: 2026-11-30 UTC    by: opencode
-done:        M0-M6 complete; M7 drop overlay + queue; live file/folder push; CR-12 sidebar Send files…/Install APKs… verified (portal chooser opens)
-in flight:   none
-next:        live APK install over Wi-Fi (USB done), queue retry, then close M7
-blocked by:  none
+milestone:   M8 terminal + shortcuts (in flight)    updated: 2026-11-30 UTC    by: opencode
+done:        M0-M7 (M7 APK install verified over USB; Wi-Fi install and retry deferred); M8 adb console (parser + streaming runner + history + confirmation + Stop), Shortcuts… dialog, Add device removed from the header hamburger
+in flight:   M8 Flatpak build and UI check of the terminal + shortcuts
+next:        verify terminal/shortcuts, then decide the scrcpy/adb update mechanism (CR-14)
+blocked by:  CR-14 needs a mechanism decision (Flatpak cannot update itself without a permission or a runtime-download design)
 ```
 
 ## Summary
@@ -73,6 +73,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-10: presets use a GKeyFile/INI store under the app config dir, not JSON; `serde_json` is absent from the offline vendor, so no new dependency (user chose the keyfile option) | user |
 | 2026-11-30 | CR-11: M7 also transfers non-APK files and folders by drag and drop (adb push), not only APK installs | user |
 | 2026-11-30 | CR-12: "Send files…" and "Install APKs…" shortcuts at the bottom of the sidebar open a file chooser and reuse the transfer queue, because drag and drop cannot target scrcpy's window | user |
+| 2026-11-30 | CR-13: a Shortcuts… item in the header menu documents scrcpy keys/gestures from the bundled help; the Add device item is removed from that menu (the device popover and empty-state button remain) | user |
+| 2026-11-30 | CR-14: the Toolchain dialog should check for scrcpy/adb updates and update in place; the mechanism is pending because a Flatpak cannot write `/app` or update itself without a new permission/architecture | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -132,6 +134,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | M6 wireless complete: USB→TCP, unplug, TCP sidebar/mirror, saved devices, Wireless-debugging TLS transport | verified | logs above |
 | 2026-11-30 | Live DnD on the Tumbu window: `/sdcard/Download/tumbu-drop-test.txt` and `tumbu-drop-folder/hello.txt` arrived intact over Wi-Fi | verified | `adb shell ls/cat` |
 | 2026-11-30 | CR-12: the sidebar's Send files… and Install APKs… buttons open the portal chooser titled "Send files" / "Install APKs" and close cleanly; actual selection feeds the verified transfer queue | verified | AT-SPI + Nautilus chooser |
+| 2026-11-30 | M8 terminal: `shell touch /sdcard/Download/tumbu-terminal-test` typed in the console created the file on the phone; the tab shows the console, Clear/Stop/Run | verified | AT-SPI + `adb shell ls` |
+| 2026-11-30 | M8 menu/shortcuts: app actions are `toolchain`, `shortcuts`, `about` (Add device removed); the Shortcuts dialog opens with Device navigation/Gestures/Window/Clipboard/Camera/Files in a 2–3 column grid | verified | D-Bus action + AT-SPI |
 | 2026-11-30 | APK install live over USB: the sidebar/drag queue installed `com.example.app` (32 MB) and `Finished` was shown; `dumpsys package` lists `.MainActivity` | verified | Transfers dialog + `pm`/`dumpsys` |
 
 ## Assumptions (confirm at the milestone named)
@@ -161,6 +165,8 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, partially verified (Daily Driver listed/saved; Load/Delete pending) |
 | CR-11 | Drag-and-drop file/folder transfer to the phone in M7, alongside APK installs | `core/transfer.rs` (new), drop overlay + queue UI, DESIGN R14/F12/drag-drop, CHANGELOG; part of M7 | accepted, verified (live file + folder push) |
 | CR-12 | Send files… / Install APKs… shortcuts at the bottom of the sidebar; file chooser feeds the same transfer queue; no menu items | `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/W1, CHANGELOG; part of M7 | accepted, verified (both portal choosers open and close; the queue is verified by DnD) |
+| CR-13 | Shortcuts… menu item + reference dialog; remove Add device from the header hamburger | `ui/dialogs/shortcuts.rs` (new), `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S7, CHANGELOG; part of M8 | accepted, verified (dialog opens via app.shortcuts; 2–3 column grid) |
+| CR-14 | Check/update scrcpy + adb from the Toolchain dialog | pending mechanism: (A) check + copyable `flatpak update`, (B) runtime tarball download into app data with checksum, (C) host flatpak permission; DESIGN S6, ARCHITECTURE D3 | accepted, decision needed |
 
 ## Known issues
 - 2026-11-30: drag and drop works only on Tumbu's own window. scrcpy's separate window is not ours to instrument: scrcpy handles its own drops (APK installs), and in the Flatpak a dropped file may arrive as a document-portal path that scrcpy cannot open. A "Send files…" picker in Tumbu is the proposed fallback.

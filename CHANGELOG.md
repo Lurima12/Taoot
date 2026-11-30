@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M8 adb console: command parser (`install`, `shell`, `push`, ...), streaming output, history with Up/Down, destructive-command confirmation, Stop, and the window-close cleanup; shortcuts reference dialog (scrcpy 5.0 help) in a compact 2–3 column grid; the header menu now has Shortcuts… instead of Add device….
 - 2026-11-30: CR-12: the sidebar bottom has **Send files…** and **Install APKs…** buttons that open a GTK file chooser and feed the transfer queue. This gives a reliable path without dragging and does not depend on scrcpy's separate window. Both portal choosers were opened and closed in the live check.
 - 2026-11-30: Live drag-and-drop verified on the Tumbu window: a file and a folder were pushed to `/sdcard/Download` over Wi-Fi, with the folder contents intact.
 - 2026-11-30: M7 drag-and-drop: whole-window drop target with an OSD hint, a Transfers dialog with a destination (`/sdcard/Download`), APK flags (`-r/-d/-g/-t`), and a sequential queue showing per-item results. APKs install; files/folders are pushed (CR-11).

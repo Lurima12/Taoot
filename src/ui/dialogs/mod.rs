@@ -2,5 +2,6 @@
 
 pub mod add_device;
 pub mod device_details;
+pub mod shortcuts;
 pub mod toolchain;
 pub mod transfers;

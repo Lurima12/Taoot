@@ -16,7 +16,7 @@ use crate::core::device_info::DeviceInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
-use crate::ui::dialogs::{add_device, device_details, transfers};
+use crate::ui::dialogs::{add_device, device_details, shortcuts, transfers};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::terminal::TerminalPage;
@@ -122,7 +122,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         session.clone(),
         logs.clone(),
     );
-    let terminal = TerminalPage::new();
+    let terminal = TerminalPage::new(toolchain_for_ui.clone(), Rc::clone(&current));
 
     let view_stack = adw::ViewStack::new();
     view_stack.add_titled(mirror.widget(), Some("mirror"), &gettext("Mirror"));
@@ -284,15 +284,19 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     header.set_title_widget(Some(&title_stack));
 
     let menu = gio::Menu::new();
-    menu.append(Some(&gettext("Add device…")), Some("app.add-device"));
+    menu.append(Some(&gettext("Shortcuts…")), Some("app.shortcuts"));
     menu.append(Some(&gettext("Toolchain…")), Some("app.toolchain"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
 
-    let add_device_action = gio::SimpleAction::new("add-device", None);
-    let on_add_for_action = Rc::clone(&on_add);
-    add_device_action.connect_activate(move |_, _| on_add_for_action());
-    if app.lookup_action("add-device").is_none() {
-        app.add_action(&add_device_action);
+    let shortcuts_action = gio::SimpleAction::new("shortcuts", None);
+    let window_for_shortcuts = window.downgrade();
+    shortcuts_action.connect_activate(move |_, _| {
+        if let Some(window) = window_for_shortcuts.upgrade() {
+            shortcuts::present(&window);
+        }
+    });
+    if app.lookup_action("shortcuts").is_none() {
+        app.add_action(&shortcuts_action);
     }
 
     let menu_button = gtk::MenuButton::builder()
@@ -480,9 +484,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let settings_for_close = settings.clone();
     let split_for_close = split.clone();
     let session_for_close = session.clone();
+    let terminal_for_close = terminal.clone();
     window.connect_close_request(move |window| {
-        // C7: never leave scrcpy running after the app window is gone.
+        // C7: never leave scrcpy or a console command running after the window.
         session_for_close.stop();
+        terminal_for_close.shutdown();
 
         // Skip the value the breakpoint forced while the window was narrow.
         if !split_for_close.is_collapsed() {

@@ -4,6 +4,7 @@ src/ui/device_switcher.rs
 src/ui/devices.rs
 src/ui/dialogs/add_device.rs
 src/ui/dialogs/device_details.rs
+src/ui/dialogs/shortcuts.rs
 src/ui/dialogs/transfers.rs
 src/ui/pages/logs.rs
 src/ui/pages/mirror.rs
