@@ -13,7 +13,7 @@ use gtk::gio;
 use gtk::glib;
 
 use crate::core::adb::{Device, DeviceState};
-use crate::core::device_info::{self, DeviceInfo, FormFactor};
+use crate::core::device_info::{self, BatteryStatus, DeviceInfo, FormFactor};
 use crate::core::toolchain::Toolchain;
 use crate::ui::widgets::device_mockup::DeviceMockup;
 
@@ -24,7 +24,15 @@ pub struct DeviceCard {
     content: gtk::Box,
     mockup: DeviceMockup,
     name: gtk::Label,
-    caption: gtk::Label,
+    battery_icon: gtk::Image,
+    battery_label: gtk::Label,
+    network_icon: gtk::Image,
+    network_label: gtk::Label,
+    notification_label: gtk::Label,
+    signal_icon: gtk::Image,
+    signal_label: gtk::Label,
+    bluetooth_icon: gtk::Image,
+    bluetooth_label: gtk::Label,
     toolchain: Option<Toolchain>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
     on_info: Rc<dyn Fn()>,
@@ -67,9 +75,54 @@ impl DeviceCard {
         name.add_css_class("title-4");
         content.append(&name);
 
-        let caption = gtk::Label::new(None);
-        caption.add_css_class("dim-label");
-        content.append(&caption);
+        let battery_icon = gtk::Image::from_icon_name("battery-symbolic");
+        let battery_label = gtk::Label::new(Some("—"));
+        let network_icon = gtk::Image::from_icon_name("network-wired-symbolic");
+        let network_label = gtk::Label::new(Some("—"));
+        let notification_icon =
+            gtk::Image::from_icon_name("preferences-system-notifications-symbolic");
+        let notification_label = gtk::Label::new(Some("—"));
+        let signal_icon = gtk::Image::from_icon_name("network-cellular-signal-none-symbolic");
+        let signal_label = gtk::Label::new(Some("—"));
+        let bluetooth_icon = gtk::Image::from_icon_name("bluetooth-symbolic");
+        let bluetooth_label = gtk::Label::new(Some("—"));
+
+        let row_one = gtk::Box::new(gtk::Orientation::Horizontal, 18);
+        row_one.set_halign(gtk::Align::Center);
+        row_one.append(&indicator(
+            &battery_icon,
+            &battery_label,
+            &gettext("Battery"),
+        ));
+        row_one.append(&indicator(
+            &network_icon,
+            &network_label,
+            &gettext("Connection"),
+        ));
+
+        let row_two = gtk::Box::new(gtk::Orientation::Horizontal, 18);
+        row_two.set_halign(gtk::Align::Center);
+        row_two.append(&indicator(
+            &signal_icon,
+            &signal_label,
+            &gettext("Cellular signal"),
+        ));
+        row_two.append(&indicator(
+            &bluetooth_icon,
+            &bluetooth_label,
+            &gettext("Bluetooth"),
+        ));
+        row_two.append(&indicator(
+            &notification_icon,
+            &notification_label,
+            &gettext("Active notifications"),
+        ));
+
+        let indicators = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        indicators.set_halign(gtk::Align::Center);
+        indicators.append(&row_one);
+        indicators.append(&row_two);
+        content.append(&indicators);
 
         let details = gtk::Button::with_label(&gettext("Details"));
         details.set_halign(gtk::Align::Center);
@@ -84,7 +137,15 @@ impl DeviceCard {
             content,
             mockup,
             name,
-            caption,
+            battery_icon,
+            battery_label,
+            network_icon,
+            network_label,
+            notification_label,
+            signal_icon,
+            signal_label,
+            bluetooth_icon,
+            bluetooth_label,
             toolchain,
             info,
             on_info,
@@ -129,11 +190,21 @@ impl DeviceCard {
                 self.placeholder.set_visible(false);
                 self.content.set_visible(true);
                 self.name.set_label(&device.name());
-                self.caption.set_label(&format!(
-                    "{} · {}",
-                    connection_label(&device),
-                    gettext("Loading...")
-                ));
+                self.battery_icon.set_icon_name(Some("battery-symbolic"));
+                self.battery_label.set_label("—");
+                self.network_icon.set_icon_name(Some(if device.is_usb() {
+                    "network-wired-symbolic"
+                } else {
+                    "network-wireless-symbolic"
+                }));
+                self.network_label.set_label(&connection_label(&device));
+                self.notification_label.set_label("—");
+                self.signal_icon
+                    .set_icon_name(Some("network-cellular-signal-none-symbolic"));
+                self.signal_label.set_label("—");
+                self.bluetooth_icon
+                    .set_icon_name(Some("bluetooth-symbolic"));
+                self.bluetooth_label.set_label("—");
                 self.mockup.set_form_factor(FormFactor::Phone);
                 self.mockup
                     .set_description(&mockup_description(FormFactor::Phone, &device));
@@ -157,11 +228,10 @@ impl DeviceCard {
 
         let Some(toolchain) = self.toolchain.clone() else {
             self.clear_info();
-            self.caption.set_label(&format!(
-                "{} · {}",
-                connection_label(&device),
-                gettext("Unavailable")
-            ));
+            self.battery_label.set_label("—");
+            self.notification_label.set_label("—");
+            self.signal_label.set_label("—");
+            self.bluetooth_label.set_label("—");
             return;
         };
 
@@ -187,7 +257,31 @@ impl DeviceCard {
             card.mockup
                 .set_description(&mockup_description(info.form_factor, &current));
             card.name.set_label(&current.name());
-            card.caption.set_label(&caption_text(&current, &info));
+            let battery_icon = battery_icon_name(info.battery_level, info.battery_status);
+            card.battery_icon.set_icon_name(Some(battery_icon.as_str()));
+            card.battery_label.set_label(
+                &info
+                    .battery_level
+                    .map(|level| format!("{level}%"))
+                    .unwrap_or_else(|| "—".to_owned()),
+            );
+            card.notification_label.set_label(
+                &info
+                    .notification_count
+                    .map(|count| count.to_string())
+                    .unwrap_or_else(|| "—".to_owned()),
+            );
+            card.signal_icon
+                .set_icon_name(Some(signal_icon_name(info.signal_level)));
+            card.signal_label
+                .set_label(info.network_type.as_deref().unwrap_or("—"));
+            let (bluetooth_icon, bluetooth_text) = match info.bluetooth_on {
+                Some(true) => ("bluetooth-active-symbolic", gettext("On")),
+                Some(false) => ("bluetooth-disabled-symbolic", gettext("Off")),
+                None => ("bluetooth-symbolic", "—".to_owned()),
+            };
+            card.bluetooth_icon.set_icon_name(Some(bluetooth_icon));
+            card.bluetooth_label.set_label(&bluetooth_text);
         });
     }
 
@@ -206,12 +300,39 @@ impl DeviceCard {
     }
 }
 
-fn caption_text(device: &Device, info: &DeviceInfo) -> String {
-    let connection = connection_label(device);
+fn indicator(icon: &gtk::Image, label: &gtk::Label, tooltip: &str) -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 5);
+    row.append(icon);
+    row.append(label);
+    row.set_tooltip_text(Some(tooltip));
+    row
+}
 
-    match info.battery_level {
-        Some(level) => format!("{connection} · {level}%"),
-        None => connection,
+/// Adwaita ships `battery-level-{0,10,...,100}[-charging|-plugged-in|-charged]`
+/// icons; pick the matching bucket instead of a generic battery.
+fn battery_icon_name(level: Option<u8>, status: Option<BatteryStatus>) -> String {
+    let Some(level) = level else {
+        return "battery-symbolic".to_owned();
+    };
+
+    let bucket = (level.min(100) / 10) * 10;
+    let suffix = match status {
+        Some(BatteryStatus::Charging) => "-charging",
+        Some(BatteryStatus::NotCharging) => "-plugged-in",
+        Some(BatteryStatus::Full) if bucket < 100 => "-plugged-in",
+        Some(BatteryStatus::Full) => "-charged",
+        _ => "",
+    };
+
+    format!("battery-level-{bucket}{suffix}-symbolic")
+}
+
+fn signal_icon_name(level: Option<u8>) -> &'static str {
+    match level.unwrap_or(0) {
+        0 => "network-cellular-signal-none-symbolic",
+        1 | 2 => "network-cellular-signal-ok-symbolic",
+        3 => "network-cellular-signal-good-symbolic",
+        _ => "network-cellular-signal-excellent-symbolic",
     }
 }
 
@@ -237,4 +358,51 @@ fn mockup_description(form_factor: FormFactor, device: &Device) -> String {
         device.name(),
         connection_label(device)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{battery_icon_name, signal_icon_name};
+    use crate::core::device_info::BatteryStatus;
+
+    #[test]
+    fn picks_signal_icons_by_level() {
+        assert_eq!(
+            signal_icon_name(None),
+            "network-cellular-signal-none-symbolic"
+        );
+        assert_eq!(
+            signal_icon_name(Some(2)),
+            "network-cellular-signal-ok-symbolic"
+        );
+        assert_eq!(
+            signal_icon_name(Some(3)),
+            "network-cellular-signal-good-symbolic"
+        );
+        assert_eq!(
+            signal_icon_name(Some(4)),
+            "network-cellular-signal-excellent-symbolic"
+        );
+    }
+
+    #[test]
+    fn picks_battery_icons_by_level_and_status() {
+        assert_eq!(battery_icon_name(None, None), "battery-symbolic");
+        assert_eq!(
+            battery_icon_name(Some(75), Some(BatteryStatus::Discharging)),
+            "battery-level-70-symbolic"
+        );
+        assert_eq!(
+            battery_icon_name(Some(75), Some(BatteryStatus::Charging)),
+            "battery-level-70-charging-symbolic"
+        );
+        assert_eq!(
+            battery_icon_name(Some(100), Some(BatteryStatus::Full)),
+            "battery-level-100-charged-symbolic"
+        );
+        assert_eq!(
+            battery_icon_name(Some(66), Some(BatteryStatus::NotCharging)),
+            "battery-level-60-plugged-in-symbolic"
+        );
+    }
 }

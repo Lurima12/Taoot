@@ -109,11 +109,11 @@ impl DeviceMockup {
         match form_factor {
             FormFactor::Phone => {
                 self.frame.add_css_class("phone");
-                self.frame.set_size_request(108, 224);
+                self.frame.set_size_request(132, 272);
             }
             FormFactor::Tablet => {
                 self.frame.add_css_class("tablet");
-                self.frame.set_size_request(156, 208);
+                self.frame.set_size_request(180, 240);
             }
         }
     }

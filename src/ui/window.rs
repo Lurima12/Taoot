@@ -153,11 +153,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         })
     };
 
-    switcher.connect_details({
-        let on_details = Rc::clone(&on_details);
-        move || on_details()
-    });
-
     let sidebar = Sidebar::new(
         toolchain_for_ui,
         Rc::clone(&info),

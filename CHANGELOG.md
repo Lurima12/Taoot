@@ -26,6 +26,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed
+- 2026-11-30: CR-6: the sidebar card now shows battery (icon + %), connection and active-notification indicators; the mockup is larger and centred vertically/horizontally. The "Device details" row was removed from the header menu because it did not activate; the sidebar Details button remains.
+- 2026-11-30: CR-7: the sidebar also shows a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) from `gsm.network.type` and `dumpsys telephony.registry`.
+- 2026-11-30: CR-8: the sidebar shows whether Bluetooth is on or off (`settings get global bluetooth_on`).
 - 2026-11-30: CR-5: the seven info groups moved from the sidebar into a "Device details" dialog, opened from the header device menu and a Details button under the mockup; the sidebar keeps only the mockup, name and connection/battery caption.
 - 2026-11-30: CR-3: the sidebar opens when a device is detected and closes when the last one leaves (wide windows; a manual toggle wins until the next connection change).
 - 2026-11-30: CR-2: the Command preview section is gone from the Mirror page; the exact argv is appended to Logs when a session starts, so the removal does not hide what runs.

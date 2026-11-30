@@ -30,15 +30,10 @@ impl Sidebar {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("background");
 
-        let scrolled = gtk::ScrolledWindow::builder()
-            .hscrollbar_policy(gtk::PolicyType::Never)
-            .vexpand(true)
-            .hexpand(true)
-            .build();
-
         let card = DeviceCard::new(toolchain, info, on_info, on_details);
-        scrolled.set_child(Some(card.widget()));
-        root.append(&scrolled);
+        card.widget().set_valign(gtk::Align::Center);
+        card.widget().set_hexpand(true);
+        root.append(card.widget());
         root.append(&gtk::Separator::new(gtk::Orientation::Vertical));
 
         Self { root, card }

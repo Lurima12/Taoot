@@ -3,7 +3,7 @@
 ```
 STATE
 milestone:   M5 full parity (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog
+done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6/7/8 sidebar indicators (battery, connection, signal + 4G, Bluetooth, notifications), larger centred mockup, header details row removed
 in flight:   none
 next:        M5: generate docs/OPTION-MATRIX.md from the bundled scrcpy 5.0 help, add the remaining option groups, presets and raw arguments, with the C2 gate
 blocked by:  none
@@ -66,6 +66,9 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-3: the sidebar opens automatically when a device is detected and closes when the last one leaves; unauthorized/offline counts as a connection, narrow windows keep it as a manual overlay, and a manual toggle wins until the next connection change | user |
 | 2026-11-30 | CR-4: the Mirror page shows the explicit output resolution for `--max-size` and offers an explicit W×H virtual display (`--new-display=WxH`, Android 12+); the physical display itself has no W×H option in scrcpy 5.0 (user chose option C) | user |
 | 2026-11-30 | CR-5: device info moves from the sidebar into a "Device details" dialog, opened from the device menu and a Details button under the mockup; the sidebar keeps the mockup + name + caption (user chose option 1) | user |
+| 2026-11-30 | CR-6: sidebar indicators for battery (icon + %), connection and notifications; mockup larger and centred vertically/horizontally; the header "Device details" row is removed (it did not activate), leaving the sidebar Details button | user |
+| 2026-11-30 | CR-7: add a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) to the sidebar indicators | user |
+| 2026-11-30 | CR-8: add a Bluetooth indicator showing on/off | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -104,8 +107,11 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-3: restarting with the phone attached leaves "Show Sidebar" pressed (sidebar open); the toggle flips it; the tab switcher (Mirror/Terminal/Logs) works and adds no warnings | verified | AT-SPI state/actions |
 | 2026-11-30 | CR-4: with the virtual display switch on, Start produces `scrcpy -s <serial> --new-display=1280x720`; scrcpy refuses it on Android 11 and exits, leaving no process; the new running hint ("stop to change options") is shown | verified | AT-SPI action, `pgrep -ax scrcpy` |
 | 2026-11-30 | `scale_to_max` (max-size → output pixels) is unit-tested for native, scaled and no-upscale cases | verified | `cargo test` (16 tests) |
-| 2026-11-30 | CR-5: the sidebar shows only the mockup, name, `USB · battery` caption and a Details button (no group rows); Details opens the "Device details" dialog with Device/System/Display/Hardware/Battery/Storage/Network, Refresh reloads, Close dismisses | verified | AT-SPI actions/roles |
-| 2026-11-30 | CR-5: the device-menu popover contains a "Device details" row; the row's click could not be driven from the a11y harness (popover subtree not exposed), so it needs a human click | approx | code review + UI tree |
+| 2026-11-30 | CR-5: the sidebar shows only the mockup, name, indicators and a Details button (no group rows); Details opens the "Device details" dialog with Device/System/Display/Hardware/Battery/Storage/Network, Refresh reloads, Close dismisses | verified | AT-SPI actions/roles |
+| 2026-11-30 | CR-5: the header device-menu "Device details" row did not activate when clicked, so CR-6 removed it; the sidebar Details button is the only entry point | approx | user report + UI tree |
+| 2026-11-30 | Sidebar indicators on the phone: battery 78%, USB, cellular 4G, Bluetooth Off, 10 notifications, Details; the info groups appear only in the Device details dialog and the header row is gone | verified | AT-SPI labels |
+| 2026-11-30 | 11 parallel info calls (including `dumpsys telephony.registry`, `cmd notification list`, `settings get global bluetooth_on`) return in 156 ms | verified | timed in the sandbox |
+| 2026-11-30 | `gsm.network.type=LTE` maps to 4G and `dumpsys telephony.registry` gives the signal level; Bluetooth `settings ...=0` maps to Off | verified | phone output + unit tests |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -126,10 +132,13 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-2 | Remove the Command preview section from the Mirror page; keep writing the exact argv to Logs on start (user chose removal over a Copy button) | `ui/pages/mirror.rs`, `core/options.rs` preview stays for Logs, DESIGN S3/W1, CHANGELOG; no milestone shift | accepted, verified |
 | CR-3 | Sidebar opens on device connect and closes when no device is left; unauthorized/offline counts, narrow windows stay manual, manual toggle wins until the next change | `ui/window.rs`, DESIGN W1/navigation, ARCHITECTURE sidebar note, CHANGELOG; no milestone shift | accepted, verified |
 | CR-4 | Explicit size: show the computed output resolution for `--max-size` and add a W×H virtual display using `--new-display` (Android 12+); no fake W×H flag for the physical display | `core/options.rs`, `ui/pages/mirror.rs`, `ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S3, CHANGELOG; part of M5 | accepted, verified (argv + unit test; the output label itself is visual) |
-| CR-5 | Move the seven info groups into a "Device details" dialog; entry points: a row in the header device menu and a Details button under the mockup; sidebar keeps mockup + name + caption | `ui/dialogs/device_details.rs` (new), `ui/device_card.rs`, `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S2, CHANGELOG; no milestone shift | accepted, verified (Details button → dialog, Refresh, Close; the menu row is wired but the popover click needs a human check) |
+| CR-5 | Move the seven info groups into a "Device details" dialog; entry points: a row in the header device menu and a Details button under the mockup; sidebar keeps mockup + name + caption | `ui/dialogs/device_details.rs` (new), `ui/device_card.rs`, `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S2, CHANGELOG; no milestone shift | accepted, verified (Details → dialog, Refresh, Close; the header entry was removed in CR-6) |
+| CR-6 | Battery/connection/notification indicators, larger centred mockup, remove the non-working header Device details row | `ui/device_card.rs`, `ui/sidebar.rs`, `ui/widgets/device_mockup.rs`, `ui/device_switcher.rs`, `ui/window.rs`, `core/device_info.rs`, DESIGN S2/W1, ARCHITECTURE, CHANGELOG; no milestone shift | accepted, verified (labels + code; mockup size/centring is visual) |
+| CR-7 | Cellular signal icon + network generation (4G/5G, 3G/2G fallback) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (4G on the phone; parser unit-tested) |
+| CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
 
 ## Known issues
-- 2026-11-30: the "Device details" row in the header device menu is wired to the same dialog as the Details button, but the popover's accessibility subtree is not exposed to the test harness, so the click itself has not been automated; a human click should confirm it.
+- 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.
 - 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.
 - Dev-session screenshot capture still fails in the agent session; the user supplies screenshots instead. 2026-11-30: the wide layout was reviewed (model, caption, Battery, all seven groups) and the user said continue. The narrow overlay (`collapsed` at ≤550 sp) is verified at the libadwaita level but its final look (overlay from the left, icon-only device button) and the dark theme still need a visual pass; neither blocks M4.
 - M2 device verification is partial: with the phone attached, the sandbox adb (shared server on 5037) lists it as `device` and `adb shell getprop` works, and the app's `track-devices -l` child stays alive with no stderr. The row rendering itself could not be inspected visually (no screenshot path), so C1 and the unauthorized/offline rows stay unverified.
@@ -153,7 +162,7 @@ Baseline taken 2026-11-30 on the dev host (GNOME 50, Wayland), Flatpak build, em
 | Idle CPU (empty state, 10 s sample) | < 0.01 % | below one tick per 10 s |
 | Idle memory (RSS, empty state) | 136.7 MB | includes GTK4, libadwaita and Mesa |
 | Threads at idle | 13 | one is the `track-devices` reader |
-| Device sidebar refresh time | 85 ms | eight parallel `adb shell` calls on the Example Phone (Android 11); `getprop`+`wm`+`dumpsys`+`df`+`meminfo`+`ip`, phone attached over USB |
+| Device sidebar refresh time | 156 ms | 11 parallel `adb shell` calls on the Example Phone (Android 11): getprop, wm size/density, dumpsys battery/display/telephony.registry, cmd notification list, df, meminfo, ip, settings bluetooth_on; phone over USB |
 
 ## Credits
 scrcpy by Genymobile / Romain Vimont (Apache-2.0). Android platform-tools by Google (terms unverified). GNOME, GTK, libadwaita, Flatpak projects.

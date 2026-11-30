@@ -63,33 +63,72 @@ pub struct DeviceInfo {
     /// Total and used space on `/data`, in 1 KiB blocks as `df` reports them.
     pub storage: Option<(u64, u64)>,
     pub ip_address: Option<String>,
+    /// Active notification records reported by `cmd notification list`.
+    pub notification_count: Option<u32>,
+    /// Cellular signal bars, 0 (none) to 4 (excellent).
+    pub signal_level: Option<u8>,
+    /// Coarse cellular generation: "5G", "4G", "3G" or "2G".
+    pub network_type: Option<String>,
+    /// `settings get global bluetooth_on` (`null` when unknown).
+    pub bluetooth_on: Option<bool>,
 }
 
 /// Query one ready device. Runs blocking adb calls, so never call it on the
 /// GTK main loop.
 pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
-    let (props, size, density, battery, storage, meminfo, ip, display) =
-        std::thread::scope(|scope| {
-            let props = scope.spawn(|| shell(toolchain, serial, &["getprop"]));
-            let size = scope.spawn(|| shell(toolchain, serial, &["wm", "size"]));
-            let density = scope.spawn(|| shell(toolchain, serial, &["wm", "density"]));
-            let battery = scope.spawn(|| shell(toolchain, serial, &["dumpsys", "battery"]));
-            let storage = scope.spawn(|| shell(toolchain, serial, &["df", "/data"]));
-            let meminfo = scope.spawn(|| shell(toolchain, serial, &["cat", "/proc/meminfo"]));
-            let ip = scope.spawn(|| shell(toolchain, serial, &["ip", "-4", "addr"]));
-            let display = scope.spawn(|| shell(toolchain, serial, &["dumpsys", "display"]));
-
-            (
-                join(props),
-                join(size),
-                join(density),
-                join(battery),
-                join(storage),
-                join(meminfo),
-                join(ip),
-                join(display),
+    let (
+        props,
+        size,
+        density,
+        battery,
+        storage,
+        meminfo,
+        ip,
+        display,
+        notifications,
+        telephony,
+        bluetooth,
+    ) = std::thread::scope(|scope| {
+        let props = scope.spawn(|| shell(toolchain, serial, &["getprop"]));
+        let size = scope.spawn(|| shell(toolchain, serial, &["wm", "size"]));
+        let density = scope.spawn(|| shell(toolchain, serial, &["wm", "density"]));
+        let battery = scope.spawn(|| shell(toolchain, serial, &["dumpsys", "battery"]));
+        let storage = scope.spawn(|| shell(toolchain, serial, &["df", "/data"]));
+        let meminfo = scope.spawn(|| shell(toolchain, serial, &["cat", "/proc/meminfo"]));
+        let ip = scope.spawn(|| shell(toolchain, serial, &["ip", "-4", "addr"]));
+        let display = scope.spawn(|| shell(toolchain, serial, &["dumpsys", "display"]));
+        let notifications = scope.spawn(|| {
+            let list = shell(toolchain, serial, &["cmd", "notification", "list"]);
+            if list.contains('|') {
+                list
+            } else {
+                shell(toolchain, serial, &["dumpsys", "notification"])
+            }
+        });
+        let telephony =
+            scope.spawn(|| shell(toolchain, serial, &["dumpsys", "telephony.registry"]));
+        let bluetooth = scope.spawn(|| {
+            shell(
+                toolchain,
+                serial,
+                &["settings", "get", "global", "bluetooth_on"],
             )
         });
+
+        (
+            join(props),
+            join(size),
+            join(density),
+            join(battery),
+            join(storage),
+            join(meminfo),
+            join(ip),
+            join(display),
+            join(notifications),
+            join(telephony),
+            join(bluetooth),
+        )
+    });
 
     let props = parse_getprop(&props);
     let resolution = parse_wm_size(&size);
@@ -114,6 +153,10 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
         battery_temperature_c,
         storage: parse_df(&storage),
         ip_address: parse_ip_address(&ip),
+        notification_count: parse_notification_count(&notifications),
+        signal_level: parse_signal_level(&props, &telephony),
+        network_type: parse_network_type(&props, &telephony),
+        bluetooth_on: parse_bluetooth_on(&bluetooth),
     }
 }
 
@@ -340,6 +383,100 @@ fn parse_ip_address(output: &str) -> Option<String> {
     None
 }
 
+/// Count active notifications. Prefers `cmd notification list`
+/// (`user|package|id|tag|uid` per line, fast); falls back to counting
+/// `NotificationRecord(...)` lines in `dumpsys notification`. A missing header
+/// or no pipe-separated lines means the query failed (unknown).
+fn parse_notification_count(output: &str) -> Option<u32> {
+    if output.contains("Notification List:") {
+        let count = output
+            .lines()
+            .filter(|line| line.trim_start().starts_with("NotificationRecord("))
+            .count();
+        return Some(count as u32);
+    }
+
+    if !output.contains('|') {
+        return None;
+    }
+
+    let count = output
+        .lines()
+        .filter(|line| {
+            let line = line.trim();
+            let Some((user, rest)) = line.split_once('|') else {
+                return false;
+            };
+            user.parse::<i32>().is_ok() && !rest.contains("::SUMMARY::")
+        })
+        .count();
+
+    Some(count as u32)
+}
+
+/// Signal bars 0..4. `gsm.signal.strength` is not present on every vendor, so
+/// fall back to the highest `level=` on the first `mSignalStrength` line of
+/// `dumpsys telephony.registry` (the main phone).
+fn parse_signal_level(props: &HashMap<String, String>, telephony: &str) -> Option<u8> {
+    if let Some(level) = props
+        .get("gsm.signal.strength")
+        .and_then(|value| value.trim().parse::<u8>().ok())
+    {
+        return Some(level.min(4));
+    }
+
+    let line = telephony
+        .lines()
+        .find(|line| line.contains("mSignalStrength="))?;
+
+    line.split("level=")
+        .skip(1)
+        .filter_map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            digits.parse::<u8>().ok()
+        })
+        .max()
+        .map(|level| level.min(4))
+}
+
+/// Coarse mobile generation from `gsm.network.type` (first active SIM). A
+/// connected NR state in the main service state upgrades LTE to 5G (NSA).
+fn parse_network_type(props: &HashMap<String, String>, telephony: &str) -> Option<String> {
+    let raw = props.get("gsm.network.type")?;
+    let technology = raw
+        .split(',')
+        .map(str::trim)
+        .find(|value| !value.is_empty() && !value.eq_ignore_ascii_case("unknown"))?
+        .to_ascii_uppercase();
+
+    let generation = match technology.as_str() {
+        "NR" => "5G",
+        "LTE" | "LTE_CA" => {
+            let nr_connected = telephony
+                .lines()
+                .find(|line| line.contains("mServiceState="))
+                .is_some_and(|line| line.contains("nrState=CONNECTED"));
+
+            if nr_connected { "5G" } else { "4G" }
+        }
+        "HSPAP" | "HSPA" | "HSDPA" | "HSUPA" | "UMTS" | "TD_SCDMA" | "EVDO_0" | "EVDO_A"
+        | "EVDO_B" | "EHRPD" => "3G",
+        "EDGE" | "GPRS" | "GSM" | "CDMA" | "1XRTT" => "2G",
+        _ => return None,
+    };
+
+    Some(generation.to_owned())
+}
+
+/// `settings get global bluetooth_on` is `1`/`0`, or `null` when unknown.
+fn parse_bluetooth_on(output: &str) -> Option<bool> {
+    match output.trim() {
+        "1" => Some(true),
+        "0" => Some(false),
+        _ => None,
+    }
+}
+
 /// A tablet reports `tablet` in `ro.build.characteristics`, otherwise the
 /// smallest width in dp decides: 600 dp and up is a tablet (DESIGN S2).
 fn detect_form_factor(
@@ -483,5 +620,68 @@ Filesystem      1K-blocks     Used Available Use% Mounted on
             detect_form_factor(&props, Some((1080, 2408)), Some(480)),
             FormFactor::Phone
         );
+    }
+
+    #[test]
+    fn counts_notifications_and_rejects_a_failed_dump() {
+        let dump = "\
+Current Notification Manager state:
+  Notification List:
+    NotificationRecord(0x1: pkg=a)
+    NotificationRecord(0x2: pkg=b)
+";
+        let list = "\
+0|com.whatsapp|1|tag|10184
+0|com.whatsapp|1|tag::SUMMARY::wx|10184
+|10184
+-1|android|26|null|1000
+";
+
+        assert_eq!(parse_notification_count(dump), Some(2));
+        assert_eq!(parse_notification_count(list), Some(2));
+        assert_eq!(parse_notification_count("  Notification List:\n"), Some(0));
+        assert_eq!(parse_notification_count(""), None);
+        assert_eq!(
+            parse_notification_count("Unknown command: notification"),
+            None
+        );
+    }
+
+    #[test]
+    fn parses_signal_and_network_type() {
+        let mut props = HashMap::new();
+        props.insert("gsm.network.type".to_owned(), "LTE,LTE,Unknown".to_owned());
+        let telephony = "\
+    mServiceState={mVoiceRegState=0(IN_SERVICE), nrState=NONE}
+    mSignalStrength=SignalStrength:{mCdma=... level=0,mGsm=... mLevel=0,mWcdma=... level=0,mLte=... level=2,primary=CellSignalStrengthLte}
+";
+
+        assert_eq!(parse_signal_level(&props, telephony), Some(2));
+        assert_eq!(parse_network_type(&props, telephony).as_deref(), Some("4G"));
+
+        props.insert("gsm.signal.strength".to_owned(), "3".to_owned());
+        assert_eq!(parse_signal_level(&props, telephony), Some(3));
+
+        props.insert("gsm.network.type".to_owned(), "NR".to_owned());
+        assert_eq!(parse_network_type(&props, telephony).as_deref(), Some("5G"));
+
+        props.insert("gsm.network.type".to_owned(), "LTE".to_owned());
+        let nr = "mServiceState={mVoiceRegState=0(IN_SERVICE), nrState=CONNECTED}";
+        assert_eq!(parse_network_type(&props, nr).as_deref(), Some("5G"));
+
+        props.insert("gsm.network.type".to_owned(), "EDGE".to_owned());
+        assert_eq!(parse_network_type(&props, telephony).as_deref(), Some("2G"));
+
+        props.insert("gsm.network.type".to_owned(), "Unknown".to_owned());
+        assert_eq!(parse_network_type(&props, telephony), None);
+        assert_eq!(parse_signal_level(&HashMap::new(), ""), None);
+    }
+
+    #[test]
+    fn parses_bluetooth_state() {
+        assert_eq!(parse_bluetooth_on("1\n"), Some(true));
+        assert_eq!(parse_bluetooth_on("0\n"), Some(false));
+        assert_eq!(parse_bluetooth_on("null"), None);
+        assert_eq!(parse_bluetooth_on(""), None);
     }
 }
