@@ -22,7 +22,7 @@ src/
   main.rs  application.rs
   ui/        window.rs sidebar.rs device_card.rs device_switcher.rs drop_overlay.rs
     pages/   mirror.rs terminal.rs logs.rs
-    dialogs/ add_device.rs
+    dialogs/ add_device.rs device_details.rs
     widgets/ device_mockup.rs
   core/      (no GTK imports)
     toolchain.rs   locate + version-check scrcpy/adb, set env
@@ -43,7 +43,7 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 - **Rust dependencies:** `build-aux/cargo-sources.json` (generated from `Cargo.lock`) feeds flatpak-builder; the module builds `cargo --offline` because the build sandbox has no network. Regenerate it whenever `Cargo.lock` changes.
 - **Threads:** UI on the GLib main loop; subprocess work runs on `gio::spawn_blocking` and returns through `glib::spawn_future_local` (M1 version checks). Long-running adb/scrcpy I/O gets its own channel in M2/M4.
 - **Settings:** GSettings (suggested) for window/state; presets and saved device names as JSON under the app's config dir. Never store pairing codes.
-- **Sidebar:** `AdwOverlaySplitView` (sidebar at start) wrapping the page stack; inside it one scrolled column with `device_card.rs` (mockup + info groups). The device list lives in the header device menu (`device_switcher.rs`) since CR-1. `AdwOverlaySplitView` does **not** collapse on its own, so an `AdwBreakpoint` at ≤ 550 sp sets `collapsed` (and hides the device-name label); the breakpoint is reversible, and `sidebar-visible` is written on close only while the window is wide, so the narrow state is not persisted. Since CR-3 the sidebar opens when a device appears and closes when the last one leaves (wide windows only), while a manual toggle wins until the next connection change. Sidebar open/closed (`sidebar-visible`) and expanded groups (`expanded-groups`) persist in GSettings.
+- **Sidebar:** `AdwOverlaySplitView` (sidebar at start) wrapping the page stack; inside it one scrolled column with `device_card.rs` (mockup, name, caption and Details). The device list and the "Device details" entry live in the header device menu (`device_switcher.rs`); the seven info groups are in `dialogs/device_details.rs` since CR-5. `AdwOverlaySplitView` does **not** collapse on its own, so an `AdwBreakpoint` at ≤ 550 sp sets `collapsed` (and hides the device-name label); the breakpoint is reversible, and `sidebar-visible` is written on close only while the window is wide, so the narrow state is not persisted. Since CR-3 the sidebar opens when a device appears and closes when the last one leaves (wide windows only), while a manual toggle wins until the next connection change. Sidebar open/closed (`sidebar-visible`) and expanded groups (`expanded-groups`) persist in GSettings.
 - **Mockup:** `widgets/device_mockup.rs` draws a brand-free phone or tablet from GTK boxes plus a few CSS rules (`device-frame`, `device-screen`); it follows the light/dark theme and is the only custom CSS (C1). Form factor comes from `ro.build.characteristics` or a smallest width of 600 dp.
 - **Device info:** `core/device_info.rs` runs `getprop`, `wm size`, `wm density`, `dumpsys battery`, `df /data`, `/proc/meminfo`, `ip -4 addr` and `dumpsys display` in parallel on a worker thread; parsing is unit-tested and missing values show "Unavailable".
 - **Drop:** `GtkDropTarget` for `GdkFileList`; sandboxed paths may arrive via the document portal, so test `adb install` on those paths in M7 (unverified).

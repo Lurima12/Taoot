@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use gtk::gio;
 
 use crate::core::adb::Device;
 use crate::core::device_info::DeviceInfo;
@@ -23,10 +22,10 @@ pub struct Sidebar {
 
 impl Sidebar {
     pub fn new(
-        settings: &gio::Settings,
         toolchain: Option<Toolchain>,
         info: Rc<RefCell<Option<DeviceInfo>>>,
         on_info: Rc<dyn Fn()>,
+        on_details: Rc<dyn Fn()>,
     ) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("background");
@@ -37,7 +36,7 @@ impl Sidebar {
             .hexpand(true)
             .build();
 
-        let card = DeviceCard::new(settings, toolchain, info, on_info);
+        let card = DeviceCard::new(toolchain, info, on_info, on_details);
         scrolled.set_child(Some(card.widget()));
         root.append(&scrolled);
         root.append(&gtk::Separator::new(gtk::Orientation::Vertical));

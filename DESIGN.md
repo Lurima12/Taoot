@@ -45,7 +45,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
-- **Left sidebar** (collapsible): only the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
+- **Left sidebar** (collapsible): only the selected device's mockup, name, USB/Wi-Fi + battery caption and a [Details] button (S2). The seven info groups moved to the **Device details** dialog (CR-5), opened from the header device menu and from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
 - **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Toolchain… (S6), About Tumbu.
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
@@ -60,15 +60,16 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 |      |  phone  |       |                                                     |
 |      '---------'       | Video                                           [v] |
 | My phone   USB  85%     |   Max size   [1024          ]                       |
-| [Refresh]              |   Bit rate   [8M            ]                       |
-| v Device               |   Codec      [h264        v ]                       |
-|    Model   My phone     | Audio                                           [>] |
-|    Serial  ABC123      | Camera                                          [>] |
-| > System               | Control                                         [>] |
-| > Display              | Recording                                       [>] |
-| > Hardware             | Window                                          [>] |
-| > Battery              | Advanced                                        [>] |
-| > Storage / Network    | [Presets v]                                         |
+|      [Details]         |   Output       450 × 1024 px                        |
+|                        |   Bit rate   [8M            ]                       |
+|                        |   Codec      [h264        v ]                       |
+|                        | Audio                                           [>] |
+|                        | Camera                                          [>] |
+|                        | Control                                         [>] |
+|                        | Recording                                       [>] |
+|                        | Window                                          [>] |
+|                        | Advanced                                        [>] |
+|                        | [Presets v]                                         |
 +------------------------+-----------------------------------------------------+
 ```
 **W2 — sidebar collapsed** (content takes the full width).
@@ -104,11 +105,12 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
 | S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check button |
 
-### S2 Device card + info, in the left sidebar (R4, R5, R13)
-- **Mockup** (top): static, brand-free illustration; no screenshot, no live image. Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices). Caption: name, USB/Wi-Fi, battery. [Refresh] reloads info.
-- **Info** below, one `AdwExpanderRow` per group, each row copyable: Device (name, model, manufacturer, serial) · System (Android version, API level, build, security patch) · Display (resolution, density, refresh rate) · Hardware (CPU ABI, RAM) · Battery (level, charging, temperature) · Storage (used/total) · Network (connection, IP). Device starts expanded.
+### S2 Device card + info (R4, R5, R13)
+- **Sidebar card:** the mockup, the device name, a "USB/Wi-Fi · battery" caption and a [Details] button. Nothing else (CR-5).
+- **Mockup** (top): static, brand-free illustration; no screenshot, no live image. Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices).
+- **Device details dialog** (opened from [Details] and from a row in the header device menu): one `AdwExpanderRow` per group, each row copyable: Device (name, model, manufacturer, serial) · System (Android version, API level, build, security patch) · Display (resolution, density, refresh rate) · Hardware (CPU ABI, RAM) · Battery (level, charging, temperature) · Storage (used/total) · Network (connection, IP). Device starts expanded. [Refresh] reloads info; expansion state is saved.
 - Values come from `adb shell getprop`, `wm size`, `wm density`, `dumpsys battery`, `df`, `/proc/meminfo`; names vary by Android version, so **verify per field** and show "Unavailable" rather than fail.
-- No device selected: a "No device" placeholder replaces mockup + info.
+- No device selected: a "No device selected" placeholder replaces the card.
 
 ### S3 Mirror (R2, R11)
 Top: **Start mirroring** (suggested action; disabled while a session runs) / **Stop**. Then `AdwExpanderRow` groups (approx; regenerate the real matrix from the bundled `scrcpy --help` in M5):

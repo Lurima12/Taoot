@@ -3,8 +3,8 @@
 //! Header-bar device selector (CR-1).
 //!
 //! The button shows the selected device; its popover holds the live device
-//! list and "Add device". The left sidebar is reserved for the mockup and the
-//! device info groups.
+//! list, "Device details" and "Add device". The left sidebar is reserved for
+//! the mockup card (CR-5).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -16,6 +16,7 @@ use crate::core::adb::{Device, DeviceState};
 use crate::ui::devices::{self, DeviceList};
 
 type SelectedCallback = Rc<dyn Fn(Option<String>)>;
+type DetailsCallback = Rc<dyn Fn()>;
 
 #[derive(Clone)]
 pub struct DeviceSwitcher {
@@ -26,7 +27,9 @@ pub struct DeviceSwitcher {
     devices: Rc<RefCell<Vec<Device>>>,
     empty: gtk::Label,
     popover: gtk::Popover,
+    details: adw::ActionRow,
     on_selected: Rc<RefCell<Option<SelectedCallback>>>,
+    on_details: Rc<RefCell<Option<DetailsCallback>>>,
 }
 
 impl DeviceSwitcher {
@@ -56,6 +59,13 @@ impl DeviceSwitcher {
         empty.add_css_class("dim-label");
         empty.set_visible(false);
 
+        let details = adw::ActionRow::builder()
+            .title(gettext("Device details"))
+            .subtitle(gettext("Model, display, battery and more"))
+            .build();
+        details.add_prefix(&gtk::Image::from_icon_name("dialog-information-symbolic"));
+        details.set_sensitive(false);
+
         let add_device = adw::ActionRow::builder()
             .title(gettext("Add device"))
             .subtitle(gettext("Wireless pairing arrives in a later milestone"))
@@ -67,6 +77,7 @@ impl DeviceSwitcher {
             .selection_mode(gtk::SelectionMode::None)
             .build();
         add_list.add_css_class("navigation-sidebar");
+        add_list.append(&details);
         add_list.append(&add_device);
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -104,9 +115,20 @@ impl DeviceSwitcher {
             devices: Rc::new(RefCell::new(Vec::new())),
             empty,
             popover,
+            details,
             on_selected: Rc::new(RefCell::new(None)),
+            on_details: Rc::new(RefCell::new(None)),
         };
         switcher.update_summary();
+
+        let slot = Rc::clone(&switcher.on_details);
+        let popover_for_details = switcher.popover.clone();
+        switcher.details.connect_activated(move |_| {
+            popover_for_details.popdown();
+            if let Some(callback) = slot.borrow().as_ref() {
+                callback();
+            }
+        });
 
         switcher
     }
@@ -152,6 +174,7 @@ impl DeviceSwitcher {
         let label = self.label.clone();
         let icon = self.icon.clone();
         let button = self.button.clone();
+        let details = self.details.clone();
         let popover = self.popover.clone();
         let f = Rc::clone(&f);
 
@@ -162,10 +185,17 @@ impl DeviceSwitcher {
                 .find(|device| device.serial == serial)
                 .cloned();
 
-            apply_summary(&label, &icon, &button, device.as_ref());
+            apply_summary(&label, &icon, &button, &details, device.as_ref());
             popover.popdown();
             f(Some(serial));
         });
+    }
+
+    pub fn connect_details<F>(&self, f: F)
+    where
+        F: Fn() + 'static,
+    {
+        *self.on_details.borrow_mut() = Some(Rc::new(f));
     }
 
     fn update_summary(&self) {
@@ -177,7 +207,13 @@ impl DeviceSwitcher {
                 .cloned()
         });
 
-        apply_summary(&self.label, &self.icon, &self.button, device.as_ref());
+        apply_summary(
+            &self.label,
+            &self.icon,
+            &self.button,
+            &self.details,
+            device.as_ref(),
+        );
     }
 }
 
@@ -185,6 +221,7 @@ fn apply_summary(
     label: &gtk::Label,
     icon: &gtk::Image,
     button: &gtk::MenuButton,
+    details: &adw::ActionRow,
     device: Option<&Device>,
 ) {
     match device {
@@ -192,11 +229,13 @@ fn apply_summary(
             label.set_label(&device.name());
             icon.set_icon_name(Some(state_icon(&device.state)));
             button.set_tooltip_text(Some(&devices::subtitle(device)));
+            details.set_sensitive(device.state.is_ready());
         }
         None => {
             label.set_label(&gettext("No device"));
             icon.set_icon_name(Some("phone-symbolic"));
             button.set_tooltip_text(Some(&gettext("Choose device")));
+            details.set_sensitive(false);
         }
     }
 }

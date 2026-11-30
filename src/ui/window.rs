@@ -14,6 +14,7 @@ use crate::core::device_info::DeviceInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
+use crate::ui::dialogs::device_details;
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::terminal::TerminalPage;
@@ -119,12 +120,49 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     title_stack.set_visible_child_name("title");
 
     let switcher = DeviceSwitcher::new();
+
     let mirror_for_info = mirror.clone();
+    let on_info: Rc<dyn Fn()> = Rc::new(move || mirror_for_info.refresh());
+
+    let on_details: Rc<dyn Fn()> = {
+        let window_for_details = window.downgrade();
+        let current_for_details = Rc::clone(&current);
+        let toolchain_for_details = toolchain_for_ui.clone();
+        let info_for_details = Rc::clone(&info);
+        let on_info_for_details = Rc::clone(&on_info);
+
+        Rc::new(move || {
+            let Some(device) = current_for_details
+                .borrow()
+                .clone()
+                .filter(|device| device.state == DeviceState::Ready)
+            else {
+                return;
+            };
+            let Some(window) = window_for_details.upgrade() else {
+                return;
+            };
+
+            device_details::present(
+                &window,
+                device,
+                toolchain_for_details.clone(),
+                Rc::clone(&info_for_details),
+                Rc::clone(&on_info_for_details),
+            );
+        })
+    };
+
+    switcher.connect_details({
+        let on_details = Rc::clone(&on_details);
+        move || on_details()
+    });
+
     let sidebar = Sidebar::new(
-        &settings,
         toolchain_for_ui,
         Rc::clone(&info),
-        Rc::new(move || mirror_for_info.refresh()),
+        Rc::clone(&on_info),
+        Rc::clone(&on_details),
     );
 
     let stack_for_selection = stack.clone();

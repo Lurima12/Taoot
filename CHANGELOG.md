@@ -26,6 +26,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed
+- 2026-11-30: CR-5: the seven info groups moved from the sidebar into a "Device details" dialog, opened from the header device menu and a Details button under the mockup; the sidebar keeps only the mockup, name and connection/battery caption.
 - 2026-11-30: CR-3: the sidebar opens when a device is detected and closes when the last one leaves (wide windows; a manual toggle wins until the next connection change).
 - 2026-11-30: CR-2: the Command preview section is gone from the Mirror page; the exact argv is appended to Logs when a session starts, so the removal does not hide what runs.
 - 2026-11-30: The device list and "Add device" moved from the sidebar to the header (CR-1), so the sidebar is a single scrolled card (mockup + info); non-USB devices are labelled Wi-Fi.

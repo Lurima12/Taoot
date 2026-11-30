@@ -3,9 +3,9 @@
 ```
 STATE
 milestone:   M5 full parity (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher (Start/Stop, options, Logs, borderless, cleanup) verified on the phone; CR-2 removed the Command section; CR-3 sidebar opens on connect and closes on disconnect
+done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog
 in flight:   none
-next:        CR-5: move the seven info groups into a "Device details" dialog opened from the device menu and a Details button under the mockup; the sidebar keeps only mockup + name + caption
+next:        M5: generate docs/OPTION-MATRIX.md from the bundled scrcpy 5.0 help, add the remaining option groups, presets and raw arguments, with the C2 gate
 blocked by:  none
 ```
 
@@ -104,6 +104,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-3: restarting with the phone attached leaves "Show Sidebar" pressed (sidebar open); the toggle flips it; the tab switcher (Mirror/Terminal/Logs) works and adds no warnings | verified | AT-SPI state/actions |
 | 2026-11-30 | CR-4: with the virtual display switch on, Start produces `scrcpy -s <serial> --new-display=1280x720`; scrcpy refuses it on Android 11 and exits, leaving no process; the new running hint ("stop to change options") is shown | verified | AT-SPI action, `pgrep -ax scrcpy` |
 | 2026-11-30 | `scale_to_max` (max-size → output pixels) is unit-tested for native, scaled and no-upscale cases | verified | `cargo test` (16 tests) |
+| 2026-11-30 | CR-5: the sidebar shows only the mockup, name, `USB · battery` caption and a Details button (no group rows); Details opens the "Device details" dialog with Device/System/Display/Hardware/Battery/Storage/Network, Refresh reloads, Close dismisses | verified | AT-SPI actions/roles |
+| 2026-11-30 | CR-5: the device-menu popover contains a "Device details" row; the row's click could not be driven from the a11y harness (popover subtree not exposed), so it needs a human click | approx | code review + UI tree |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -124,9 +126,10 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-2 | Remove the Command preview section from the Mirror page; keep writing the exact argv to Logs on start (user chose removal over a Copy button) | `ui/pages/mirror.rs`, `core/options.rs` preview stays for Logs, DESIGN S3/W1, CHANGELOG; no milestone shift | accepted, verified |
 | CR-3 | Sidebar opens on device connect and closes when no device is left; unauthorized/offline counts, narrow windows stay manual, manual toggle wins until the next change | `ui/window.rs`, DESIGN W1/navigation, ARCHITECTURE sidebar note, CHANGELOG; no milestone shift | accepted, verified |
 | CR-4 | Explicit size: show the computed output resolution for `--max-size` and add a W×H virtual display using `--new-display` (Android 12+); no fake W×H flag for the physical display | `core/options.rs`, `ui/pages/mirror.rs`, `ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S3, CHANGELOG; part of M5 | accepted, verified (argv + unit test; the output label itself is visual) |
-| CR-5 | Move the seven info groups into a "Device details" dialog; entry points: a row in the header device menu and a Details button under the mockup; sidebar keeps mockup + name + caption | `ui/dialogs/device_details.rs` (new), `ui/device_card.rs`, `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S2, CHANGELOG; no milestone shift | accepted, build pending |
+| CR-5 | Move the seven info groups into a "Device details" dialog; entry points: a row in the header device menu and a Details button under the mockup; sidebar keeps mockup + name + caption | `ui/dialogs/device_details.rs` (new), `ui/device_card.rs`, `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S2, CHANGELOG; no milestone shift | accepted, verified (Details button → dialog, Refresh, Close; the menu row is wired but the popover click needs a human check) |
 
 ## Known issues
+- 2026-11-30: the "Device details" row in the header device menu is wired to the same dialog as the Details button, but the popover's accessibility subtree is not exposed to the test harness, so the click itself has not been automated; a human click should confirm it.
 - 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.
 - Dev-session screenshot capture still fails in the agent session; the user supplies screenshots instead. 2026-11-30: the wide layout was reviewed (model, caption, Battery, all seven groups) and the user said continue. The narrow overlay (`collapsed` at ≤550 sp) is verified at the libadwaita level but its final look (overlay from the left, icon-only device button) and the dark theme still need a visual pass; neither blocks M4.
 - M2 device verification is partial: with the phone attached, the sandbox adb (shared server on 5037) lists it as `device` and `adb shell getprop` works, and the app's `track-devices -l` child stays alive with no stderr. The row rendering itself could not be inspected visually (no screenshot path), so C1 and the unauthorized/offline rows stay unverified.
