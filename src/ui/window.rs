@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -10,8 +10,12 @@ use gtk::glib;
 
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
+use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
+use crate::ui::pages::logs::LogsPage;
+use crate::ui::pages::mirror::MirrorPage;
+use crate::ui::pages::terminal::TerminalPage;
 use crate::ui::sidebar::Sidebar;
 
 pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
@@ -25,8 +29,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
 
     let toolchain = Toolchain::locate();
+    let toolchain_for_ui = toolchain.as_ref().ok().cloned();
 
     let devices = Rc::new(RefCell::new(Vec::<Device>::new()));
+    let current = Rc::new(RefCell::new(None::<Device>));
+    let (session, session_receiver) = Session::new();
 
     let stack = gtk::Stack::builder()
         .transition_type(gtk::StackTransitionType::Crossfade)
@@ -56,11 +63,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     stack.add_named(&empty_page, Some("empty"));
 
-    let device_page = adw::StatusPage::builder()
-        .icon_name("phone-symbolic")
-        .build();
-    stack.add_named(&device_page, Some("device"));
-
     let unauthorized_page = adw::StatusPage::builder()
         .icon_name("dialog-warning-symbolic")
         .title(gettext("Allow USB debugging"))
@@ -88,13 +90,40 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     stack.set_visible_child_name("loading");
 
+    let logs = LogsPage::new();
+    let mirror = MirrorPage::new(
+        Rc::clone(&current),
+        toolchain_for_ui.clone(),
+        session.clone(),
+        logs.clone(),
+    );
+    let terminal = TerminalPage::new();
+
+    let view_stack = adw::ViewStack::new();
+    view_stack.add_titled(mirror.widget(), Some("mirror"), &gettext("Mirror"));
+    view_stack.add_titled(terminal.widget(), Some("terminal"), &gettext("Terminal"));
+    view_stack.add_titled(logs.widget(), Some("logs"), &gettext("Logs"));
+    stack.add_named(&view_stack, Some("main"));
+
+    let view_switcher = adw::ViewSwitcher::builder()
+        .stack(&view_stack)
+        .policy(adw::ViewSwitcherPolicy::Wide)
+        .build();
+
+    let title_stack = gtk::Stack::new();
+    title_stack.add_named(&adw::WindowTitle::new(config::APP_NAME, ""), Some("title"));
+    title_stack.add_named(&view_switcher, Some("switcher"));
+    title_stack.set_visible_child_name("title");
+
     let switcher = DeviceSwitcher::new();
-    let sidebar = Sidebar::new(&settings, toolchain.as_ref().ok().cloned());
+    let sidebar = Sidebar::new(&settings, toolchain_for_ui);
 
     let stack_for_selection = stack.clone();
-    let device_page_for_selection = device_page.clone();
+    let title_for_selection = title_stack.clone();
     let devices_for_selection = Rc::clone(&devices);
+    let current_for_selection = Rc::clone(&current);
     let sidebar_for_selection = sidebar.clone();
+    let mirror_for_selection = mirror.clone();
     switcher.connect_selected(move |serial| {
         let device = serial.as_deref().and_then(|serial| {
             devices_for_selection
@@ -104,53 +133,28 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
                 .cloned()
         });
 
+        *current_for_selection.borrow_mut() = device.clone();
         sidebar_for_selection.show(device);
+        mirror_for_selection.refresh();
         show_selected(
             &stack_for_selection,
-            &device_page_for_selection,
+            &title_for_selection,
             &devices_for_selection.borrow(),
             serial.as_deref(),
         );
     });
 
-    let (sender, receiver) = async_channel::unbounded::<DeviceEvent>();
-
-    match toolchain {
-        Ok(toolchain) => {
-            let monitor = adb::watch(toolchain, sender);
-
-            let switcher_for_updates = switcher.clone();
-            let devices_for_updates = Rc::clone(&devices);
-            let stack_for_updates = stack.clone();
-            let error_page_for_updates = error_page.clone();
-
-            glib::spawn_future_local(async move {
-                // Dropping the monitor stops `adb track-devices`.
-                let _monitor = monitor;
-
-                while let Ok(event) = receiver.recv().await {
-                    match event {
-                        DeviceEvent::Listed(listed) => {
-                            *devices_for_updates.borrow_mut() = listed.clone();
-                            switcher_for_updates.update(&listed);
-
-                            if listed.is_empty() {
-                                stack_for_updates.set_visible_child_name("empty");
-                            }
-                        }
-                        DeviceEvent::Failed(message) => {
-                            error_page_for_updates.set_description(Some(&message));
-                            stack_for_updates.set_visible_child_name("error");
-                        }
-                    }
-                }
-            });
+    let logs_for_events = logs.clone();
+    let mirror_for_events = mirror.clone();
+    glib::spawn_future_local(async move {
+        while let Ok(event) = session_receiver.recv().await {
+            let exited = logs_for_events.append_event(&event);
+            if exited {
+                mirror_for_events.set_running(false);
+                mirror_for_events.set_status(&gettext("Not running"));
+            }
         }
-        Err(err) => {
-            error_page.set_description(Some(&err.to_string()));
-            stack.set_visible_child_name("error");
-        }
-    }
+    });
 
     let header = adw::HeaderBar::new();
 
@@ -161,7 +165,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     header.pack_start(&sidebar_button);
     header.pack_start(switcher.widget());
 
-    header.set_title_widget(Some(&adw::WindowTitle::new(config::APP_NAME, "")));
+    header.set_title_widget(Some(&title_stack));
 
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("Toolchain…")), Some("app.toolchain"));
@@ -201,6 +205,69 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     toolbar.set_content(Some(&split));
     window.set_content(Some(&toolbar));
 
+    let (sender, receiver) = async_channel::unbounded::<DeviceEvent>();
+    let had_devices = Rc::new(Cell::new(None::<bool>));
+
+    match toolchain {
+        Ok(toolchain) => {
+            let monitor = adb::watch(toolchain, sender);
+
+            let switcher_for_updates = switcher.clone();
+            let devices_for_updates = Rc::clone(&devices);
+            let stack_for_updates = stack.clone();
+            let error_page_for_updates = error_page.clone();
+            let split_for_updates = split.clone();
+            let had_devices_for_updates = Rc::clone(&had_devices);
+
+            glib::spawn_future_local(async move {
+                // Dropping the monitor stops `adb track-devices`.
+                let _monitor = monitor;
+
+                while let Ok(event) = receiver.recv().await {
+                    match event {
+                        DeviceEvent::Listed(listed) => {
+                            *devices_for_updates.borrow_mut() = listed.clone();
+                            switcher_for_updates.update(&listed);
+
+                            // CR-3: open on connect, close on disconnect. In a
+                            // narrow window the sidebar stays an overlay the
+                            // user opens; a manual toggle wins until the next
+                            // connection change.
+                            let any = !listed.is_empty();
+                            if had_devices_for_updates.get() != Some(any) {
+                                had_devices_for_updates.set(Some(any));
+                                if any {
+                                    if !split_for_updates.is_collapsed() {
+                                        split_for_updates.set_show_sidebar(true);
+                                    }
+                                } else {
+                                    split_for_updates.set_show_sidebar(false);
+                                }
+                            }
+                        }
+                        DeviceEvent::Failed(message) => {
+                            error_page_for_updates.set_description(Some(&message));
+                            stack_for_updates.set_visible_child_name("error");
+                        }
+                    }
+                }
+            });
+        }
+        Err(err) => {
+            error_page.set_description(Some(&err.to_string()));
+            stack.set_visible_child_name("error");
+        }
+    }
+
+    // CR-3: when the window grows out of the narrow overlay, apply the
+    // connection rule instead of whatever value libadwaita restored.
+    let had_for_collapse = Rc::clone(&had_devices);
+    split.connect_notify_local(Some("collapsed"), move |split, _| {
+        if !split.is_collapsed() {
+            split.set_show_sidebar(had_for_collapse.get().unwrap_or(false));
+        }
+    });
+
     // Below 550 sp the sidebar would squeeze the content: collapse it into an
     // overlay (AdwOverlaySplitView does not collapse on its own) and keep only
     // the device icon in the header. Unapplying the breakpoint restores both.
@@ -217,7 +284,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let settings_for_close = settings.clone();
     let split_for_close = split.clone();
+    let session_for_close = session.clone();
     window.connect_close_request(move |window| {
+        // C7: never leave scrcpy running after the app window is gone.
+        session_for_close.stop();
+
         // Skip the value the breakpoint forced while the window was narrow.
         if !split_for_close.is_collapsed() {
             let _ =
@@ -233,39 +304,32 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
 fn show_selected(
     stack: &gtk::Stack,
-    device_page: &adw::StatusPage,
+    title_stack: &gtk::Stack,
     devices: &[Device],
     serial: Option<&str>,
 ) {
     let Some(device) = serial.and_then(|serial| devices.iter().find(|d| d.serial == serial)) else {
+        title_stack.set_visible_child_name("title");
         stack.set_visible_child_name("empty");
         return;
     };
 
-    let connection = if device.is_usb() {
-        gettext("USB")
-    } else {
-        gettext("Wi-Fi")
-    };
-
     match &device.state {
         DeviceState::Ready => {
-            device_page.set_title(&device.name());
-            device_page.set_description(Some(&format!(
-                "{connection} · {}\n{}",
-                device.serial,
-                gettext(
-                    "Device details are in the sidebar. Mirroring arrives in the next milestone."
-                ),
-            )));
-            stack.set_visible_child_name("device");
+            title_stack.set_visible_child_name("switcher");
+            stack.set_visible_child_name("main");
         }
-        DeviceState::Unauthorized => stack.set_visible_child_name("unauthorized"),
-        DeviceState::Offline => stack.set_visible_child_name("offline"),
-        DeviceState::Other(raw) => {
-            device_page.set_title(&device.name());
-            device_page.set_description(Some(&format!("{connection} · {}\n{raw}", device.serial)));
-            stack.set_visible_child_name("device");
+        DeviceState::Unauthorized => {
+            title_stack.set_visible_child_name("title");
+            stack.set_visible_child_name("unauthorized");
+        }
+        DeviceState::Offline => {
+            title_stack.set_visible_child_name("title");
+            stack.set_visible_child_name("offline");
+        }
+        DeviceState::Other(_) => {
+            title_stack.set_visible_child_name("title");
+            stack.set_visible_child_name("empty");
         }
     }
 }

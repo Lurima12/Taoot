@@ -45,7 +45,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
-- **Left sidebar** (collapsible): only the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. Default width TBD at M3.
+- **Left sidebar** (collapsible): only the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
 - **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Toolchain… (S6), About Tumbu.
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
@@ -68,9 +68,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | > Display              | Recording                                       [>] |
 | > Hardware             | Window                                          [>] |
 | > Battery              | Advanced                                        [>] |
-| > Storage / Network    |                                                     |
-|                        | scrcpy -s ABC123 -m 1024 ...                        |
-|                        | [Show command] [Copy] [Presets v]                   |
+| > Storage / Network    | [Presets v]                                         |
 +------------------------+-----------------------------------------------------+
 ```
 **W2 — sidebar collapsed** (content takes the full width).
@@ -115,7 +113,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 ### S3 Mirror (R2, R11)
 Top: **Start mirroring** (suggested action; disabled while a session runs) / **Stop**. Then `AdwExpanderRow` groups (approx; regenerate the real matrix from the bundled `scrcpy --help` in M5):
 **Video** (size, bit rate, fps, codec, encoder, crop, orientation, display, virtual/flex display, hwdec) · **Audio** (source, codec, bit rate, mute, duplication) · **Camera** (id, facing, size, zoom) · **Control** (no control, keyboard/mouse mode, gamepad, OTG, screen off, stay awake, keep active, power off on close, show touches) · **Recording** (file, format, no playback, time limit, v4l2 sink: needs a sandbox permission, see States) · **Window** (title, borderless, on top, fullscreen, position/size, no window, background) · **Connection** (serial, USB/TCP, `--tcpip`) · **Advanced** (raw arguments, split with shell-word rules, never run through a shell).
-Also: presets, "Show command" + copy, running state with elapsed time, exit code + stderr tail on stop. scrcpy's in-window shortcuts stay in its own window.
+Also: presets, running state with elapsed time, exit code + stderr tail on stop. The exact argv is written to Logs when a session starts (CR-2 removed the command preview section). scrcpy's in-window shortcuts stay in its own window.
 
 ### S4 Terminal (R3)
 - Bound to the selected device (`adb -s <serial> ...`); the user types `install app.apk`, not `adb install ...`.

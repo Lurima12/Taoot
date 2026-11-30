@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M4 mirror launcher: Mirror page with common scrcpy options (including a borderless-window switch) and Start/Stop, plus a Logs page; `core/options.rs` builds a pure argument vector (unit-tested against the bundled scrcpy 5.0 help) and `core/session.rs` owns one scrcpy child, streams its output and stops it when the window closes.
 - 2026-11-30: CR-1 header device menu (`ui/device_switcher.rs`): a flat menu button next to [Sidebar] shows the selected device and opens a popover with the live device list and "Add device"; the sidebar now holds only the phone card.
 - 2026-11-30: M3 device sidebar: brand-free phone/tablet mockup, seven collapsible info groups (Device, System, Display, Hardware, Battery, Storage, Network), form-factor detection, Refresh button, and saved sidebar/expanded-group state.
 - 2026-11-30: `core/device_info.rs` gathers details with parallel `adb shell` calls and unit-tested parsers; missing fields show "Unavailable".
@@ -23,6 +24,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed
+- 2026-11-30: CR-3: the sidebar opens when a device is detected and closes when the last one leaves (wide windows; a manual toggle wins until the next connection change).
+- 2026-11-30: CR-2: the Command preview section is gone from the Mirror page; the exact argv is appended to Logs when a session starts, so the removal does not hide what runs.
 - 2026-11-30: The device list and "Add device" moved from the sidebar to the header (CR-1), so the sidebar is a single scrolled card (mockup + info); non-USB devices are labelled Wi-Fi.
 - 2026-11-30: Narrow windows (≤ 550 sp) collapse the sidebar into an overlay via an `AdwBreakpoint` setting `AdwOverlaySplitView:collapsed` (the split view does not collapse on its own); the collapsed state is not persisted.
 - 2026-11-30: Mockup made smaller (108×224 phone, 156×208 tablet) and its screen tint softened, so the info groups fit next to it.

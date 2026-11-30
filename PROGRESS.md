@@ -2,10 +2,10 @@
 
 ```
 STATE
-milestone:   M4 mirror launcher (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery (verified on the phone); M3 device sidebar + CR-1: header device menu, card with mockup and seven info groups, 550 sp overlay, saved state; build exit 0, 8 adb calls return, 11 unit tests pass; user reviewed the wide layout and said continue
+milestone:   M5 full parity (next)    updated: 2026-11-30 UTC    by: opencode
+done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher (Start/Stop, options, Logs, borderless, cleanup) verified on the phone; CR-2 removed the Command section; CR-3 sidebar opens on connect and closes on disconnect
 in flight:   none
-next:        M4: read the bundled scrcpy 5.0 help, add the typed options model + argument builder with tests, then the Mirror page Start/Stop and command preview
+next:        M5: generate docs/OPTION-MATRIX.md from the bundled scrcpy 5.0 help, add the remaining option groups, presets and raw arguments, with the C2 gate
 blocked by:  none
 ```
 
@@ -62,6 +62,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | D7 revised: adb's standard port 5037, shared with the host server. A private port (5038) cannot see a USB device while the host server owns it (verified) | user |
 | 2026-11-29 | D4 confirmed: GitHub username is `Lurima12`, so the app ID is `io.github.Lurima12.Tumbu` | user |
 | 2026-11-30 | CR-1: the device list and "Add device" move from the sidebar into a header device menu; the sidebar keeps only the mockup and info card (user chose option A) | user |
+| 2026-11-30 | CR-2: the Command preview section is removed from the Mirror page; the exact argv is written to Logs on start instead (user chose removal) | user |
+| 2026-11-30 | CR-3: the sidebar opens automatically when a device is detected and closes when the last one leaves; unauthorized/offline counts as a connection, narrow windows keep it as a manual overlay, and a manual toggle wins until the next connection change | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -95,6 +97,9 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | Android 11 `dumpsys display` has no `mRefreshRate=`; the active mode is `modeId N` and appears as `supportedModes [{id=N, ..., fps=..}]` | verified | phone dump; parser and unit test updated |
 | 2026-11-30 | `AdwOverlaySplitView` does not collapse by itself; `collapsed` must be set, typically by an `AdwBreakpoint` (docs example: `max-width: 400sp`). Collapsing hides the sidebar and uncollapsing shows it, so the temporary value must not be persisted | verified | libadwaita 1.9 docs, `python-gi` probe |
 | 2026-11-30 | Final M3 + CR-1 build: `flatpak-builder` exit 0; app starts with the header device menu and the sidebar card, `sidebar-visible` restored from settings, Device group expanded, all eight `adb shell` calls fire and stderr is empty | verified | `/tmp/tumbu-build50m.log`, `pgrep` sampling, `gsettings get` |
+| 2026-11-30 | M4 build exit 0; Start from the Mirror page spawns scrcpy with `-s <serial>` and the chosen options, Stop removes the process and the status returns to "Not running"; the argv is written to Logs | verified | build log, AT-SPI action, `pgrep -x scrcpy` |
+| 2026-11-30 | `--window-borderless` reaches scrcpy: a real session ran as `scrcpy -s <serial> --window-borderless` | verified | `pgrep -af scrcpy` |
+| 2026-11-30 | CR-3: restarting with the phone attached leaves "Show Sidebar" pressed (sidebar open); the toggle flips it; the tab switcher (Mirror/Terminal/Logs) works and adds no warnings | verified | AT-SPI state/actions |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -112,8 +117,11 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | ID | Request | Cost | Status |
 | --- | --- | --- | --- |
 | CR-1 | Move the device list + "Add device" out of the sidebar into a header device menu, so the sidebar is only the phone card (user chose option A) | `ui/device_switcher.rs` (new), `ui/devices.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/mod.rs`, DESIGN W1-W3/S2; no milestone shift | accepted, built |
+| CR-2 | Remove the Command preview section from the Mirror page; keep writing the exact argv to Logs on start (user chose removal over a Copy button) | `ui/pages/mirror.rs`, `core/options.rs` preview stays for Logs, DESIGN S3/W1, CHANGELOG; no milestone shift | accepted, verified |
+| CR-3 | Sidebar opens on device connect and closes when no device is left; unauthorized/offline counts, narrow windows stay manual, manual toggle wins until the next change | `ui/window.rs`, DESIGN W1/navigation, ARCHITECTURE sidebar note, CHANGELOG; no milestone shift | accepted, verified |
 
 ## Known issues
+- 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.
 - Dev-session screenshot capture still fails in the agent session; the user supplies screenshots instead. 2026-11-30: the wide layout was reviewed (model, caption, Battery, all seven groups) and the user said continue. The narrow overlay (`collapsed` at ≤550 sp) is verified at the libadwaita level but its final look (overlay from the left, icon-only device button) and the dark theme still need a visual pass; neither blocks M4.
 - M2 device verification is partial: with the phone attached, the sandbox adb (shared server on 5037) lists it as `device` and `adb shell getprop` works, and the app's `track-devices -l` child stays alive with no stderr. The row rendering itself could not be inspected visually (no screenshot path), so C1 and the unauthorized/offline rows stay unverified.
 - `appstreamcli validate` reports one warning (`url-homepage-missing`) and two infos (description first word, missing developer info). Fill the homepage and developer at M9, when the repository URL and author name are final.
