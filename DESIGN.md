@@ -24,6 +24,7 @@
 | R11 | Mirror = separate scrcpy window; app is launcher + controls | chosen |
 | R12 | Several devices listed; one selected; one phone and one mirroring session at a time | stated |
 | R13 | Sidebar and each info group collapsible; state remembered | stated |
+| R14 | Transfer files and folders to the phone by drag and drop (not only APK installs) | stated (CR-11) |
 
 ## Key features (must exist in v1)
 | ID | Feature | Reqs | Milestone |
@@ -39,8 +40,9 @@
 | F9 | Logs: per-session scrcpy/adb output, copy, clear | R2 | M4 |
 | F10 | Native GNOME UX: adaptive layout, light/dark, shortcuts (Ctrl+N, Ctrl+Return, F9), toasts, About | R1 | M0, M9 |
 | F11 | Flatpak: scrcpy + adb provisioned, least-privilege sandbox, `.flatpak` bundle | R9 | M0-M1, M9 |
+| F12 | Drag and drop: APK install plus file/folder push to the phone, queued with results | R8, R14 | M7 |
 
-Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous mirroring sessions, embedded video, file push on drop, split APK/XAPK, quick-toggle bar, screenshots, Windows/macOS, rooting, file/package manager, Flathub submission, telemetry.
+Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous mirroring sessions, embedded video, split APK/XAPK, quick-toggle bar, screenshots, Windows/macOS, rooting, file/package manager, Flathub submission, telemetry.
 
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
@@ -125,10 +127,11 @@ Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config
 - Single console, no tabs: line input, history, output pane, copy/clear, cancel. One-shot `shell <cmd>` works; interactive `adb shell` is out of v1.
 - Confirm (`AdwAlertDialog`) before `uninstall`, `reboot`, `sideload`, `shell rm`, `shell pm clear`, flashing and anything on the destructive-pattern list (one file; extending it is not a CR).
 
-### Drag and drop (R8, flagship)
-- Whole window is a drop target; drag-over shows an overlay "Drop APK to install on <device>".
-- `.apk` -> `adb -s <serial> install -r <file>`; several files queue; per-file row with progress, result, adb message, "Retry". Popover (default off): downgrade `-d`, grant permissions `-g`, test packages `-t`.
-- No device -> toast "Connect a phone first". Non-APK -> toast "Only .apk files are supported" (file push = possible CR).
+### Drag and drop (R8, R14, flagship)
+- Whole window is a drop target; drag-over shows an overlay "Drop APK to install, or files/folders to copy, on <device>".
+- `.apk` -> `adb -s <serial> install -r <file>`; several files queue; per-item row with status, result, adb message, "Retry". Popover (default off): downgrade `-d`, grant permissions `-g`, test packages `-t`.
+- Files and folders (CR-11) -> `adb -s <serial> shell mkdir -p <destination>` then `adb -s <serial> push <source> <destination>`; default destination `/sdcard/Download`, editable in the drop panel. Folders are pushed recursively; an existing path is overwritten (adb semantics).
+- Mixed drops are allowed: APKs install, everything else copies. No device -> toast "Connect a phone first".
 
 ## States and edge cases
 | State | Behaviour |

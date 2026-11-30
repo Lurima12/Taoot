@@ -2,10 +2,10 @@
 
 ```
 STATE
-milestone:   M7 APK drag-and-drop (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; M5 full parity + CR-2..CR-10; M6 wireless: core, Add device dialog, pairing/connect UI, saved devices, live USB→Wi-Fi, Wireless-debugging TLS transport
-in flight:   none
-next:        M7: drag-and-drop APK install (queue, progress, results, advanced flags) with C10 USB + wireless
+milestone:   M7 drag-and-drop (in flight)    updated: 2026-11-30 UTC    by: opencode
+done:        M0-M6 complete (USB + wireless verified); cleanup: build caches removed, test model/IP redacted in the tree
+in flight:   M7 first slice: transfer classification + install/push/mkdir argv builders
+next:        drop target + queue UI, APK install flags, C10 USB + wireless
 blocked by:  none
 ```
 
@@ -22,7 +22,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | M4 | Mirror launcher: common options, Start/Stop, Logs, command preview, cleanup | R11 | scrcpy window opens; C7 |
 | M5 | Full parity: all option groups, presets, raw args, OPTION-MATRIX script | R2 | C2 passes |
 | M6 | Wireless: discovery, pair, connect, switch-to-wireless, saved devices | R7 | C10 wireless |
-| M7 | APK drag-and-drop: overlay, queue, progress, results, advanced flags | R8 | C10 USB + wireless |
+| M7 | Drag and drop: APK install plus file/folder transfer, overlay, queue, progress, results, advanced flags | R8, R14 | C10 USB + wireless |
 | M8 | Terminal: command console (no interactive shell), history, destructive-command confirm | R3 | DESIGN S4 ticked |
 | M9 | Polish + release: a11y pass, icons, metainfo, About, `LICENSE` + SPDX audit, `.flatpak` bundle, docs | R9, R10 | C1-C10 |
 | M10 | (later) Flathub: build from source, lint, submission | R9 | out of v1 |
@@ -71,6 +71,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-8: add a Bluetooth indicator showing on/off | user |
 | 2026-11-30 | CR-9: add a Wi-Fi radio indicator showing on/off (separate from the USB/Wi-Fi mirroring link) | user |
 | 2026-11-30 | CR-10: presets use a GKeyFile/INI store under the app config dir, not JSON; `serde_json` is absent from the offline vendor, so no new dependency (user chose the keyfile option) | user |
+| 2026-11-30 | CR-11: M7 also transfers non-APK files and folders by drag and drop (adb push), not only APK installs | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -154,8 +155,10 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
 | CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (On on the phone) |
 | CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, partially verified (Daily Driver listed/saved; Load/Delete pending) |
+| CR-11 | Drag-and-drop file/folder transfer to the phone in M7, alongside APK installs | `core/transfer.rs` (new), drop overlay + queue UI, DESIGN R14/F12/drag-drop, CHANGELOG; part of M7 | accepted, build pending |
 
 ## Known issues
+- 2026-11-30: before publishing, the git history still contains the real test-phone model (20 matches) and LAN IP (33 matches). Scrub it with `git filter-repo`/re-init before pushing; the current tree uses placeholders.
 - 2026-11-30: the pairing-code flow was not exercised live because the phone was already paired with the adb key and Wireless debugging auto-connected. The code path is implemented and the code is never logged/saved; unpairing the phone would be required to force the pairing dialog.
 - 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu is an `app.add-device` action now, so the dialog itself is reachable; watch whether the popup warning affects the visible menu.
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.

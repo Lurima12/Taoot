@@ -39,6 +39,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: CR-7: the sidebar also shows a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) from `gsm.network.type` and `dumpsys telephony.registry`.
 - 2026-11-30: CR-8: the sidebar shows whether Bluetooth is on or off (`settings get global bluetooth_on`).
 - 2026-11-30: CR-9: the sidebar shows whether the Wi-Fi radio is on or off (`settings get global wifi_on`), separate from the USB/Wi-Fi mirroring link.
+- 2026-11-30: M7 scope extended by CR-11: non-APK files and folders dropped on the window are pushed to the phone (default `/sdcard/Download`), queued with per-item results, not rejected.
 - 2026-11-30: The Advanced group now holds the niche controls (OTG, keep active, disable screensaver, no power on, window position/size, headless, background color, render fit) plus the raw arguments.
 - 2026-11-30: CR-5: the seven info groups moved from the sidebar into a "Device details" dialog, opened from the header device menu and a Details button under the mockup; the sidebar keeps only the mockup, name and connection/battery caption.
 - 2026-11-30: CR-3: the sidebar opens when a device is detected and closes when the last one leaves (wide windows; a manual toggle wins until the next connection change).
