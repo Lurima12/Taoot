@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use gettextrs::gettext;
+use gtk::gdk;
 use gtk::gio;
 use gtk::glib;
 
@@ -14,7 +15,7 @@ use crate::core::device_info::DeviceInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
-use crate::ui::dialogs::{add_device, device_details};
+use crate::ui::dialogs::{add_device, device_details, transfers};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::terminal::TerminalPage;
@@ -175,6 +176,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         })
     };
 
+    let toolchain_for_drop = toolchain_for_ui.clone();
     let sidebar = Sidebar::new(
         toolchain_for_ui,
         Rc::clone(&info),
@@ -275,7 +277,79 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&split));
-    window.set_content(Some(&toolbar));
+
+    let drop_overlay = gtk::Overlay::new();
+    drop_overlay.set_child(Some(&toolbar));
+
+    let drop_hint = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    drop_hint.add_css_class("osd");
+    drop_hint.set_halign(gtk::Align::Center);
+    drop_hint.set_valign(gtk::Align::Center);
+    drop_hint.set_margin_start(24);
+    drop_hint.set_margin_end(24);
+    drop_hint.set_margin_top(18);
+    drop_hint.set_margin_bottom(18);
+    drop_hint.append(&gtk::Image::from_icon_name("document-send-symbolic"));
+    let drop_label = gtk::Label::new(Some(&gettext(
+        "Drop APKs to install, or files and folders to copy",
+    )));
+    drop_label.set_wrap(true);
+    drop_label.set_justify(gtk::Justification::Center);
+    drop_hint.append(&drop_label);
+    drop_hint.set_visible(false);
+    drop_overlay.add_overlay(&drop_hint);
+
+    let toast = adw::ToastOverlay::new();
+    toast.set_child(Some(&drop_overlay));
+    window.set_content(Some(&toast));
+
+    let drop_target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
+    let hint_for_enter = drop_hint.clone();
+    drop_target.connect_enter(move |_, _, _| {
+        hint_for_enter.set_visible(true);
+        gdk::DragAction::COPY
+    });
+    let hint_for_leave = drop_hint.clone();
+    drop_target.connect_leave(move |_| hint_for_leave.set_visible(false));
+
+    let window_for_drop = window.downgrade();
+    let current_for_drop = Rc::clone(&current);
+    let toast_for_drop = toast.clone();
+    let hint_for_drop = drop_hint.clone();
+    drop_target.connect_drop(move |_, value, _, _| {
+        hint_for_drop.set_visible(false);
+        let Ok(file_list) = value.get::<gdk::FileList>() else {
+            return false;
+        };
+        let paths: Vec<std::path::PathBuf> = file_list
+            .files()
+            .iter()
+            .filter_map(|file| file.path())
+            .collect();
+
+        if paths.is_empty() {
+            toast_for_drop.add_toast(adw::Toast::new(&gettext(
+                "Those files cannot be read from the sandbox",
+            )));
+            return false;
+        }
+
+        let Some(device) = current_for_drop
+            .borrow()
+            .clone()
+            .filter(|device| device.state == DeviceState::Ready)
+        else {
+            toast_for_drop.add_toast(adw::Toast::new(&gettext("Connect a phone first")));
+            return false;
+        };
+
+        let Some(window) = window_for_drop.upgrade() else {
+            return false;
+        };
+        transfers::present(&window, toolchain_for_drop.clone(), device, paths);
+        true
+    });
+    drop_overlay.add_controller(drop_target);
 
     let (sender, receiver) = async_channel::unbounded::<DeviceEvent>();
     let had_devices = Rc::new(Cell::new(None::<bool>));

@@ -5,12 +5,31 @@
 //! APKs install; every other file or folder is pushed to the phone. Paths are
 //! argument-vector elements, never shell strings.
 
-// The drop overlay wires these in the next M7 slice; keep clippy green until then.
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use crate::core::toolchain::Toolchain;
 
 pub const DEFAULT_DESTINATION: &str = "/sdcard/Download";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InstallFlags {
+    pub replace: bool,
+    pub downgrade: bool,
+    pub grant: bool,
+    pub test: bool,
+}
+
+impl Default for InstallFlags {
+    fn default() -> Self {
+        Self {
+            replace: true,
+            downgrade: false,
+            grant: false,
+            test: false,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TransferKind {
@@ -57,14 +76,22 @@ pub fn plan(paths: &[PathBuf], destination: &str) -> Vec<TransferItem> {
         .collect()
 }
 
-pub fn install_args(serial: &str, apk: &Path) -> Vec<String> {
-    vec![
-        "-s".to_owned(),
-        serial.to_owned(),
-        "install".to_owned(),
-        "-r".to_owned(),
-        apk.display().to_string(),
-    ]
+pub fn install_args(serial: &str, apk: &Path, flags: InstallFlags) -> Vec<String> {
+    let mut args = vec!["-s".to_owned(), serial.to_owned(), "install".to_owned()];
+    if flags.replace {
+        args.push("-r".to_owned());
+    }
+    if flags.downgrade {
+        args.push("-d".to_owned());
+    }
+    if flags.grant {
+        args.push("-g".to_owned());
+    }
+    if flags.test {
+        args.push("-t".to_owned());
+    }
+    args.push(apk.display().to_string());
+    args
 }
 
 pub fn push_args(serial: &str, source: &Path, destination: &str) -> Vec<String> {
@@ -87,6 +114,56 @@ pub fn mkdir_args(serial: &str, destination: &str) -> Vec<String> {
         "-p".to_owned(),
         destination.to_owned(),
     ]
+}
+
+/// Run one queued item. Blocking; call it on `gio::spawn_blocking`.
+pub fn execute(
+    toolchain: &Toolchain,
+    serial: &str,
+    item: &TransferItem,
+    install_flags: InstallFlags,
+) -> Result<String, String> {
+    match item.kind {
+        TransferKind::InstallApk => run(
+            toolchain,
+            &install_args(serial, &item.source, install_flags),
+        ),
+        TransferKind::Push => {
+            run(toolchain, &mkdir_args(serial, &item.destination))?;
+            run(
+                toolchain,
+                &push_args(serial, &item.source, &item.destination),
+            )
+        }
+    }
+}
+
+fn run(toolchain: &Toolchain, args: &[String]) -> Result<String, String> {
+    let mut command = Command::new(&toolchain.adb);
+    command
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    toolchain.configure(&mut command);
+
+    let output = command
+        .output()
+        .map_err(|err| format!("{}: {err}", toolchain.adb.display()))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+
+    if output.status.success() {
+        Ok(if stdout.is_empty() {
+            "Done".to_owned()
+        } else {
+            stdout
+        })
+    } else if stderr.is_empty() {
+        Err(format!("adb exited with {}", output.status))
+    } else {
+        Err(stderr)
+    }
 }
 
 #[cfg(test)]
@@ -121,8 +198,21 @@ mod tests {
     #[test]
     fn builds_install_push_and_mkdir_arguments() {
         assert_eq!(
-            install_args("ABC123", Path::new("/tmp/app.apk")),
+            install_args("ABC123", Path::new("/tmp/app.apk"), InstallFlags::default()),
             vec!["-s", "ABC123", "install", "-r", "/tmp/app.apk"]
+        );
+        assert_eq!(
+            install_args(
+                "ABC123",
+                Path::new("app.apk"),
+                InstallFlags {
+                    replace: true,
+                    downgrade: true,
+                    grant: true,
+                    test: true,
+                }
+            ),
+            vec!["-s", "ABC123", "install", "-r", "-d", "-g", "-t", "app.apk"]
         );
         assert_eq!(
             push_args("ABC123", Path::new("/tmp/photo.jpg"), "/sdcard/Download"),
