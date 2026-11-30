@@ -3,7 +3,7 @@
 ```
 STATE
 milestone:   M9 polish + release (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0-M8 (M7 APK install verified over USB; per-item Retry verified live; file/folder push verified over Wi-Fi); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0); terminal output readable to AT-SPI
+done:        M0-M8 (M7 APK install verified over USB and Wi-Fi (TCP); per-item Retry verified live; file/folder push verified over Wi-Fi); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0); terminal output readable to AT-SPI
 in flight:   none
 next:        M9 polish/release: a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs; then CR-15 (sidebar device popover) + CR-16 (transfer status animations), recorded but not started
 blocked by:  none
@@ -142,6 +142,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | Shortcuts dialog now has a single close control; the duplicate custom Close button was removed | verified | AT-SPI button count |
 | 2026-11-30 | APK install live over USB: the sidebar/drag queue installed `com.example.app` (32 MB) and `Finished` was shown; `dumpsys package` lists `.MainActivity` | verified | Transfers dialog + `pm`/`dumpsys` |
 | 2026-11-30 | Per-item Retry: a missing source failed (`cannot stat ... No such file or directory`) and the row gained a Retry button; creating the file and clicking Retry pushed it to `/sdcard/Download` and the button disappeared | verified | Transfers dialog + AT-SPI + `adb shell ls` |
+| 2026-11-30 | APK install over Wi-Fi (TCP): after `adb tcpip 5555`, `adb -s 192.0.2.7:5555 install -r com.example.app...` returned `Success`; `pm list packages` then listed `com.example.app` (versionName 0.0.8-beta) | verified | bundled adb + `pm`/`dumpsys` |
 | 2026-11-30 | Terminal output accessibility: the read-only output pane is an AT-SPI `text box` named "Output" whose text ("$ shell echo tumbu-a11y-output / tumbu-a11y-output / [exit 0]") is readable | verified | AT-SPI `Text.GetText` |
 
 ## Assumptions (confirm at the milestone named)
