@@ -107,7 +107,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 None yet.
 
 ## Known issues
-- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so the C1 visual review for M0/M1/M2 is still pending. App start itself is verified.
+- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so C1 is only partially reviewed: the user supplied a light-theme, wide-window screenshot with the sidebar open for M2; dark, narrow and collapsed states are still pending. App start itself is verified.
 - M2 device verification is partial: with the phone attached, the sandbox adb (shared server on 5037) lists it as `device` and `adb shell getprop` works, and the app's `track-devices -l` child stays alive with no stderr. The row rendering itself could not be inspected visually (no screenshot path), so C1 and the unauthorized/offline rows stay unverified.
 - `appstreamcli validate` reports one warning (`url-homepage-missing`) and two infos (description first word, missing developer info). Fill the homepage and developer at M9, when the repository URL and author name are final.
 

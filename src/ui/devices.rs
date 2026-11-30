@@ -35,12 +35,6 @@ impl DeviceList {
             self.list.remove(&row);
         }
 
-        for device in devices {
-            let row = device_row(device);
-            row.set_widget_name(&device.serial);
-            self.list.append(&row);
-        }
-
         let selected = previous
             .filter(|serial| devices.iter().any(|device| &device.serial == serial))
             .or_else(|| devices.first().map(|device| device.serial.clone()));

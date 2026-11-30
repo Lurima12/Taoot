@@ -15,6 +15,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: ASCII wireframes (W1 wide, W2 panel collapsed, W3 narrow) in `DESIGN.md`.
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
+### Fixed
+- 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
+
 ### Changed
 - 2026-11-30: App ID changed from `io.github.lurima412.Tumbu` to `io.github.Lurima12.Tumbu` to match the GitHub account; desktop file, metainfo, GSettings schema and icon renamed.
 - 2026-11-30: D7 revised: adb's standard port 5037 shared with the host server instead of a private 5038, because adb only lets one server own a USB device.
