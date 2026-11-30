@@ -1,4 +1,8 @@
 src/application.rs
+src/ui/device_card.rs
+src/ui/device_switcher.rs
 src/ui/devices.rs
+src/ui/sidebar.rs
+src/ui/widgets/device_mockup.rs
 src/ui/window.rs
 src/ui/dialogs/toolchain.rs

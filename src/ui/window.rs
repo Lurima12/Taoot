@@ -11,7 +11,8 @@ use gtk::glib;
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
 use crate::core::toolchain::Toolchain;
-use crate::ui::devices::DeviceList;
+use crate::ui::device_switcher::DeviceSwitcher;
+use crate::ui::sidebar::Sidebar;
 
 pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let settings = gio::Settings::new(config::APP_ID);
@@ -23,7 +24,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .default_height(settings.int("window-height"))
         .build();
 
-    let device_list = DeviceList::new();
+    let toolchain = Toolchain::locate();
+
     let devices = Rc::new(RefCell::new(Vec::<Device>::new()));
 
     let stack = gtk::Stack::builder()
@@ -86,10 +88,23 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     stack.set_visible_child_name("loading");
 
+    let switcher = DeviceSwitcher::new();
+    let sidebar = Sidebar::new(&settings, toolchain.as_ref().ok().cloned());
+
     let stack_for_selection = stack.clone();
     let device_page_for_selection = device_page.clone();
     let devices_for_selection = Rc::clone(&devices);
-    device_list.connect_selected(move |serial| {
+    let sidebar_for_selection = sidebar.clone();
+    switcher.connect_selected(move |serial| {
+        let device = serial.as_deref().and_then(|serial| {
+            devices_for_selection
+                .borrow()
+                .iter()
+                .find(|device| device.serial == serial)
+                .cloned()
+        });
+
+        sidebar_for_selection.show(device);
         show_selected(
             &stack_for_selection,
             &device_page_for_selection,
@@ -100,11 +115,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let (sender, receiver) = async_channel::unbounded::<DeviceEvent>();
 
-    match Toolchain::locate() {
+    match toolchain {
         Ok(toolchain) => {
             let monitor = adb::watch(toolchain, sender);
 
-            let device_list_for_updates = device_list.clone();
+            let switcher_for_updates = switcher.clone();
             let devices_for_updates = Rc::clone(&devices);
             let stack_for_updates = stack.clone();
             let error_page_for_updates = error_page.clone();
@@ -117,7 +132,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
                     match event {
                         DeviceEvent::Listed(listed) => {
                             *devices_for_updates.borrow_mut() = listed.clone();
-                            device_list_for_updates.set_devices(&listed);
+                            switcher_for_updates.update(&listed);
 
                             if listed.is_empty() {
                                 stack_for_updates.set_visible_child_name("empty");
@@ -144,6 +159,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .tooltip_text(gettext("Show Sidebar"))
         .build();
     header.pack_start(&sidebar_button);
+    header.pack_start(switcher.widget());
 
     header.set_title_widget(Some(&adw::WindowTitle::new(config::APP_NAME, "")));
 
@@ -158,52 +174,17 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     header.pack_end(&menu_button);
 
-    let sidebar = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    sidebar.add_css_class("background");
-
-    let sidebar_title = gtk::Label::builder()
-        .label(gettext("Devices"))
-        .xalign(0.0)
-        .margin_top(12)
-        .margin_bottom(6)
-        .margin_start(18)
-        .margin_end(12)
-        .build();
-    sidebar_title.add_css_class("heading");
-    sidebar.append(&sidebar_title);
-
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .child(device_list.widget())
-        .build();
-    sidebar.append(&scrolled);
-
-    let add_device = adw::ActionRow::builder()
-        .title(gettext("Add device"))
-        .subtitle(gettext("Wireless pairing arrives in a later milestone"))
-        .build();
-    add_device.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
-    add_device.set_sensitive(false);
-
-    let add_list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .margin_bottom(6)
-        .build();
-    add_list.add_css_class("navigation-sidebar");
-    add_list.append(&add_device);
-    sidebar.append(&add_list);
-
     let split = adw::OverlaySplitView::builder()
-        .sidebar(&sidebar)
+        .sidebar(sidebar.widget())
         .content(&stack)
         .min_sidebar_width(260.0)
         .max_sidebar_width(320.0)
+        .show_sidebar(settings.boolean("sidebar-visible"))
         .build();
 
+    sidebar_button.set_active(split.shows_sidebar());
     sidebar_button
         .bind_property("active", &split, "show-sidebar")
-        .sync_create()
         .bidirectional()
         .build();
 
@@ -220,8 +201,28 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     toolbar.set_content(Some(&split));
     window.set_content(Some(&toolbar));
 
+    // Below 550 sp the sidebar would squeeze the content: collapse it into an
+    // overlay (AdwOverlaySplitView does not collapse on its own) and keep only
+    // the device icon in the header. Unapplying the breakpoint restores both.
+    let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        550.0,
+        adw::LengthUnit::Sp,
+    ));
+    let collapsed = glib::Value::from(true);
+    narrow.add_setter(&split, "collapsed", Some(&collapsed));
+    let hidden = glib::Value::from(false);
+    narrow.add_setter(switcher.label_widget(), "visible", Some(&hidden));
+    window.add_breakpoint(narrow);
+
     let settings_for_close = settings.clone();
+    let split_for_close = split.clone();
     window.connect_close_request(move |window| {
+        // Skip the value the breakpoint forced while the window was narrow.
+        if !split_for_close.is_collapsed() {
+            let _ =
+                settings_for_close.set_boolean("sidebar-visible", split_for_close.shows_sidebar());
+        }
         let _ = settings_for_close.set_int("window-width", window.width());
         let _ = settings_for_close.set_int("window-height", window.height());
         glib::Propagation::Proceed
@@ -244,7 +245,7 @@ fn show_selected(
     let connection = if device.is_usb() {
         gettext("USB")
     } else {
-        gettext("Network")
+        gettext("Wi-Fi")
     };
 
     match &device.state {
@@ -253,7 +254,9 @@ fn show_selected(
             device_page.set_description(Some(&format!(
                 "{connection} · {}\n{}",
                 device.serial,
-                gettext("Device details arrive in the next milestone."),
+                gettext(
+                    "Device details are in the sidebar. Mirroring arrives in the next milestone."
+                ),
             )));
             stack.set_visible_child_name("device");
         }

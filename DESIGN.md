@@ -44,57 +44,54 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
-- **Left sidebar** (collapsible): top = device list + "Add device"; below = the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. Default width TBD at M3.
+- **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
+- **Left sidebar** (collapsible): only the selected device's mockup + info groups (S2). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state and expanded groups are saved. Default width TBD at M3.
 - **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Toolchain… (S6), About Tumbu.
-- **Narrow (~360 px):** the sidebar collapses (`AdwBreakpoint`) and slides in from the left as an overlay when [Sidebar] is pressed.
+- **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
 **W1 — wide, sidebar open.** `v` expanded, `>` collapsed. Mockup is a static illustration (phone shown; tablet variant below).
 ```
 +------------------------------------------------------------------------------+
-| [Sidebar] Tumbu          Mirror | Terminal | Logs          [Menu]            |
+| [Sidebar] [My phone ▾] Tumbu    Mirror | Terminal | Logs            [Menu]    |
 +------------------------+-----------------------------------------------------+
-| DEVICES                | Mirror                                              |
-| > My phone        USB   | [> Start mirroring]  [Stop]                         |
-|   Example Phone    Wi-Fi  |                                                     |
-| [+ Add device]         | Video                                           [v] |
-| ---------------------- |   Max size   [1024          ]                       |
-|      .---------.       |   Bit rate   [8M            ]                       |
-|      | (o)     |       |   Codec      [h264        v ]                       |
-|      |  phone  |       | Audio                                           [>] |
-|      |         |       | Camera                                          [>] |
-|      '---------'       | Control                                         [>] |
-| My phone   USB  85%     | Recording                                       [>] |
-| [Refresh]              | Window                                          [>] |
-| v Device               | Advanced                                        [>] |
-|    Model   My phone     |                                                     |
-|    Serial  ABC123      | scrcpy -s ABC123 -m 1024 ...                        |
-| > System               | [Show command] [Copy] [Presets v]                   |
-| > Display              |                                                     |
-| > Hardware             |                                                     |
-| > Battery              |                                                     |
+|      .---------.       | Mirror                                              |
+|      | (o)     |       | [> Start mirroring]  [Stop]                         |
+|      |  phone  |       |                                                     |
+|      '---------'       | Video                                           [v] |
+| My phone   USB  85%     |   Max size   [1024          ]                       |
+| [Refresh]              |   Bit rate   [8M            ]                       |
+| v Device               |   Codec      [h264        v ]                       |
+|    Model   My phone     | Audio                                           [>] |
+|    Serial  ABC123      | Camera                                          [>] |
+| > System               | Control                                         [>] |
+| > Display              | Recording                                       [>] |
+| > Hardware             | Window                                          [>] |
+| > Battery              | Advanced                                        [>] |
 | > Storage / Network    |                                                     |
+|                        | scrcpy -s ABC123 -m 1024 ...                        |
+|                        | [Show command] [Copy] [Presets v]                   |
 +------------------------+-----------------------------------------------------+
 ```
 **W2 — sidebar collapsed** (content takes the full width).
 ```
 +------------------------------------------------------------------------------+
-| [Sidebar] Tumbu          Mirror | Terminal | Logs          [Menu]            |
+| [Sidebar] [My phone ▾] Tumbu    Mirror | Terminal | Logs          [Menu]       |
 +------------------------------------------------------------------------------+
 | Mirror   [> Start mirroring]  [Stop]                                         |
 | (options use the full width; [Sidebar] re-opens the sidebar)                 |
 +------------------------------------------------------------------------------+
 ```
-**W3 — narrow:** content (left); sidebar overlay opened with [S] (right).
+**W3 — narrow:** content (left); sidebar overlay opened with [Sidebar] (right).
 ```
 +----------------------------+   +----------------------------+
 | [S] Tumbu               [M]|   | [S] Tumbu               [M]|
 +----------------------------+   +------------------+---------+
-| Mirror | Terminal | Logs   |   | > My phone   USB  |:::::::::|
-| [> Start mirroring]        |   |  .-------.       |:::::::::|
-| Video                 [>]  |   |  | (o)   |       |:::::::::|
-| Audio                 [>]  |   |  '-------'       |:::::::::|
-| Control               [>]  |   | v Device > System|:::::::::|
+| Mirror | Terminal | Logs   |   |    .-------.     |:::::::::|
+| [> Start mirroring]        |   |    | (o)   |     |:::::::::|
+| Video                 [>]  |   |    '-------'     |:::::::::|
+| Audio                 [>]  |   | My phone  USB 85% |:::::::::|
+| Control               [>]  |   | v Device         |:::::::::|
 +----------------------------+   +------------------+---------+
 ```
 
@@ -103,7 +100,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | --- | --- | --- |
 | S0 | Empty state | `AdwStatusPage` "Connect your phone": enable Developer options + USB debugging; buttons "Add device", "Pair wirelessly"; mockup/info hidden |
 | S1 | Add device dialog | `AdwDialog`: discovered devices (mDNS), Pair (IP:port + code), Connect (IP:port), "Switch a USB device to wireless" |
-| S2 | Device card + info | Mockup and info groups under the device list (below) |
+| S2 | Device card + info | Only the mockup and info groups; the device list moved to the header menu (CR-1) |
 | S3 | Mirror | scrcpy options, presets, command preview, Start/Stop |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |

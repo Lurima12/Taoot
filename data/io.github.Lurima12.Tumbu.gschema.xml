@@ -11,5 +11,15 @@
       <summary>Window height</summary>
       <description>Last window height in pixels.</description>
     </key>
+    <key name="sidebar-visible" type="b">
+      <default>true</default>
+      <summary>Sidebar visible</summary>
+      <description>Whether the device sidebar is shown.</description>
+    </key>
+    <key name="expanded-groups" type="as">
+      <default>['device']</default>
+      <summary>Expanded device info groups</summary>
+      <description>Group ids expanded in the device sidebar.</description>
+    </key>
   </schema>
 </schemalist>

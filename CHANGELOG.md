@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: CR-1 header device menu (`ui/device_switcher.rs`): a flat menu button next to [Sidebar] shows the selected device and opens a popover with the live device list and "Add device"; the sidebar now holds only the phone card.
+- 2026-11-30: M3 device sidebar: brand-free phone/tablet mockup, seven collapsible info groups (Device, System, Display, Hardware, Battery, Storage, Network), form-factor detection, Refresh button, and saved sidebar/expanded-group state.
+- 2026-11-30: `core/device_info.rs` gathers details with parallel `adb shell` calls and unit-tested parsers; missing fields show "Unavailable".
 - 2026-11-30: M2 device discovery: `adb track-devices -l` monitor (length-prefixed frames, restart on server loss), sidebar device list with ready / unauthorized / offline states, S0 empty state with USB-debugging steps, F9 sidebar toggle, per-device placeholder page.
 - 2026-11-30: Unit tests for the `track-devices` frame and line parser.
 - 2026-11-30: `README.md`: build and install steps, sandbox permission table with reasons, adb port note, development commands, credits and licence.
@@ -19,6 +22,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed
+- 2026-11-30: The device list and "Add device" moved from the sidebar to the header (CR-1), so the sidebar is a single scrolled card (mockup + info); non-USB devices are labelled Wi-Fi.
+- 2026-11-30: Narrow windows (≤ 550 sp) collapse the sidebar into an overlay via an `AdwBreakpoint` setting `AdwOverlaySplitView:collapsed` (the split view does not collapse on its own); the collapsed state is not persisted.
+- 2026-11-30: Mockup made smaller (108×224 phone, 156×208 tablet) and its screen tint softened, so the info groups fit next to it.
 - 2026-11-30: App ID changed from `io.github.lurima412.Tumbu` to `io.github.Lurima12.Tumbu` to match the GitHub account; desktop file, metainfo, GSettings schema and icon renamed.
 - 2026-11-30: D7 revised: adb's standard port 5037 shared with the host server instead of a private 5038, because adb only lets one server own a USB device.
 - 2026-11-30: `.cargo/config.toml` is no longer tracked; the Flatpak manifest writes the vendored-source config at build time, so plain `cargo build` works after a clone.

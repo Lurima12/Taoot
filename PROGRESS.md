@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M2 USB discovery (done; unplug check pending)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2: `adb track-devices -l` monitor (length-prefixed frames, restart on server loss), sidebar device list with ready/unauthorized/offline states, S0 empty state, F9 sidebar toggle, per-device placeholder page; app ID is now `io.github.Lurima12.Tumbu`; build/install/launch verified on GNOME 50 and baseline measured
+milestone:   M4 mirror launcher (next)    updated: 2026-11-30 UTC    by: opencode
+done:        M0 scaffold; M1 toolchain; M2 USB discovery (verified on the phone); M3 device sidebar + CR-1: header device menu, card with mockup and seven info groups, 550 sp overlay, saved state; build exit 0, 8 adb calls return, 11 unit tests pass; user reviewed the wide layout and said continue
 in flight:   none
-next:        M3 device sidebar: static phone/tablet mockup, info groups from adb shell, form-factor detection, saved sidebar state, narrow overlay
-blocked by:  nothing; the unplug half of the M2 check and C10 wireless need hardware time
+next:        M4: read the bundled scrcpy 5.0 help, add the typed options model + argument builder with tests, then the Mirror page Start/Stop and command preview
+blocked by:  none
 ```
 
 ## Summary
@@ -61,6 +61,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | D3 closed: scrcpy 5.0 Linux tarball via Flatpak `extra-data` (no redistribution); source build stays for Flathub | user (default) |
 | 2026-11-29 | D7 revised: adb's standard port 5037, shared with the host server. A private port (5038) cannot see a USB device while the host server owns it (verified) | user |
 | 2026-11-29 | D4 confirmed: GitHub username is `Lurima12`, so the app ID is `io.github.Lurima12.Tumbu` | user |
+| 2026-11-30 | CR-1: the device list and "Add device" move from the sidebar into a header device menu; the sidebar keeps only the mockup and info card (user chose option A) | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -90,6 +91,10 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | App with the new ID builds, installs and launches on `org.gnome.Platform/x86_64/50`; `adb track-devices -l` runs as its child | verified | build log exit 0, `flatpak ps`, `pgrep -a -P` |
 | 2026-11-30 | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and 5 unit tests (frame parser) pass inside the GNOME 50 SDK | verified | `flatpak run org.gnome.Sdk//50` |
 | 2026-11-30 | Physical phone (Example Phone, Android 11 / API 30) attached: the sandbox adb sees it as `device` through the shared server on 5037, `adb shell getprop ro.product.model` returns the model, and the app's `track-devices -l` child stays alive with no stderr | verified | `adb devices -l`, `getprop`, `pgrep -a -P` |
+| 2026-11-30 | Eight parallel `adb shell` info calls (getprop, wm size, wm density, dumpsys battery, dumpsys display, df /data, /proc/meminfo, ip -4 addr) return in 85 ms on the phone | verified | timed in the app sandbox |
+| 2026-11-30 | Android 11 `dumpsys display` has no `mRefreshRate=`; the active mode is `modeId N` and appears as `supportedModes [{id=N, ..., fps=..}]` | verified | phone dump; parser and unit test updated |
+| 2026-11-30 | `AdwOverlaySplitView` does not collapse by itself; `collapsed` must be set, typically by an `AdwBreakpoint` (docs example: `max-width: 400sp`). Collapsing hides the sidebar and uncollapsing shows it, so the temporary value must not be persisted | verified | libadwaita 1.9 docs, `python-gi` probe |
+| 2026-11-30 | Final M3 + CR-1 build: `flatpak-builder` exit 0; app starts with the header device menu and the sidebar card, `sidebar-visible` restored from settings, Device group expanded, all eight `adb shell` calls fire and stderr is empty | verified | `/tmp/tumbu-build50m.log`, `pgrep` sampling, `gsettings get` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -97,17 +102,19 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | A2 | x86_64 only (D6) | M9 |
 | A3 | Only `.apk` is accepted on drop; other files rejected | M7 |
 | A4 | Form factor = tablet if `ro.build.characteristics` has `tablet`, else smallest width >= 600 dp; unknown -> phone | M3 |
-| A6 | One left sidebar holds device list + mockup + info (reading of "sidebar on the left"); alternative: two left columns | M3 |
+| A6 | One left sidebar holds the mockup + info card; the device list lives in the header menu (CR-1) | done |
 | A5 | Username spelling in the app ID is exactly `Lurima12`; SPDX `GPL-3.0-or-later` (not `-only`); name "Tumbu" has no conflict | M0 / M9 |
 
 ## Open questions
 D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`, but extra-data means Tumbu does not redistribute them.
 
 ## Change requests
-None yet.
+| ID | Request | Cost | Status |
+| --- | --- | --- | --- |
+| CR-1 | Move the device list + "Add device" out of the sidebar into a header device menu, so the sidebar is only the phone card (user chose option A) | `ui/device_switcher.rs` (new), `ui/devices.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/mod.rs`, DESIGN W1-W3/S2; no milestone shift | accepted, built |
 
 ## Known issues
-- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so C1 is only partially reviewed: the user supplied a light-theme, wide-window screenshot with the sidebar open for M2; dark, narrow and collapsed states are still pending. App start itself is verified.
+- Dev-session screenshot capture still fails in the agent session; the user supplies screenshots instead. 2026-11-30: the wide layout was reviewed (model, caption, Battery, all seven groups) and the user said continue. The narrow overlay (`collapsed` at ≤550 sp) is verified at the libadwaita level but its final look (overlay from the left, icon-only device button) and the dark theme still need a visual pass; neither blocks M4.
 - M2 device verification is partial: with the phone attached, the sandbox adb (shared server on 5037) lists it as `device` and `adb shell getprop` works, and the app's `track-devices -l` child stays alive with no stderr. The row rendering itself could not be inspected visually (no screenshot path), so C1 and the unauthorized/offline rows stay unverified.
 - `appstreamcli validate` reports one warning (`url-homepage-missing`) and two infos (description first word, missing developer info). Fill the homepage and developer at M9, when the repository URL and author name are final.
 
@@ -129,7 +136,7 @@ Baseline taken 2026-11-30 on the dev host (GNOME 50, Wayland), Flatpak build, em
 | Idle CPU (empty state, 10 s sample) | < 0.01 % | below one tick per 10 s |
 | Idle memory (RSS, empty state) | 136.7 MB | includes GTK4, libadwaita and Mesa |
 | Threads at idle | 13 | one is the `track-devices` reader |
-| Device sidebar refresh time | not yet | needs M3 |
+| Device sidebar refresh time | 85 ms | eight parallel `adb shell` calls on the Example Phone (Android 11); `getprop`+`wm`+`dumpsys`+`df`+`meminfo`+`ip`, phone attached over USB |
 
 ## Credits
 scrcpy by Genymobile / Romain Vimont (Apache-2.0). Android platform-tools by Google (terms unverified). GNOME, GTK, libadwaita, Flatpak projects.

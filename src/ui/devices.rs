@@ -5,7 +5,7 @@ use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 
-/// The device list shown in the sidebar.
+/// The device list shown in the header device menu (CR-1).
 #[derive(Clone)]
 pub struct DeviceList {
     list: gtk::ListBox,
@@ -89,11 +89,11 @@ fn device_row(device: &Device) -> adw::ActionRow {
     row
 }
 
-fn subtitle(device: &Device) -> String {
+pub(crate) fn subtitle(device: &Device) -> String {
     let connection = if device.is_usb() {
         gettext("USB")
     } else {
-        gettext("Network")
+        gettext("Wi-Fi")
     };
 
     let state = match &device.state {
