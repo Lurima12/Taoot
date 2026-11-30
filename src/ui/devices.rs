@@ -64,12 +64,15 @@ impl DeviceList {
             .map(|row| row.widget_name().to_string())
     }
 
-    pub fn connect_selected<F>(&self, f: F)
+    /// A user chose a row (single click or Enter), not an automatic
+    /// re-selection while the list is rebuilt or the popover is mapped.
+    pub fn connect_activated<F>(&self, f: F)
     where
-        F: Fn(Option<String>) + 'static,
+        F: Fn(String) + 'static,
     {
-        self.list.connect_row_selected(move |_, row| {
-            f(row.map(|row| row.widget_name().to_string()));
+        self.list.set_activate_on_single_click(true);
+        self.list.connect_row_activated(move |_, row| {
+            f(row.widget_name().to_string());
         });
     }
 }

@@ -19,6 +19,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Fixed
+- 2026-11-30: The header device menu closed as soon as it opened. `GtkListBox` emits `row-selected` when the popover maps, and the handler popped the popover down on every selection. It now closes on `row-activated` (single click or Enter), and `update()` emits the selection explicitly once per device-list change.
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed

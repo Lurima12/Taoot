@@ -15,6 +15,8 @@ use gettextrs::gettext;
 use crate::core::adb::{Device, DeviceState};
 use crate::ui::devices::{self, DeviceList};
 
+type SelectedCallback = Rc<dyn Fn(Option<String>)>;
+
 #[derive(Clone)]
 pub struct DeviceSwitcher {
     button: gtk::MenuButton,
@@ -24,6 +26,7 @@ pub struct DeviceSwitcher {
     devices: Rc<RefCell<Vec<Device>>>,
     empty: gtk::Label,
     popover: gtk::Popover,
+    on_selected: Rc<RefCell<Option<SelectedCallback>>>,
 }
 
 impl DeviceSwitcher {
@@ -101,6 +104,7 @@ impl DeviceSwitcher {
             devices: Rc::new(RefCell::new(Vec::new())),
             empty,
             popover,
+            on_selected: Rc::new(RefCell::new(None)),
         };
         switcher.update_summary();
 
@@ -117,13 +121,19 @@ impl DeviceSwitcher {
     }
 
     /// Replace the device list. The selected row drives the summary and, when
-    /// a callback is connected, the device card and content page.
+    /// a callback is connected, the device card and content page. Selection is
+    /// emitted here once per update; opening the popover must not re-select.
     pub fn update(&self, devices: &[Device]) -> Option<String> {
         *self.devices.borrow_mut() = devices.to_vec();
         self.empty.set_visible(devices.is_empty());
 
         let selected = self.list.set_devices(devices);
         self.update_summary();
+
+        let callback = self.on_selected.borrow().clone();
+        if let Some(callback) = callback {
+            callback(selected.clone());
+        }
 
         selected
     }
@@ -132,24 +142,29 @@ impl DeviceSwitcher {
     where
         F: Fn(Option<String>) + 'static,
     {
+        let f = Rc::new(f);
+        *self.on_selected.borrow_mut() = Some(Rc::new({
+            let f = Rc::clone(&f);
+            move |serial| f(serial)
+        }));
+
         let devices = Rc::clone(&self.devices);
         let label = self.label.clone();
         let icon = self.icon.clone();
         let button = self.button.clone();
         let popover = self.popover.clone();
+        let f = Rc::clone(&f);
 
-        self.list.connect_selected(move |serial| {
-            let device = serial.as_deref().and_then(|serial| {
-                devices
-                    .borrow()
-                    .iter()
-                    .find(|device| device.serial == serial)
-                    .cloned()
-            });
+        self.list.connect_activated(move |serial| {
+            let device = devices
+                .borrow()
+                .iter()
+                .find(|device| device.serial == serial)
+                .cloned();
 
             apply_summary(&label, &icon, &button, device.as_ref());
             popover.popdown();
-            f(serial);
+            f(Some(serial));
         });
     }
 
