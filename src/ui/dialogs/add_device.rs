@@ -6,6 +6,7 @@
 //! from the entry and passed to `adb pair` as an argument. It is never shown in
 //! the status banner, logged, or saved.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -13,8 +14,11 @@ use gettextrs::gettext;
 use gtk::{gio, glib};
 
 use crate::core::adb::{Device, DeviceState};
+use crate::core::saved_devices::{self, SavedDevice};
 use crate::core::toolchain::Toolchain;
 use crate::core::wireless::{self, MdnsService, ServiceKind};
+
+type ReloadCallback = Rc<dyn Fn()>;
 
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
@@ -82,6 +86,123 @@ pub fn present(
     manual_group.add(&code);
     manual_group.add(&manual_buttons);
     page.add(&manual_group);
+
+    let saved_list = gtk::ListBox::new();
+    saved_list.add_css_class("boxed-list");
+    let saved_name = adw::EntryRow::builder()
+        .title(gettext("Save address as"))
+        .build();
+    let save_saved = gtk::Button::with_label(&gettext("Save"));
+    save_saved.add_css_class("suggested-action");
+    let save_saved_box = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    save_saved_box.set_margin_top(6);
+    save_saved_box.set_margin_bottom(6);
+    save_saved_box.set_margin_start(6);
+    save_saved_box.set_margin_end(6);
+    save_saved_box.set_halign(gtk::Align::End);
+    save_saved_box.append(&save_saved);
+
+    let saved_group = adw::PreferencesGroup::builder()
+        .title(gettext("Saved devices"))
+        .build();
+    saved_group.add(&saved_list);
+    saved_group.add(&saved_name);
+    saved_group.add(&save_saved_box);
+    page.add(&saved_group);
+
+    let reload_saved: ReloadCallback = {
+        let saved_list = saved_list.clone();
+        let toolchain = toolchain.clone();
+        let banner = banner.clone();
+        let slot: Rc<RefCell<Option<ReloadCallback>>> = Rc::new(RefCell::new(None));
+        let slot_for_rows = Rc::clone(&slot);
+
+        let reload: ReloadCallback = Rc::new(move || {
+            clear(&saved_list);
+
+            for device in saved_devices::list() {
+                let row = adw::ActionRow::builder()
+                    .title(&device.name)
+                    .subtitle(&device.address)
+                    .build();
+                row.set_activatable(false);
+
+                let connect = gtk::Button::with_label(&gettext("Connect"));
+                connect.set_valign(gtk::Align::Center);
+                let connect_banner = banner.clone();
+                let connect_address = device.address.clone();
+                let connect_toolchain = toolchain.clone();
+                connect.connect_clicked(move |_| {
+                    let Some(toolchain) = connect_toolchain.clone() else {
+                        connect_banner.set_title(&gettext("adb was not found"));
+                        connect_banner.set_revealed(true);
+                        return;
+                    };
+                    let banner = connect_banner.clone();
+                    let address = connect_address.clone();
+                    glib::spawn_future_local(async move {
+                        let result =
+                            gio::spawn_blocking(move || wireless::connect(&toolchain, &address))
+                                .await;
+                        show_result(&banner, result);
+                    });
+                });
+
+                let forget = gtk::Button::with_label(&gettext("Forget"));
+                forget.set_valign(gtk::Align::Center);
+                forget.add_css_class("flat");
+                let forget_name = device.name.clone();
+                let forget_banner = banner.clone();
+                let slot = Rc::clone(&slot_for_rows);
+                forget.connect_clicked(move |_| match saved_devices::remove(&forget_name) {
+                    Ok(()) => {
+                        if let Some(reload) = slot.borrow().as_ref() {
+                            reload();
+                        }
+                        forget_banner.set_title(&gettext("Saved device removed"));
+                        forget_banner.set_revealed(true);
+                    }
+                    Err(err) => {
+                        forget_banner.set_title(&err);
+                        forget_banner.set_revealed(true);
+                    }
+                });
+
+                row.add_suffix(&connect);
+                row.add_suffix(&forget);
+                saved_list.append(&row);
+            }
+        });
+
+        *slot.borrow_mut() = Some(Rc::clone(&reload));
+        reload
+    };
+
+    let address_for_save = address.clone();
+    let name_for_save = saved_name.clone();
+    let banner_for_save = banner.clone();
+    let reload_for_save = Rc::clone(&reload_saved);
+    save_saved.connect_clicked(move |_| {
+        let name = name_for_save.text().trim().to_owned();
+        let address = address_for_save.text().trim().to_owned();
+        if name.is_empty() || address.is_empty() {
+            banner_for_save.set_title(&gettext("Enter the name and the address first"));
+            banner_for_save.set_revealed(true);
+            return;
+        }
+
+        match saved_devices::save(&SavedDevice { name, address }) {
+            Ok(()) => {
+                reload_for_save();
+                banner_for_save.set_title(&gettext("Saved device"));
+                banner_for_save.set_revealed(true);
+            }
+            Err(err) => {
+                banner_for_save.set_title(&err);
+                banner_for_save.set_revealed(true);
+            }
+        }
+    });
 
     let switch_button = gtk::Button::with_label(&gettext("Switch USB device to wireless"));
     switch_button.set_sensitive(false);
@@ -235,6 +356,7 @@ pub fn present(
 
     dialog.present(Some(parent));
     refresh();
+    reload_saved();
 }
 
 fn service_row(

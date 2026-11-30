@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M6 saved wireless devices: name + address in a GKeyFile; Save/Connect/Forget in the Add device dialog. No pairing code is stored.
 - 2026-11-30: Live wireless verified: switching the USB device created `192.0.2.5:5555`; unplugging USB left the app on that device, the sidebar loaded over TCP, and scrcpy ran with `-s 192.0.2.5:5555`.
 - 2026-11-30: M6 Add device dialog: mDNS-discovered pairing/connect services, manual address + pairing code, Connect, and switch a USB device to TCP/IP. The pairing code is only passed to `adb pair` and never shown in the status banner or saved.
 - 2026-11-30: M6 wireless core: `core/wireless.rs` parses `adb mdns services` (`_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp`) and wraps `adb pair`, `connect`, `disconnect`, `-s SERIAL tcpip PORT` and the device IP. Commands are argument vectors; the pairing code is never logged or saved. Three unit tests.

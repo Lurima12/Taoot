@@ -70,8 +70,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .title(gettext("Connect your phone"))
         .description(gettext(
             "Plug in a phone with a USB cable, then:\n\n\
-             1. Open Settings → About phone and tap Build number seven times \
-             to enable Developer options.\n\
+             1. Settings → About phone → tap Build number 7x to enable Developer options.\n\
              2. Turn on USB debugging in Developer options.\n\
              3. Accept the debugging prompt on the phone.",
         ))

@@ -100,7 +100,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | ID | Screen | Content |
 | --- | --- | --- |
 | S0 | Empty state | `AdwStatusPage` "Connect your phone": enable Developer options + USB debugging; one "Add device" button opening S1; mockup/info hidden |
-| S1 | Add device dialog | `AdwDialog`: mDNS-discovered pairing/connect services, manual address + pairing code, Connect, "Switch a USB device to wireless"; the pairing code is never shown in the banner or saved |
+| S1 | Add device dialog | `AdwDialog`: mDNS-discovered pairing/connect services, manual address + pairing code, Connect, "Switch a USB device to wireless", and Saved devices (name + address, never a pairing code) |
 | S2 | Device card + info | Sidebar: mockup, name, indicators, Details. The seven info groups are in the Device details dialog (CR-5) |
 | S3 | Mirror | scrcpy options, presets, advanced options, Start/Stop; the exact argv goes to Logs (CR-2) |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
