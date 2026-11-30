@@ -74,6 +74,66 @@ pub struct ScrcpyOptions {
     pub power_off_on_close: bool,
     /// `--window-title`; empty is treated as unset.
     pub window_title: Option<String>,
+    /// `--audio-source`; `None` keeps scrcpy's `output`.
+    pub audio_source: Option<String>,
+    /// `--audio-codec`; `None` keeps scrcpy's `opus`.
+    pub audio_codec: Option<String>,
+    /// `--audio-bit-rate`; `None` keeps scrcpy's default.
+    pub audio_bit_rate: Option<String>,
+    /// `--audio-dup` (only meaningful with `--audio-source=playback`).
+    pub audio_dup: bool,
+    /// `--video-source=camera` when true. Android 12+.
+    pub camera: bool,
+    /// `--camera-id`.
+    pub camera_id: Option<String>,
+    /// `--camera-facing` (front, back, external).
+    pub camera_facing: Option<String>,
+    /// `--camera-size=WxH`.
+    pub camera_size: Option<String>,
+    /// `--camera-fps`.
+    pub camera_fps: Option<u32>,
+    /// `--camera-zoom`.
+    pub camera_zoom: Option<String>,
+    /// `--camera-torch`.
+    pub camera_torch: bool,
+    /// `--camera-high-speed`.
+    pub camera_high_speed: bool,
+    /// `--keyboard` (disabled, sdk, uhid, aoa); `None` keeps the default.
+    pub keyboard: Option<String>,
+    /// `--mouse` (disabled, sdk, uhid, aoa); `None` keeps the default.
+    pub mouse: Option<String>,
+    /// `--gamepad` (disabled, uhid, aoa); `None` keeps the default.
+    pub gamepad: Option<String>,
+    /// `--otg` (mirroring disabled).
+    pub otg: bool,
+    /// `--keep-active`.
+    pub keep_active: bool,
+    /// `--disable-screensaver`.
+    pub disable_screensaver: bool,
+    /// `--no-power-on`.
+    pub no_power_on: bool,
+    /// `--record=file`.
+    pub record: Option<String>,
+    /// `--record-format`.
+    pub record_format: Option<String>,
+    /// `--time-limit` in seconds; `None`/0 keeps it unlimited.
+    pub time_limit: Option<u32>,
+    /// `--no-playback` (record only).
+    pub no_playback: bool,
+    /// `--window-x` (a number or empty for auto).
+    pub window_x: Option<String>,
+    /// `--window-y` (a number or empty for auto).
+    pub window_y: Option<String>,
+    /// `--window-width`; 0/None means automatic.
+    pub window_width: Option<u32>,
+    /// `--window-height`; 0/None means automatic.
+    pub window_height: Option<u32>,
+    /// `--no-window` (headless; implies no video playback).
+    pub no_window: bool,
+    /// `--background-color` (`#RGB` or `#RRGGBB`).
+    pub background_color: Option<String>,
+    /// `--render-fit` (letterbox, stretched, unscaled).
+    pub render_fit: Option<String>,
     /// Extra tokens appended last, already split by [`split_raw_args`].
     pub raw_args: Vec<String>,
 }
@@ -96,6 +156,36 @@ impl Default for ScrcpyOptions {
             show_touches: false,
             power_off_on_close: false,
             window_title: None,
+            audio_source: None,
+            audio_codec: None,
+            audio_bit_rate: None,
+            audio_dup: false,
+            camera: false,
+            camera_id: None,
+            camera_facing: None,
+            camera_size: None,
+            camera_fps: None,
+            camera_zoom: None,
+            camera_torch: false,
+            camera_high_speed: false,
+            keyboard: None,
+            mouse: None,
+            gamepad: None,
+            otg: false,
+            keep_active: false,
+            disable_screensaver: false,
+            no_power_on: false,
+            record: None,
+            record_format: None,
+            time_limit: None,
+            no_playback: false,
+            window_x: None,
+            window_y: None,
+            window_width: None,
+            window_height: None,
+            no_window: false,
+            background_color: None,
+            render_fit: None,
             raw_args: Vec::new(),
         }
     }
@@ -137,12 +227,86 @@ impl ScrcpyOptions {
             args.push(format!("--video-codec={}", self.video_codec.flag()));
         }
 
+        if self.camera {
+            args.push("--video-source=camera".to_owned());
+
+            if let Some(value) = cleaned(&self.camera_id) {
+                args.push(format!("--camera-id={value}"));
+            }
+            if let Some(value) = cleaned(&self.camera_facing) {
+                args.push(format!("--camera-facing={value}"));
+            }
+            if let Some(value) = cleaned(&self.camera_size) {
+                args.push(format!("--camera-size={value}"));
+            }
+            if let Some(fps) = self.camera_fps {
+                args.push(format!("--camera-fps={fps}"));
+            }
+            if let Some(value) = cleaned(&self.camera_zoom) {
+                args.push(format!("--camera-zoom={value}"));
+            }
+            if self.camera_torch {
+                args.push("--camera-torch".to_owned());
+            }
+            if self.camera_high_speed {
+                args.push("--camera-high-speed".to_owned());
+            }
+        }
+
         if !self.audio {
             args.push("--no-audio".to_owned());
         }
 
+        if let Some(value) = cleaned(&self.audio_source) {
+            args.push(format!("--audio-source={value}"));
+        }
+        if let Some(value) = cleaned(&self.audio_codec) {
+            args.push(format!("--audio-codec={value}"));
+        }
+        if let Some(value) = cleaned(&self.audio_bit_rate) {
+            args.push(format!("--audio-bit-rate={value}"));
+        }
+        if self.audio_dup {
+            args.push("--audio-dup".to_owned());
+        }
+
         if !self.control {
             args.push("--no-control".to_owned());
+        }
+
+        if let Some(value) = cleaned(&self.keyboard) {
+            args.push(format!("--keyboard={value}"));
+        }
+        if let Some(value) = cleaned(&self.mouse) {
+            args.push(format!("--mouse={value}"));
+        }
+        if let Some(value) = cleaned(&self.gamepad) {
+            args.push(format!("--gamepad={value}"));
+        }
+        if self.otg {
+            args.push("--otg".to_owned());
+        }
+        if self.keep_active {
+            args.push("--keep-active".to_owned());
+        }
+        if self.disable_screensaver {
+            args.push("--disable-screensaver".to_owned());
+        }
+        if self.no_power_on {
+            args.push("--no-power-on".to_owned());
+        }
+
+        if let Some(value) = cleaned(&self.record) {
+            args.push(format!("--record={value}"));
+        }
+        if let Some(value) = cleaned(&self.record_format) {
+            args.push(format!("--record-format={value}"));
+        }
+        if let Some(seconds) = self.time_limit.filter(|seconds| *seconds > 0) {
+            args.push(format!("--time-limit={seconds}"));
+        }
+        if self.no_playback {
+            args.push("--no-playback".to_owned());
         }
 
         if self.turn_screen_off {
@@ -182,6 +346,28 @@ impl ScrcpyOptions {
             args.push(format!("--window-title={title}"));
         }
 
+        if let Some(value) = cleaned(&self.window_x) {
+            args.push(format!("--window-x={value}"));
+        }
+        if let Some(value) = cleaned(&self.window_y) {
+            args.push(format!("--window-y={value}"));
+        }
+        if let Some(width) = self.window_width.filter(|width| *width > 0) {
+            args.push(format!("--window-width={width}"));
+        }
+        if let Some(height) = self.window_height.filter(|height| *height > 0) {
+            args.push(format!("--window-height={height}"));
+        }
+        if self.no_window {
+            args.push("--no-window".to_owned());
+        }
+        if let Some(value) = cleaned(&self.background_color) {
+            args.push(format!("--background-color={value}"));
+        }
+        if let Some(value) = cleaned(&self.render_fit) {
+            args.push(format!("--render-fit={value}"));
+        }
+
         args.extend(self.raw_args.iter().cloned());
 
         args
@@ -199,6 +385,13 @@ impl ScrcpyOptions {
 
         parts.join(" ")
     }
+}
+
+fn cleaned(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
 }
 
 /// Split the Advanced field like a POSIX shell line, without ever running a
@@ -327,6 +520,7 @@ mod tests {
             power_off_on_close: true,
             window_title: Some("My Phone".to_owned()),
             raw_args: vec!["--foo".to_owned(), "bar baz".to_owned()],
+            ..ScrcpyOptions::default()
         };
 
         assert_eq!(
@@ -394,5 +588,82 @@ mod tests {
         assert_eq!(split_raw_args("   ").unwrap(), Vec::<String>::new());
         assert!(split_raw_args("'oops").is_err());
         assert!(split_raw_args("\"oops").is_err());
+    }
+
+    #[test]
+    fn builds_the_extended_option_groups() {
+        let options = ScrcpyOptions {
+            camera: true,
+            camera_id: Some("0".to_owned()),
+            camera_facing: Some("front".to_owned()),
+            camera_size: Some("1280x720".to_owned()),
+            camera_fps: Some(30),
+            camera_zoom: Some("2".to_owned()),
+            camera_torch: true,
+            camera_high_speed: true,
+            audio_source: Some("mic".to_owned()),
+            audio_codec: Some("aac".to_owned()),
+            audio_bit_rate: Some("128K".to_owned()),
+            audio_dup: true,
+            keyboard: Some("uhid".to_owned()),
+            mouse: Some("uhid".to_owned()),
+            gamepad: Some("uhid".to_owned()),
+            otg: true,
+            keep_active: true,
+            disable_screensaver: true,
+            no_power_on: true,
+            record: Some("/tmp/out.mp4".to_owned()),
+            record_format: Some("mkv".to_owned()),
+            time_limit: Some(60),
+            no_playback: true,
+            window_x: Some("10".to_owned()),
+            window_y: Some("20".to_owned()),
+            window_width: Some(800),
+            window_height: Some(600),
+            no_window: true,
+            background_color: Some("#222".to_owned()),
+            render_fit: Some("stretched".to_owned()),
+            ..ScrcpyOptions::default()
+        };
+
+        let expected: Vec<String> = vec![
+            "-s",
+            "S",
+            "--video-source=camera",
+            "--camera-id=0",
+            "--camera-facing=front",
+            "--camera-size=1280x720",
+            "--camera-fps=30",
+            "--camera-zoom=2",
+            "--camera-torch",
+            "--camera-high-speed",
+            "--audio-source=mic",
+            "--audio-codec=aac",
+            "--audio-bit-rate=128K",
+            "--audio-dup",
+            "--keyboard=uhid",
+            "--mouse=uhid",
+            "--gamepad=uhid",
+            "--otg",
+            "--keep-active",
+            "--disable-screensaver",
+            "--no-power-on",
+            "--record=/tmp/out.mp4",
+            "--record-format=mkv",
+            "--time-limit=60",
+            "--no-playback",
+            "--window-x=10",
+            "--window-y=20",
+            "--window-width=800",
+            "--window-height=600",
+            "--no-window",
+            "--background-color=#222",
+            "--render-fit=stretched",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+
+        assert_eq!(options.to_args(Some("S")), expected);
     }
 }

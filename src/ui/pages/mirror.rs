@@ -19,6 +19,27 @@ use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::pages::logs::LogsPage;
 
+const AUDIO_SOURCES: [&str; 11] = [
+    "output",
+    "playback",
+    "mic",
+    "mic-unprocessed",
+    "mic-camcorder",
+    "mic-voice-recognition",
+    "mic-voice-communication",
+    "voice-call",
+    "voice-call-uplink",
+    "voice-call-downlink",
+    "voice-performance",
+];
+const AUDIO_CODECS: [&str; 4] = ["opus", "aac", "flac", "raw"];
+const CAMERA_FACINGS: [&str; 3] = ["back", "front", "external"];
+const KEYBOARD_MODES: [&str; 4] = ["sdk", "uhid", "aoa", "disabled"];
+const MOUSE_MODES: [&str; 4] = ["sdk", "uhid", "aoa", "disabled"];
+const GAMEPAD_MODES: [&str; 3] = ["uhid", "aoa", "disabled"];
+const RECORD_FORMATS: [&str; 8] = ["mp4", "mkv", "m4a", "mka", "opus", "aac", "flac", "wav"];
+const RENDER_FITS: [&str; 3] = ["letterbox", "stretched", "unscaled"];
+
 #[derive(Clone)]
 pub struct MirrorPage {
     root: adw::PreferencesPage,
@@ -44,6 +65,36 @@ pub struct MirrorPage {
     power_off: adw::SwitchRow,
     window_title: adw::EntryRow,
     raw: adw::EntryRow,
+    audio_source: adw::ComboRow,
+    audio_codec: adw::ComboRow,
+    audio_bit_rate: adw::EntryRow,
+    audio_dup: adw::SwitchRow,
+    camera: adw::SwitchRow,
+    camera_id: adw::EntryRow,
+    camera_facing: adw::ComboRow,
+    camera_size: adw::EntryRow,
+    camera_fps: adw::SpinRow,
+    camera_zoom: adw::EntryRow,
+    camera_torch: adw::SwitchRow,
+    camera_high_speed: adw::SwitchRow,
+    keyboard: adw::ComboRow,
+    mouse: adw::ComboRow,
+    gamepad: adw::ComboRow,
+    otg: adw::SwitchRow,
+    keep_active: adw::SwitchRow,
+    disable_screensaver: adw::SwitchRow,
+    no_power_on: adw::SwitchRow,
+    record: adw::EntryRow,
+    record_format: adw::ComboRow,
+    time_limit: adw::SpinRow,
+    no_playback: adw::SwitchRow,
+    window_x: adw::EntryRow,
+    window_y: adw::EntryRow,
+    window_width: adw::SpinRow,
+    window_height: adw::SpinRow,
+    no_window: adw::SwitchRow,
+    background_color: adw::EntryRow,
+    render_fit: adw::ComboRow,
     option_groups: Vec<adw::PreferencesGroup>,
     device: Rc<RefCell<Option<Device>>>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
@@ -145,6 +196,45 @@ impl MirrorPage {
         virtual_group.add(&virtual_height);
         root.add(&virtual_group);
 
+        let camera = switch_row(&gettext("Mirror the camera"));
+        camera.set_tooltip_text(Some(&gettext(
+            "Android 12+. Uses --video-source=camera instead of the screen.",
+        )));
+        let camera_id = entry(&gettext("Camera id"));
+        camera_id.set_tooltip_text(Some(&gettext("Empty uses scrcpy's default camera")));
+        let camera_facing = combo(
+            &gettext("Camera facing"),
+            &["Default", "back", "front", "external"],
+        );
+        let camera_size = entry(&gettext("Camera size (WxH)"));
+        let camera_size_hint = hint(&gettext("For example 1280x720; empty uses the sensor size"));
+        let camera_fps = spin(&gettext("Camera FPS"), 240.0);
+        let camera_zoom = entry(&gettext("Camera zoom"));
+        let camera_torch = switch_row(&gettext("Camera torch"));
+        let camera_high_speed = switch_row(&gettext("High-speed camera mode"));
+
+        camera_id.set_sensitive(false);
+        camera_facing.set_sensitive(false);
+        camera_size.set_sensitive(false);
+        camera_fps.set_sensitive(false);
+        camera_zoom.set_sensitive(false);
+        camera_torch.set_sensitive(false);
+        camera_high_speed.set_sensitive(false);
+
+        let camera_group = adw::PreferencesGroup::builder()
+            .title(gettext("Camera"))
+            .build();
+        camera_group.add(&camera);
+        camera_group.add(&camera_id);
+        camera_group.add(&camera_facing);
+        camera_group.add(&camera_size);
+        camera_group.add(&camera_size_hint);
+        camera_group.add(&camera_fps);
+        camera_group.add(&camera_zoom);
+        camera_group.add(&camera_torch);
+        camera_group.add(&camera_high_speed);
+        root.add(&camera_group);
+
         let audio = adw::SwitchRow::builder()
             .title(gettext("Forward audio"))
             .active(true)
@@ -154,6 +244,38 @@ impl MirrorPage {
             .title(gettext("Audio"))
             .build();
         audio_group.add(&audio);
+
+        let audio_source = combo(
+            &gettext("Audio source"),
+            &[
+                "Default",
+                "output",
+                "playback",
+                "mic",
+                "mic-unprocessed",
+                "mic-camcorder",
+                "mic-voice-recognition",
+                "mic-voice-communication",
+                "voice-call",
+                "voice-call-uplink",
+                "voice-call-downlink",
+                "voice-performance",
+            ],
+        );
+        let audio_codec = combo(
+            &gettext("Audio codec"),
+            &["Default", "opus", "aac", "flac", "raw"],
+        );
+        let audio_bit_rate = entry(&gettext("Audio bit rate"));
+        audio_bit_rate.set_tooltip_text(Some(&gettext(
+            "For example 128K; empty uses scrcpy's default",
+        )));
+        let audio_dup = switch_row(&gettext("Duplicate audio (keep playing on the device)"));
+        audio_dup.set_tooltip_text(Some(&gettext("Only with Audio source = playback")));
+        audio_group.add(&audio_source);
+        audio_group.add(&audio_codec);
+        audio_group.add(&audio_bit_rate);
+        audio_group.add(&audio_dup);
         root.add(&audio_group);
 
         let control = adw::SwitchRow::builder()
@@ -169,6 +291,25 @@ impl MirrorPage {
         let show_touches = adw::SwitchRow::builder()
             .title(gettext("Show touches"))
             .build();
+        let keyboard = combo(
+            &gettext("Keyboard mode"),
+            &["Default", "sdk", "uhid", "aoa", "disabled"],
+        );
+        let mouse = combo(
+            &gettext("Mouse mode"),
+            &["Default", "sdk", "uhid", "aoa", "disabled"],
+        );
+        let gamepad = combo(
+            &gettext("Gamepad mode"),
+            &["Default", "uhid", "aoa", "disabled"],
+        );
+        let otg = switch_row(&gettext("OTG mode (no mirroring)"));
+        otg.set_tooltip_text(Some(&gettext(
+            "Simulates a physical keyboard/mouse over OTG; mirroring is disabled.",
+        )));
+        let keep_active = switch_row(&gettext("Keep active (simulate input)"));
+        let disable_screensaver = switch_row(&gettext("Disable the screensaver"));
+        let no_power_on = switch_row(&gettext("Do not power the device on"));
 
         let control_group = adw::PreferencesGroup::builder()
             .title(gettext("Device control"))
@@ -177,7 +318,37 @@ impl MirrorPage {
         control_group.add(&screen_off);
         control_group.add(&stay_awake);
         control_group.add(&show_touches);
+        control_group.add(&keyboard);
+        control_group.add(&mouse);
+        control_group.add(&gamepad);
+        control_group.add(&otg);
+        control_group.add(&keep_active);
+        control_group.add(&disable_screensaver);
+        control_group.add(&no_power_on);
         root.add(&control_group);
+
+        let record = entry(&gettext("Record to file"));
+        record.set_tooltip_text(Some(&gettext(
+            "Path inside the sandbox; the format comes from the extension or Record format",
+        )));
+        let record_format = combo(
+            &gettext("Record format"),
+            &[
+                "Default", "mp4", "mkv", "m4a", "mka", "opus", "aac", "flac", "wav",
+            ],
+        );
+        let time_limit = spin(&gettext("Time limit (seconds)"), 86_400.0);
+        time_limit.set_tooltip_text(Some(&gettext("0 means unlimited")));
+        let no_playback = switch_row(&gettext("Record only (no playback)"));
+
+        let recording_group = adw::PreferencesGroup::builder()
+            .title(gettext("Recording"))
+            .build();
+        recording_group.add(&record);
+        recording_group.add(&record_format);
+        recording_group.add(&time_limit);
+        recording_group.add(&no_playback);
+        root.add(&recording_group);
 
         let always_on_top = adw::SwitchRow::builder()
             .title(gettext("Always on top"))
@@ -198,6 +369,22 @@ impl MirrorPage {
             .title(gettext("Window title"))
             .build();
         window_title.set_tooltip_text(Some(&gettext("Empty keeps scrcpy's default")));
+        let window_x = entry(&gettext("Window X"));
+        window_x.set_tooltip_text(Some(&gettext("Empty means automatic")));
+        let window_y = entry(&gettext("Window Y"));
+        window_y.set_tooltip_text(Some(&gettext("Empty means automatic")));
+        let window_width = spin(&gettext("Window width (px)"), 7680.0);
+        window_width.set_tooltip_text(Some(&gettext("0 means automatic")));
+        let window_height = spin(&gettext("Window height (px)"), 7680.0);
+        window_height.set_tooltip_text(Some(&gettext("0 means automatic")));
+        let no_window = switch_row(&gettext("No scrcpy window (headless)"));
+        no_window.set_tooltip_text(Some(&gettext("Implies --no-video-playback")));
+        let background_color = entry(&gettext("Background color"));
+        background_color.set_tooltip_text(Some(&gettext("For example #222 or #222222")));
+        let render_fit = combo(
+            &gettext("Render fit"),
+            &["Default", "letterbox", "stretched", "unscaled"],
+        );
 
         let window_group = adw::PreferencesGroup::builder()
             .title(gettext("Window"))
@@ -207,6 +394,13 @@ impl MirrorPage {
         window_group.add(&borderless);
         window_group.add(&power_off);
         window_group.add(&window_title);
+        window_group.add(&window_x);
+        window_group.add(&window_y);
+        window_group.add(&window_width);
+        window_group.add(&window_height);
+        window_group.add(&no_window);
+        window_group.add(&background_color);
+        window_group.add(&render_fit);
         root.add(&window_group);
 
         let raw = adw::EntryRow::builder()
@@ -260,11 +454,43 @@ impl MirrorPage {
             power_off,
             window_title,
             raw,
+            audio_source,
+            audio_codec,
+            audio_bit_rate,
+            audio_dup,
+            camera,
+            camera_id,
+            camera_facing,
+            camera_size,
+            camera_fps,
+            camera_zoom,
+            camera_torch,
+            camera_high_speed,
+            keyboard,
+            mouse,
+            gamepad,
+            otg,
+            keep_active,
+            disable_screensaver,
+            no_power_on,
+            record,
+            record_format,
+            time_limit,
+            no_playback,
+            window_x,
+            window_y,
+            window_width,
+            window_height,
+            no_window,
+            background_color,
+            render_fit,
             option_groups: vec![
                 video,
                 virtual_group,
+                camera_group,
                 audio_group,
                 control_group,
+                recording_group,
                 window_group,
                 advanced_group,
             ],
@@ -274,6 +500,18 @@ impl MirrorPage {
             session,
             logs,
         };
+
+        let page_for_camera = page.clone();
+        page.camera.connect_active_notify(move |row| {
+            let on = row.is_active();
+            page_for_camera.camera_id.set_sensitive(on);
+            page_for_camera.camera_facing.set_sensitive(on);
+            page_for_camera.camera_size.set_sensitive(on);
+            page_for_camera.camera_fps.set_sensitive(on);
+            page_for_camera.camera_zoom.set_sensitive(on);
+            page_for_camera.camera_torch.set_sensitive(on);
+            page_for_camera.camera_high_speed.set_sensitive(on);
+        });
 
         let refresh: Rc<dyn Fn()> = {
             let page = page.clone();
@@ -465,6 +703,36 @@ impl MirrorPage {
             show_touches: self.show_touches.is_active(),
             power_off_on_close: self.power_off.is_active(),
             window_title: non_empty(self.window_title.text().to_string()),
+            audio_source: picked(&AUDIO_SOURCES, self.audio_source.selected()),
+            audio_codec: picked(&AUDIO_CODECS, self.audio_codec.selected()),
+            audio_bit_rate: non_empty(self.audio_bit_rate.text().to_string()),
+            audio_dup: self.audio_dup.is_active(),
+            camera: self.camera.is_active(),
+            camera_id: non_empty(self.camera_id.text().to_string()),
+            camera_facing: picked(&CAMERA_FACINGS, self.camera_facing.selected()),
+            camera_size: non_empty(self.camera_size.text().to_string()),
+            camera_fps: positive(self.camera_fps.value()),
+            camera_zoom: non_empty(self.camera_zoom.text().to_string()),
+            camera_torch: self.camera_torch.is_active(),
+            camera_high_speed: self.camera_high_speed.is_active(),
+            keyboard: picked(&KEYBOARD_MODES, self.keyboard.selected()),
+            mouse: picked(&MOUSE_MODES, self.mouse.selected()),
+            gamepad: picked(&GAMEPAD_MODES, self.gamepad.selected()),
+            otg: self.otg.is_active(),
+            keep_active: self.keep_active.is_active(),
+            disable_screensaver: self.disable_screensaver.is_active(),
+            no_power_on: self.no_power_on.is_active(),
+            record: non_empty(self.record.text().to_string()),
+            record_format: picked(&RECORD_FORMATS, self.record_format.selected()),
+            time_limit: positive(self.time_limit.value()),
+            no_playback: self.no_playback.is_active(),
+            window_x: non_empty(self.window_x.text().to_string()),
+            window_y: non_empty(self.window_y.text().to_string()),
+            window_width: positive(self.window_width.value()),
+            window_height: positive(self.window_height.value()),
+            no_window: self.no_window.is_active(),
+            background_color: non_empty(self.background_color.text().to_string()),
+            render_fit: picked(&RENDER_FITS, self.render_fit.selected()),
             raw_args: Vec::new(),
         }
     }
@@ -472,6 +740,52 @@ impl MirrorPage {
 
 fn positive(value: f64) -> Option<u32> {
     (value >= 1.0).then_some(value as u32)
+}
+
+fn combo(title: &str, items: &[&str]) -> adw::ComboRow {
+    let model = gtk::StringList::new(items);
+    adw::ComboRow::builder()
+        .title(title)
+        .model(&model)
+        .selected(0)
+        .build()
+}
+
+fn entry(title: &str) -> adw::EntryRow {
+    adw::EntryRow::builder().title(title).build()
+}
+
+fn switch_row(title: &str) -> adw::SwitchRow {
+    adw::SwitchRow::builder().title(title).build()
+}
+
+fn spin(title: &str, max: f64) -> adw::SpinRow {
+    let row = adw::SpinRow::with_range(0.0, max, 1.0);
+    row.set_title(title);
+    row
+}
+
+fn hint(text: &str) -> gtk::Label {
+    let label = gtk::Label::builder()
+        .label(text)
+        .xalign(0.0)
+        .wrap(true)
+        .margin_top(4)
+        .margin_bottom(4)
+        .margin_start(12)
+        .margin_end(12)
+        .build();
+    label.add_css_class("dim-label");
+    label
+}
+
+fn picked(values: &[&str], selected: u32) -> Option<String> {
+    let index = selected as usize;
+    if index == 0 {
+        None
+    } else {
+        values.get(index - 1).map(|value| (*value).to_owned())
+    }
 }
 
 /// Resulting pixels after scrcpy's aspect-preserving `--max-size` limit.
