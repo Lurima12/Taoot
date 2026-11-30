@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M2 USB discovery (done; device check pending)    updated: 2026-11-30 UTC    by: opencode
+milestone:   M2 USB discovery (done; unplug check pending)    updated: 2026-11-30 UTC    by: opencode
 done:        M0 scaffold; M1 toolchain; M2: `adb track-devices -l` monitor (length-prefixed frames, restart on server loss), sidebar device list with ready/unauthorized/offline states, S0 empty state, F9 sidebar toggle, per-device placeholder page; app ID is now `io.github.Lurima12.Tumbu`; build/install/launch verified on GNOME 50 and baseline measured
 in flight:   none
 next:        M3 device sidebar: static phone/tablet mockup, info groups from adb shell, form-factor detection, saved sidebar state, narrow overlay
-blocked by:  nothing; a physical phone is needed to tick the M2 "device appears/disappears" check and C10
+blocked by:  nothing; the unplug half of the M2 check and C10 wireless need hardware time
 ```
 
 ## Summary
@@ -89,6 +89,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | adb compares protocol version (both 1.0.41), so the sandbox client 37.0.1 reuses a running host server 34.0.5 on 5037; no second server and no new authorization prompt while that server runs | verified | `ss -ltnp` (server pid is the host adb), `adb version` |
 | 2026-11-30 | App with the new ID builds, installs and launches on `org.gnome.Platform/x86_64/50`; `adb track-devices -l` runs as its child | verified | build log exit 0, `flatpak ps`, `pgrep -a -P` |
 | 2026-11-30 | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and 5 unit tests (frame parser) pass inside the GNOME 50 SDK | verified | `flatpak run org.gnome.Sdk//50` |
+| 2026-11-30 | Physical phone (Example Phone, Android 11 / API 30) attached: the sandbox adb sees it as `device` through the shared server on 5037, `adb shell getprop ro.product.model` returns the model, and the app's `track-devices -l` child stays alive with no stderr | verified | `adb devices -l`, `getprop`, `pgrep -a -P` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -107,7 +108,7 @@ None yet.
 
 ## Known issues
 - Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so the C1 visual review for M0/M1/M2 is still pending. App start itself is verified.
-- M2 device verification is pending: no phone was attached when the build was checked (the cable was unplugged while the session was interrupted). The frame parser is covered by unit tests and the `track-devices` child runs in the sandbox, but the ready/unauthorized/offline rows and the device page are unverified on hardware.
+- M2 device verification is partial: with the phone attached, the sandbox adb (shared server on 5037) lists it as `device` and `adb shell getprop` works, and the app's `track-devices -l` child stays alive with no stderr. The row rendering itself could not be inspected visually (no screenshot path), so C1 and the unauthorized/offline rows stay unverified.
 - `appstreamcli validate` reports one warning (`url-homepage-missing`) and two infos (description first word, missing developer info). Fill the homepage and developer at M9, when the repository URL and author name are final.
 
 ## Build / run / review
