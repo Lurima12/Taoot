@@ -5,7 +5,7 @@ STATE
 milestone:   M7 drag-and-drop (in flight)    updated: 2026-11-30 UTC    by: opencode
 done:        M0-M6 complete; M7 drop overlay + queue; live file/folder push; CR-12 sidebar Send files…/Install APKs… verified (portal chooser opens)
 in flight:   none
-next:        live APK install over USB + Wi-Fi, queue retry, then close M7
+next:        live APK install over Wi-Fi (USB done), queue retry, then close M7
 blocked by:  none
 ```
 
@@ -132,6 +132,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | M6 wireless complete: USB→TCP, unplug, TCP sidebar/mirror, saved devices, Wireless-debugging TLS transport | verified | logs above |
 | 2026-11-30 | Live DnD on the Tumbu window: `/sdcard/Download/tumbu-drop-test.txt` and `tumbu-drop-folder/hello.txt` arrived intact over Wi-Fi | verified | `adb shell ls/cat` |
 | 2026-11-30 | CR-12: the sidebar's Send files… and Install APKs… buttons open the portal chooser titled "Send files" / "Install APKs" and close cleanly; actual selection feeds the verified transfer queue | verified | AT-SPI + Nautilus chooser |
+| 2026-11-30 | APK install live over USB: the sidebar/drag queue installed `com.example.app` (32 MB) and `Finished` was shown; `dumpsys package` lists `.MainActivity` | verified | Transfers dialog + `pm`/`dumpsys` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
