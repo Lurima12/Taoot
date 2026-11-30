@@ -103,13 +103,16 @@ mod tests {
     #[test]
     fn keyfile_round_trip_keeps_name_and_address() {
         let keyfile = KeyFile::new();
-        keyfile.set_string("Example Phone", "address", "192.0.2.5:5555");
+        keyfile.set_string("Example Phone", "address", "192.0.2.42:5555");
 
         let device = SavedDevice {
             name: "Example Phone".to_owned(),
-            address: keyfile.string("Example Phone", "address").unwrap().to_string(),
+            address: keyfile
+                .string("Example Phone", "address")
+                .unwrap()
+                .to_string(),
         };
-        assert_eq!(device.address, "192.0.2.5:5555");
+        assert_eq!(device.address, "192.0.2.42:5555");
         assert_eq!(keyfile.groups().len(), 1);
     }
 

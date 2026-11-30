@@ -138,7 +138,7 @@ adb-ABC123-QWE	_adb-tls-connect._tcp	192.0.2.42:5555
     fn ignores_the_header_and_unknown_services() {
         let output = "\
 List of discovered mdns services
-something _http._tcp 192.0.2.5:8080
+something _http._tcp 192.0.2.42:8080
 ";
 
         let services = parse_mdns(output);
