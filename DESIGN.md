@@ -46,7 +46,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
 - **Left sidebar** (collapsible): only the selected device's mockup, name, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count) and a [Details] button (S2). The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
-- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Toolchain… (S6), About Tumbu.
+- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Add device… (S1), Toolchain… (S6), About Tumbu.
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
@@ -99,10 +99,10 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 ## Screens
 | ID | Screen | Content |
 | --- | --- | --- |
-| S0 | Empty state | `AdwStatusPage` "Connect your phone": enable Developer options + USB debugging; buttons "Add device", "Pair wirelessly"; mockup/info hidden |
+| S0 | Empty state | `AdwStatusPage` "Connect your phone": enable Developer options + USB debugging; one "Add device" button opening S1; mockup/info hidden |
 | S1 | Add device dialog | `AdwDialog`: mDNS-discovered pairing/connect services, manual address + pairing code, Connect, "Switch a USB device to wireless"; the pairing code is never shown in the banner or saved |
-| S2 | Device card + info | Only the mockup and info groups; the device list moved to the header menu (CR-1) |
-| S3 | Mirror | scrcpy options, presets, command preview, Start/Stop |
+| S2 | Device card + info | Sidebar: mockup, name, indicators, Details. The seven info groups are in the Device details dialog (CR-5) |
+| S3 | Mirror | scrcpy options, presets, advanced options, Start/Stop; the exact argv goes to Logs (CR-2) |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
 | S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check button |

@@ -2,8 +2,8 @@
 
 ```
 STATE
-milestone:   M5 full parity (in flight)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6..CR-9 sidebar indicators (battery, USB/Wi-Fi link, Wi-Fi radio, signal + 4G/5G, Bluetooth, notifications), larger centred mockup, header details row removed
+milestone:   M6 wireless (in flight)    updated: 2026-11-30 UTC    by: opencode
+done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; M5 full parity (matrix 109, raw args, option groups, presets) + CR-2..CR-10; M6 core wireless, Add device dialog and live USB→wireless verified
 in flight:   none
 next:        M6 remainder: pairing-code path with Wireless debugging (optional) and saved wireless devices; then M7
 blocked by:  none
@@ -123,6 +123,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | M6 Add device dialog: `app.add-device` opens it; Discovered shows the mDNS empty state, manual IP + pairing code with Pair/Connect, and the USB switch group; the code is only in its field | verified | D-Bus action + AT-SPI |
 | 2026-11-30 | Advanced group now holds OTG, keep active, screensaver, no power on, window X/Y/width/height, headless, background, render fit and raw arguments; preset "Daily Driver" is listed with Load/Delete/Save | approx | AT-SPI labels; live Load/Delete pending |
 | 2026-11-30 | Live wireless: Switch USB→wireless created `192.0.2.5:5555`; after unplugging USB the app auto-selected it, the sidebar loaded over TCP (`83%`, `Wi-Fi`, `4G`, Bluetooth Off, 20 notifications) and scrcpy started with `-s 192.0.2.5:5555`; Stop left no process | verified | `adb devices -l`, AT-SPI, `pgrep -ax scrcpy` |
+| 2026-11-30 | Add device row: it is now `activatable` (the default `AdwActionRow` in a `GtkListBox` did not emit `activated`, so clicks did nothing); the `app.add-device` menu action is the verified path | approx | code + `app.add-device`; row click re-check pending |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -148,9 +149,10 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-7 | Cellular signal icon + network generation (4G/5G, 3G/2G fallback) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (4G on the phone; parser unit-tested) |
 | CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
 | CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (On on the phone) |
-| CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, build verified; UI check pending phone |
+| CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, partially verified (Daily Driver listed/saved; Load/Delete pending) |
 
 ## Known issues
+- 2026-11-30: the header "Add device" row is activatable now; the `app.add-device` menu path is verified, but a human click on the row is still pending.
 - 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu is an `app.add-device` action now, so the dialog itself is reachable; watch whether the popup warning affects the visible menu.
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.
 - 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.
