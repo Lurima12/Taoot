@@ -2,10 +2,10 @@
 
 ```
 STATE
-milestone:   M6 wireless (in flight)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; M5 full parity (matrix 109, raw args, option groups, presets) + CR-2..CR-10; M6 core wireless, Add device dialog, saved devices and live USB→wireless verified
+milestone:   M7 APK drag-and-drop (next)    updated: 2026-11-30 UTC    by: opencode
+done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; M5 full parity + CR-2..CR-10; M6 wireless: core, Add device dialog, pairing/connect UI, saved devices, live USB→Wi-Fi, Wireless-debugging TLS transport
 in flight:   none
-next:        enable Wireless debugging on the phone for the live pairing-code test; then close M6 and start M7
+next:        M7: drag-and-drop APK install (queue, progress, results, advanced flags) with C10 USB + wireless
 blocked by:  none
 ```
 
@@ -125,6 +125,9 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | Live wireless: Switch USB→wireless created `192.0.2.5:5555`; after unplugging USB the app auto-selected it, the sidebar loaded over TCP (`83%`, `Wi-Fi`, `4G`, Bluetooth Off, 20 notifications) and scrcpy started with `-s 192.0.2.5:5555`; Stop left no process | verified | `adb devices -l`, AT-SPI, `pgrep -ax scrcpy` |
 | 2026-11-30 | Add device row: it is `activatable` now and the user confirmed the click opens the dialog; the `app.add-device` menu action also works | verified | user confirmation + D-Bus action |
 | 2026-11-30 | Saved devices: Save created "Example Phone Wi-Fi" → `192.0.2.5:5555`, Connect worked and Forget removed the row; no pairing code is stored | verified | AT-SPI actions + config file |
+| 2026-11-30 | Wireless debugging: `adb mdns services` reported `_adb-tls-connect` at `192.0.2.5:38481`; `adb devices` lists both 38481 (TLS) and 5555 (tcpip) as `device`. No pairing service was needed because the phone already trusts the adb key | verified | `adb mdns services`, `adb devices -l` |
+| 2026-11-30 | The pairing-code flow is implemented (manual + discovered Use→Pair), but not exercised live: the phone auto-connected with the existing key. Wi-Fi device rows now show their `ip:port` so the two transports are distinguishable | approx | code + UI; unpairing would be destructive |
+| 2026-11-30 | M6 wireless complete: USB→TCP, unplug, TCP sidebar/mirror, saved devices, Wireless-debugging TLS transport | verified | logs above |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -153,6 +156,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, partially verified (Daily Driver listed/saved; Load/Delete pending) |
 
 ## Known issues
+- 2026-11-30: the pairing-code flow was not exercised live because the phone was already paired with the adb key and Wireless debugging auto-connected. The code path is implemented and the code is never logged/saved; unpairing the phone would be required to force the pairing dialog.
 - 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu is an `app.add-device` action now, so the dialog itself is reachable; watch whether the popup warning affects the visible menu.
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.
 - 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.

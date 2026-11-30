@@ -106,5 +106,9 @@ pub(crate) fn subtitle(device: &Device) -> String {
         DeviceState::Other(raw) => raw.clone(),
     };
 
-    format!("{connection} · {state}")
+    if device.is_usb() {
+        format!("{connection} · {state}")
+    } else {
+        format!("{connection} · {} · {state}", device.serial)
+    }
 }
