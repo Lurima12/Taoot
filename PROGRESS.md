@@ -5,7 +5,7 @@ STATE
 milestone:   M5 full parity (in flight)    updated: 2026-11-30 UTC    by: opencode
 done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6..CR-9 sidebar indicators (battery, USB/Wi-Fi link, Wi-Fi radio, signal + 4G/5G, Bluetooth, notifications), larger centred mockup, header details row removed
 in flight:   none
-next:        live wireless with the phone (Wireless debugging): pair, connect, switch USB→wireless; then saved devices and M7
+next:        M6 remainder: pairing-code path with Wireless debugging (optional) and saved wireless devices; then M7
 blocked by:  none
 ```
 

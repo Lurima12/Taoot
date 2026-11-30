@@ -62,6 +62,7 @@ impl DeviceSwitcher {
             .title(gettext("Add device"))
             .subtitle(gettext("Pair or connect over Wi-Fi"))
             .build();
+        add_device.set_activatable(true);
         add_device.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
 
         let add_list = gtk::ListBox::builder()
