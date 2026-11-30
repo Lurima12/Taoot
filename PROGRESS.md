@@ -2,10 +2,10 @@
 
 ```
 STATE
-milestone:   M8 terminal + shortcuts (in flight)    updated: 2026-11-30 UTC    by: opencode
-done:        M0-M7 (M7 APK install verified over USB; Wi-Fi install and retry deferred); M8 adb console (parser + streaming runner + history + confirmation + Stop), Shortcuts… dialog, Add device removed from the header hamburger
-in flight:   M8 Flatpak build and UI check of the terminal + shortcuts
-next:        verify terminal/shortcuts, then decide the scrcpy/adb update mechanism (CR-14)
+milestone:   M8 terminal + shortcuts (done); CR-14 pending    updated: 2026-11-30 UTC    by: opencode
+done:        M0-M7 (M7 APK install verified over USB; Wi-Fi install and retry deferred); M8 adb console (parser + streaming runner + history + confirmation + Stop), Shortcuts… dialog in a 2–3 column grid, Add device removed from the header hamburger; all verified
+in flight:   none
+next:        decide the scrcpy/adb update mechanism (CR-14), then M9 or the M7 remainder
 blocked by:  CR-14 needs a mechanism decision (Flatpak cannot update itself without a permission or a runtime-download design)
 ```
 
@@ -170,9 +170,10 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 
 ## Known issues
 - 2026-11-30: drag and drop works only on Tumbu's own window. scrcpy's separate window is not ours to instrument: scrcpy handles its own drops (APK installs), and in the Flatpak a dropped file may arrive as a document-portal path that scrcpy cannot open. A "Send files…" picker in Tumbu is the proposed fallback.
+- 2026-11-30: the terminal output `GtkTextView` did not expose its text through the test harness AT-SPI scan (the console entry has a "Command" label and the tab/buttons are accessible). Verify with Orca/Accerciser before claiming C8 for the terminal.
 - 2026-11-30: before publishing, the git history still contains the real test-phone model (20 matches) and LAN IP (33 matches). Scrub it with `git filter-repo`/re-init before pushing; the current tree uses placeholders.
 - 2026-11-30: the pairing-code flow was not exercised live because the phone was already paired with the adb key and Wireless debugging auto-connected. The code path is implemented and the code is never logged/saved; unpairing the phone would be required to force the pairing dialog.
-- 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu is an `app.add-device` action now, so the dialog itself is reachable; watch whether the popup warning affects the visible menu.
+- 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu actions are `app.toolchain`, `app.shortcuts` and `app.about` now; watch whether the popup warning affects the visible menu.
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.
 - 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.
 - Dev-session screenshot capture still fails in the agent session; the user supplies screenshots instead. 2026-11-30: the wide layout was reviewed (model, caption, Battery, all seven groups) and the user said continue. The narrow overlay (`collapsed` at ≤550 sp) is verified at the libadwaita level but its final look (overlay from the left, icon-only device button) and the dark theme still need a visual pass; neither blocks M4.
