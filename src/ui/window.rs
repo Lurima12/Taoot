@@ -10,6 +10,7 @@ use gtk::glib;
 
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
+use crate::core::device_info::DeviceInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
@@ -33,6 +34,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let devices = Rc::new(RefCell::new(Vec::<Device>::new()));
     let current = Rc::new(RefCell::new(None::<Device>));
+    let info: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
     let (session, session_receiver) = Session::new();
 
     let stack = gtk::Stack::builder()
@@ -93,6 +95,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let logs = LogsPage::new();
     let mirror = MirrorPage::new(
         Rc::clone(&current),
+        Rc::clone(&info),
         toolchain_for_ui.clone(),
         session.clone(),
         logs.clone(),
@@ -116,7 +119,13 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     title_stack.set_visible_child_name("title");
 
     let switcher = DeviceSwitcher::new();
-    let sidebar = Sidebar::new(&settings, toolchain_for_ui);
+    let mirror_for_info = mirror.clone();
+    let sidebar = Sidebar::new(
+        &settings,
+        toolchain_for_ui,
+        Rc::clone(&info),
+        Rc::new(move || mirror_for_info.refresh()),
+    );
 
     let stack_for_selection = stack.clone();
     let title_for_selection = title_stack.clone();

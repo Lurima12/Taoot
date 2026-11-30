@@ -97,13 +97,19 @@ fn refresh(
 
         match result {
             Ok((toolchain, versions)) => {
-                scrcpy_row.set_subtitle(&format!(
+                scrcpy_row.set_subtitle(&glib::markup_escape_text(&format!(
                     "{} — {}",
                     versions.scrcpy,
                     toolchain.scrcpy.display()
+                )));
+                adb_row.set_subtitle(&glib::markup_escape_text(&format!(
+                    "{} — {}",
+                    versions.adb,
+                    toolchain.adb.display()
+                )));
+                server_row.set_subtitle(&glib::markup_escape_text(
+                    &toolchain.server.display().to_string(),
                 ));
-                adb_row.set_subtitle(&format!("{} — {}", versions.adb, toolchain.adb.display()));
-                server_row.set_subtitle(&toolchain.server.display().to_string());
             }
             Err(err) => {
                 banner.set_title(&err.to_string());

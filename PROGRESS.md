@@ -5,7 +5,7 @@ STATE
 milestone:   M5 full parity (next)    updated: 2026-11-30 UTC    by: opencode
 done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher (Start/Stop, options, Logs, borderless, cleanup) verified on the phone; CR-2 removed the Command section; CR-3 sidebar opens on connect and closes on disconnect
 in flight:   none
-next:        M5: generate docs/OPTION-MATRIX.md from the bundled scrcpy 5.0 help, add the remaining option groups, presets and raw arguments, with the C2 gate
+next:        CR-5: move the seven info groups into a "Device details" dialog opened from the device menu and a Details button under the mockup; the sidebar keeps only mockup + name + caption
 blocked by:  none
 ```
 
@@ -64,6 +64,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-1: the device list and "Add device" move from the sidebar into a header device menu; the sidebar keeps only the mockup and info card (user chose option A) | user |
 | 2026-11-30 | CR-2: the Command preview section is removed from the Mirror page; the exact argv is written to Logs on start instead (user chose removal) | user |
 | 2026-11-30 | CR-3: the sidebar opens automatically when a device is detected and closes when the last one leaves; unauthorized/offline counts as a connection, narrow windows keep it as a manual overlay, and a manual toggle wins until the next connection change | user |
+| 2026-11-30 | CR-4: the Mirror page shows the explicit output resolution for `--max-size` and offers an explicit W×H virtual display (`--new-display=WxH`, Android 12+); the physical display itself has no W×H option in scrcpy 5.0 (user chose option C) | user |
+| 2026-11-30 | CR-5: device info moves from the sidebar into a "Device details" dialog, opened from the device menu and a Details button under the mockup; the sidebar keeps the mockup + name + caption (user chose option 1) | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -100,6 +102,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | M4 build exit 0; Start from the Mirror page spawns scrcpy with `-s <serial>` and the chosen options, Stop removes the process and the status returns to "Not running"; the argv is written to Logs | verified | build log, AT-SPI action, `pgrep -x scrcpy` |
 | 2026-11-30 | `--window-borderless` reaches scrcpy: a real session ran as `scrcpy -s <serial> --window-borderless` | verified | `pgrep -af scrcpy` |
 | 2026-11-30 | CR-3: restarting with the phone attached leaves "Show Sidebar" pressed (sidebar open); the toggle flips it; the tab switcher (Mirror/Terminal/Logs) works and adds no warnings | verified | AT-SPI state/actions |
+| 2026-11-30 | CR-4: with the virtual display switch on, Start produces `scrcpy -s <serial> --new-display=1280x720`; scrcpy refuses it on Android 11 and exits, leaving no process; the new running hint ("stop to change options") is shown | verified | AT-SPI action, `pgrep -ax scrcpy` |
+| 2026-11-30 | `scale_to_max` (max-size → output pixels) is unit-tested for native, scaled and no-upscale cases | verified | `cargo test` (16 tests) |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -119,6 +123,8 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-1 | Move the device list + "Add device" out of the sidebar into a header device menu, so the sidebar is only the phone card (user chose option A) | `ui/device_switcher.rs` (new), `ui/devices.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/mod.rs`, DESIGN W1-W3/S2; no milestone shift | accepted, built |
 | CR-2 | Remove the Command preview section from the Mirror page; keep writing the exact argv to Logs on start (user chose removal over a Copy button) | `ui/pages/mirror.rs`, `core/options.rs` preview stays for Logs, DESIGN S3/W1, CHANGELOG; no milestone shift | accepted, verified |
 | CR-3 | Sidebar opens on device connect and closes when no device is left; unauthorized/offline counts, narrow windows stay manual, manual toggle wins until the next change | `ui/window.rs`, DESIGN W1/navigation, ARCHITECTURE sidebar note, CHANGELOG; no milestone shift | accepted, verified |
+| CR-4 | Explicit size: show the computed output resolution for `--max-size` and add a W×H virtual display using `--new-display` (Android 12+); no fake W×H flag for the physical display | `core/options.rs`, `ui/pages/mirror.rs`, `ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S3, CHANGELOG; part of M5 | accepted, verified (argv + unit test; the output label itself is visual) |
+| CR-5 | Move the seven info groups into a "Device details" dialog; entry points: a row in the header device menu and a Details button under the mockup; sidebar keeps mockup + name + caption | `ui/dialogs/device_details.rs` (new), `ui/device_card.rs`, `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S2, CHANGELOG; no milestone shift | accepted, build pending |
 
 ## Known issues
 - 2026-11-30: one transient GTK warning at startup: `gtk_widget_size_allocate(): attempt to allocate AdwBin widget ... with width -2147482782 and height 592`. It appears once, does not repeat on tab switches or sidebar toggles, and the UI is correct. Watch for recurrence; if it becomes reproducible, bisect the ViewStack/PreferencesPage initial layout.

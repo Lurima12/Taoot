@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: CR-4 explicit sizing: `--max-size` now shows the resulting output resolution in pixels (computed from the phone's `wm size`, aspect ratio preserved), and a new Virtual display group takes an explicit width × height for `--new-display=WxH` (Android 12+, a separate display, not the physical screen).
 - 2026-11-30: M4 mirror launcher: Mirror page with common scrcpy options (including a borderless-window switch) and Start/Stop, plus a Logs page; `core/options.rs` builds a pure argument vector (unit-tested against the bundled scrcpy 5.0 help) and `core/session.rs` owns one scrcpy child, streams its output and stops it when the window closes.
 - 2026-11-30: CR-1 header device menu (`ui/device_switcher.rs`): a flat menu button next to [Sidebar] shows the selected device and opens a popover with the live device list and "Add device"; the sidebar now holds only the phone card.
 - 2026-11-30: M3 device sidebar: brand-free phone/tablet mockup, seven collapsible info groups (Device, System, Display, Hardware, Battery, Storage, Network), form-factor detection, Refresh button, and saved sidebar/expanded-group state.
@@ -20,6 +21,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Fixed
+- 2026-11-30: Option rows are insensitive while a scrcpy session runs, with the status text saying to stop before changing options; previously a toggle changed nothing because options only apply at Start. The Toolchain dialog now escapes Pango markup in the version subtitles (the scrcpy URL used to trigger a markup warning).
 - 2026-11-30: The header device menu closed as soon as it opened. `GtkListBox` emits `row-selected` when the popover maps, and the handler popped the popover down on every selection. It now closes on `row-activated` (single click or Enter), and `update()` emits the selection explicitly once per device-list change.
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 

@@ -37,12 +37,19 @@ pub struct DeviceCard {
     groups: gtk::ListBox,
     settings: gio::Settings,
     toolchain: Option<Toolchain>,
+    info: Rc<RefCell<Option<DeviceInfo>>>,
+    on_info: Rc<dyn Fn()>,
     current: Rc<RefCell<Option<Device>>>,
     generation: Rc<Cell<u64>>,
 }
 
 impl DeviceCard {
-    pub fn new(settings: &gio::Settings, toolchain: Option<Toolchain>) -> Self {
+    pub fn new(
+        settings: &gio::Settings,
+        toolchain: Option<Toolchain>,
+        info: Rc<RefCell<Option<DeviceInfo>>>,
+        on_info: Rc<dyn Fn()>,
+    ) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
         root.set_margin_top(12);
         root.set_margin_bottom(12);
@@ -101,6 +108,8 @@ impl DeviceCard {
             groups,
             settings: settings.clone(),
             toolchain,
+            info,
+            on_info,
             current: Rc::new(RefCell::new(None)),
             generation: Rc::new(Cell::new(0)),
         };
@@ -119,6 +128,14 @@ impl DeviceCard {
     /// Show a device or, for `None` and non-ready states, a placeholder.
     pub fn show(&self, device: Option<Device>) {
         self.generation.set(self.generation.get().wrapping_add(1));
+        let previous = self
+            .current
+            .borrow()
+            .as_ref()
+            .map(|device| device.serial.clone());
+        let same_ready = device.as_ref().is_some_and(|device| {
+            device.state.is_ready() && previous.as_deref() == Some(device.serial.as_str())
+        });
         *self.current.borrow_mut() = device.clone();
 
         let Some(device) = device else {
@@ -128,6 +145,9 @@ impl DeviceCard {
 
         match device.state {
             DeviceState::Ready => {
+                if !same_ready {
+                    self.clear_info();
+                }
                 self.placeholder.set_visible(false);
                 self.content.set_visible(true);
                 self.name.set_label(&device.name());
@@ -164,6 +184,7 @@ impl DeviceCard {
         }
 
         let Some(toolchain) = self.toolchain.clone() else {
+            self.clear_info();
             self.refresh.set_sensitive(true);
             self.caption.set_label(&format!(
                 "{} · {}",
@@ -191,6 +212,8 @@ impl DeviceCard {
             };
 
             let info = result.unwrap_or_default();
+            *card.info.borrow_mut() = Some(info.clone());
+            (card.on_info)();
             card.refresh.set_sensitive(true);
             card.mockup.set_form_factor(info.form_factor);
             card.mockup
@@ -202,9 +225,17 @@ impl DeviceCard {
     }
 
     fn set_placeholder(&self, text: &str) {
+        self.clear_info();
         self.placeholder.set_label(text);
         self.placeholder.set_visible(true);
         self.content.set_visible(false);
+    }
+
+    fn clear_info(&self) {
+        let had_info = self.info.borrow_mut().take().is_some();
+        if had_info {
+            (self.on_info)();
+        }
     }
 
     fn render_groups(&self, info: Option<&DeviceInfo>, loading: bool) {

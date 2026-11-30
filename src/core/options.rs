@@ -49,6 +49,9 @@ pub struct ScrcpyOptions {
     pub video_bit_rate: Option<String>,
     /// `--max-fps`; `None` keeps the device rate.
     pub max_fps: Option<u32>,
+    /// `--new-display=WxH`: mirror a new virtual display instead of the main
+    /// one. Requires Android 12+; `None` keeps the physical display.
+    pub new_display: Option<(u32, u32)>,
     /// `--video-codec`; the default is only passed when changed.
     pub video_codec: VideoCodec,
     /// `--no-audio` when false. Audio forwarding is on by default.
@@ -79,6 +82,7 @@ impl Default for ScrcpyOptions {
             max_size: None,
             video_bit_rate: None,
             max_fps: None,
+            new_display: None,
             video_codec: VideoCodec::H264,
             audio: true,
             control: true,
@@ -120,6 +124,10 @@ impl ScrcpyOptions {
 
         if let Some(fps) = self.max_fps {
             args.push(format!("--max-fps={fps}"));
+        }
+
+        if let Some((width, height)) = self.new_display {
+            args.push(format!("--new-display={width}x{height}"));
         }
 
         if self.video_codec != VideoCodec::H264 {
@@ -230,6 +238,7 @@ mod tests {
             max_size: Some(1024),
             video_bit_rate: Some("8M".to_owned()),
             max_fps: Some(60),
+            new_display: Some((1280, 720)),
             video_codec: VideoCodec::H265,
             audio: false,
             control: false,
@@ -251,6 +260,7 @@ mod tests {
                 "--max-size=1024",
                 "--video-bit-rate=8M",
                 "--max-fps=60",
+                "--new-display=1280x720",
                 "--video-codec=h265",
                 "--no-audio",
                 "--no-control",
