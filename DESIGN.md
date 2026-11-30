@@ -45,7 +45,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
-- **Left sidebar** (collapsible): only the selected device's mockup, name, indicator rows (battery icon + %, USB/Wi-Fi, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count) and a [Details] button (S2). The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
+- **Left sidebar** (collapsible): only the selected device's mockup, name, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count) and a [Details] button (S2). The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
 - **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Toolchain… (S6), About Tumbu.
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
@@ -61,8 +61,9 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 |      '---------'       | Video                                           [v] |
 |      My phone           |   Max size   [1024          ]                       |
 | [bat] 85%   [USB]      |   Output       450 × 1024 px                        |
-| [signal] 4G  [bt] Off  |   Bit rate   [8M            ]                       |
-| [bell] 3   [Details]   |   Codec      [h264        v ]                       |
+| [wifi] On    [4G]      |   Bit rate   [8M            ]                       |
+| [bt] Off     [bell] 3  |   Codec      [h264        v ]                       |
+|      [Details]         | Audio                                           [>] |
 |                        |   Codec      [h264        v ]                       |
 |                        | Audio                                           [>] |
 |                        | Camera                                          [>] |
@@ -107,10 +108,10 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check button |
 
 ### S2 Device card + info (R4, R5, R13)
-- **Sidebar card:** the mockup (larger, centred vertically and horizontally), the device name, two indicator rows (battery icon + percentage and USB/Wi-Fi; cellular signal icon + 4G/5G, Bluetooth on/off and notification bell + active count) and a [Details] button. Nothing else (CR-5, CR-6, CR-7, CR-8).
+- **Sidebar card:** the mockup (larger, centred vertically and horizontally), the device name, three short indicator rows (battery icon + percentage and USB/Wi-Fi link; Wi-Fi radio on/off and cellular signal icon + 4G/5G; Bluetooth on/off and notification bell + active count) and a [Details] button. Nothing else (CR-5..CR-9).
 - **Mockup** (top): static, brand-free illustration; no screenshot, no live image. Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices).
 - **Device details dialog** (opened from [Details]): one `AdwExpanderRow` per group, each row copyable: Device (name, model, manufacturer, serial) · System (Android version, API level, build, security patch) · Display (resolution, density, refresh rate) · Hardware (CPU ABI, RAM) · Battery (level, charging, temperature) · Storage (used/total) · Network (connection, IP). Device starts expanded. [Refresh] reloads info; expansion state is saved.
-- Values come from `adb shell getprop`, `wm size`, `wm density`, `dumpsys battery`, `cmd notification list` (fallback `dumpsys notification`), `dumpsys telephony.registry`, `settings get global bluetooth_on`, `df`, `/proc/meminfo`; names vary by Android version, so **verify per field** and show "Unavailable" rather than fail.
+- Values come from `adb shell getprop`, `wm size`, `wm density`, `dumpsys battery`, `cmd notification list` (fallback `dumpsys notification`), `dumpsys telephony.registry`, `settings get global bluetooth_on`, `settings get global wifi_on`, `df`, `/proc/meminfo`; names vary by Android version, so **verify per field** and show "Unavailable" rather than fail.
 - No device selected: a "No device selected" placeholder replaces the card.
 
 ### S3 Mirror (R2, R11)

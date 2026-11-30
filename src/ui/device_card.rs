@@ -33,6 +33,8 @@ pub struct DeviceCard {
     signal_label: gtk::Label,
     bluetooth_icon: gtk::Image,
     bluetooth_label: gtk::Label,
+    wifi_icon: gtk::Image,
+    wifi_label: gtk::Label,
     toolchain: Option<Toolchain>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
     on_info: Rc<dyn Fn()>,
@@ -86,9 +88,13 @@ impl DeviceCard {
         let signal_label = gtk::Label::new(Some("—"));
         let bluetooth_icon = gtk::Image::from_icon_name("bluetooth-symbolic");
         let bluetooth_label = gtk::Label::new(Some("—"));
+        let wifi_icon = gtk::Image::from_icon_name("network-wireless-symbolic");
+        let wifi_label = gtk::Label::new(Some("—"));
 
-        let row_one = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-        row_one.set_halign(gtk::Align::Center);
+        let indicators = gtk::Box::new(gtk::Orientation::Vertical, 4);
+        indicators.set_halign(gtk::Align::Center);
+
+        let row_one = indicator_row();
         row_one.append(&indicator(
             &battery_icon,
             &battery_label,
@@ -100,28 +106,29 @@ impl DeviceCard {
             &gettext("Connection"),
         ));
 
-        let row_two = gtk::Box::new(gtk::Orientation::Horizontal, 18);
-        row_two.set_halign(gtk::Align::Center);
+        let row_two = indicator_row();
+        row_two.append(&indicator(&wifi_icon, &wifi_label, &gettext("Wi-Fi")));
         row_two.append(&indicator(
             &signal_icon,
             &signal_label,
             &gettext("Cellular signal"),
         ));
-        row_two.append(&indicator(
+
+        let row_three = indicator_row();
+        row_three.append(&indicator(
             &bluetooth_icon,
             &bluetooth_label,
             &gettext("Bluetooth"),
         ));
-        row_two.append(&indicator(
+        row_three.append(&indicator(
             &notification_icon,
             &notification_label,
             &gettext("Active notifications"),
         ));
 
-        let indicators = gtk::Box::new(gtk::Orientation::Vertical, 4);
-        indicators.set_halign(gtk::Align::Center);
         indicators.append(&row_one);
         indicators.append(&row_two);
+        indicators.append(&row_three);
         content.append(&indicators);
 
         let details = gtk::Button::with_label(&gettext("Details"));
@@ -146,6 +153,8 @@ impl DeviceCard {
             signal_label,
             bluetooth_icon,
             bluetooth_label,
+            wifi_icon,
+            wifi_label,
             toolchain,
             info,
             on_info,
@@ -205,6 +214,9 @@ impl DeviceCard {
                 self.bluetooth_icon
                     .set_icon_name(Some("bluetooth-symbolic"));
                 self.bluetooth_label.set_label("—");
+                self.wifi_icon
+                    .set_icon_name(Some("network-wireless-symbolic"));
+                self.wifi_label.set_label("—");
                 self.mockup.set_form_factor(FormFactor::Phone);
                 self.mockup
                     .set_description(&mockup_description(FormFactor::Phone, &device));
@@ -232,6 +244,7 @@ impl DeviceCard {
             self.notification_label.set_label("—");
             self.signal_label.set_label("—");
             self.bluetooth_label.set_label("—");
+            self.wifi_label.set_label("—");
             return;
         };
 
@@ -282,6 +295,13 @@ impl DeviceCard {
             };
             card.bluetooth_icon.set_icon_name(Some(bluetooth_icon));
             card.bluetooth_label.set_label(&bluetooth_text);
+            let (wifi_icon, wifi_text) = match info.wifi_on {
+                Some(true) => ("network-wireless-connected-symbolic", gettext("On")),
+                Some(false) => ("network-wireless-disabled-symbolic", gettext("Off")),
+                None => ("network-wireless-symbolic", "—".to_owned()),
+            };
+            card.wifi_icon.set_icon_name(Some(wifi_icon));
+            card.wifi_label.set_label(&wifi_text);
         });
     }
 
@@ -305,6 +325,12 @@ fn indicator(icon: &gtk::Image, label: &gtk::Label, tooltip: &str) -> gtk::Box {
     row.append(icon);
     row.append(label);
     row.set_tooltip_text(Some(tooltip));
+    row
+}
+
+fn indicator_row() -> gtk::Box {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 18);
+    row.set_halign(gtk::Align::Center);
     row
 }
 

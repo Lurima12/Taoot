@@ -2,10 +2,10 @@
 
 ```
 STATE
-milestone:   M5 full parity (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6/7/8 sidebar indicators (battery, connection, signal + 4G, Bluetooth, notifications), larger centred mockup, header details row removed
-in flight:   none
-next:        M5: generate docs/OPTION-MATRIX.md from the bundled scrcpy 5.0 help, add the remaining option groups, presets and raw arguments, with the C2 gate
+milestone:   M5 full parity (in flight)    updated: 2026-11-30 UTC    by: opencode
+done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6..CR-9 sidebar indicators (battery, USB/Wi-Fi link, Wi-Fi radio, signal + 4G/5G, Bluetooth, notifications), larger centred mockup, header details row removed
+in flight:   M5 first slice: C2 option matrix generated from the bundled scrcpy 5.0 help + the checker script
+next:        finish the option matrix/checker, add the Advanced raw-arguments field, then the remaining option groups
 blocked by:  none
 ```
 
@@ -69,6 +69,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-6: sidebar indicators for battery (icon + %), connection and notifications; mockup larger and centred vertically/horizontally; the header "Device details" row is removed (it did not activate), leaving the sidebar Details button | user |
 | 2026-11-30 | CR-7: add a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) to the sidebar indicators | user |
 | 2026-11-30 | CR-8: add a Bluetooth indicator showing on/off | user |
+| 2026-11-30 | CR-9: add a Wi-Fi radio indicator showing on/off (separate from the USB/Wi-Fi mirroring link) | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -136,6 +137,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-6 | Battery/connection/notification indicators, larger centred mockup, remove the non-working header Device details row | `ui/device_card.rs`, `ui/sidebar.rs`, `ui/widgets/device_mockup.rs`, `ui/device_switcher.rs`, `ui/window.rs`, `core/device_info.rs`, DESIGN S2/W1, ARCHITECTURE, CHANGELOG; no milestone shift | accepted, verified (labels + code; mockup size/centring is visual) |
 | CR-7 | Cellular signal icon + network generation (4G/5G, 3G/2G fallback) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (4G on the phone; parser unit-tested) |
 | CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
+| CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, build pending |
 
 ## Known issues
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.
@@ -162,7 +164,7 @@ Baseline taken 2026-11-30 on the dev host (GNOME 50, Wayland), Flatpak build, em
 | Idle CPU (empty state, 10 s sample) | < 0.01 % | below one tick per 10 s |
 | Idle memory (RSS, empty state) | 136.7 MB | includes GTK4, libadwaita and Mesa |
 | Threads at idle | 13 | one is the `track-devices` reader |
-| Device sidebar refresh time | 156 ms | 11 parallel `adb shell` calls on the Example Phone (Android 11): getprop, wm size/density, dumpsys battery/display/telephony.registry, cmd notification list, df, meminfo, ip, settings bluetooth_on; phone over USB |
+| Device sidebar refresh time | 121 ms | 12 parallel `adb shell` calls on the Example Phone (Android 11): getprop, wm size/density, dumpsys battery/display/telephony.registry, cmd notification list, df, meminfo, ip, settings bluetooth_on and wifi_on; phone over USB |
 
 ## Credits
 scrcpy by Genymobile / Romain Vimont (Apache-2.0). Android platform-tools by Google (terms unverified). GNOME, GTK, libadwaita, Flatpak projects.

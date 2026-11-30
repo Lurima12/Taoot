@@ -71,6 +71,8 @@ pub struct DeviceInfo {
     pub network_type: Option<String>,
     /// `settings get global bluetooth_on` (`null` when unknown).
     pub bluetooth_on: Option<bool>,
+    /// `settings get global wifi_on` (`null` when unknown).
+    pub wifi_on: Option<bool>,
 }
 
 /// Query one ready device. Runs blocking adb calls, so never call it on the
@@ -88,6 +90,7 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
         notifications,
         telephony,
         bluetooth,
+        wifi,
     ) = std::thread::scope(|scope| {
         let props = scope.spawn(|| shell(toolchain, serial, &["getprop"]));
         let size = scope.spawn(|| shell(toolchain, serial, &["wm", "size"]));
@@ -114,6 +117,8 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
                 &["settings", "get", "global", "bluetooth_on"],
             )
         });
+        let wifi =
+            scope.spawn(|| shell(toolchain, serial, &["settings", "get", "global", "wifi_on"]));
 
         (
             join(props),
@@ -127,6 +132,7 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
             join(notifications),
             join(telephony),
             join(bluetooth),
+            join(wifi),
         )
     });
 
@@ -156,7 +162,8 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
         notification_count: parse_notification_count(&notifications),
         signal_level: parse_signal_level(&props, &telephony),
         network_type: parse_network_type(&props, &telephony),
-        bluetooth_on: parse_bluetooth_on(&bluetooth),
+        bluetooth_on: parse_switch_setting(&bluetooth),
+        wifi_on: parse_switch_setting(&wifi),
     }
 }
 
@@ -468,8 +475,8 @@ fn parse_network_type(props: &HashMap<String, String>, telephony: &str) -> Optio
     Some(generation.to_owned())
 }
 
-/// `settings get global bluetooth_on` is `1`/`0`, or `null` when unknown.
-fn parse_bluetooth_on(output: &str) -> Option<bool> {
+/// `settings get global <switch>` is `1`/`0`, or `null` when unknown.
+fn parse_switch_setting(output: &str) -> Option<bool> {
     match output.trim() {
         "1" => Some(true),
         "0" => Some(false),
@@ -678,10 +685,10 @@ Current Notification Manager state:
     }
 
     #[test]
-    fn parses_bluetooth_state() {
-        assert_eq!(parse_bluetooth_on("1\n"), Some(true));
-        assert_eq!(parse_bluetooth_on("0\n"), Some(false));
-        assert_eq!(parse_bluetooth_on("null"), None);
-        assert_eq!(parse_bluetooth_on(""), None);
+    fn parses_switch_settings() {
+        assert_eq!(parse_switch_setting("1\n"), Some(true));
+        assert_eq!(parse_switch_setting("0\n"), Some(false));
+        assert_eq!(parse_switch_setting("null"), None);
+        assert_eq!(parse_switch_setting(""), None);
     }
 }
