@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M1 toolchain (done)    updated: 2026-11-29 UTC    by: opencode
-done:        M0 scaffold; M1: scrcpy 5.0 + adb 37.0.1 provisioned with Flatpak extra-data (`apply_extra`), versions shown in a Toolchain dialog, private adb port 5038 (D7), runtime GNOME 50 to match the host; build/install/launch and tools verified inside the sandbox
+milestone:   M2 USB discovery (done; device check pending)    updated: 2026-11-30 UTC    by: opencode
+done:        M0 scaffold; M1 toolchain; M2: `adb track-devices -l` monitor (length-prefixed frames, restart on server loss), sidebar device list with ready/unauthorized/offline states, S0 empty state, F9 sidebar toggle, per-device placeholder page; app ID is now `io.github.Lurima12.Tumbu`; build/install/launch verified on GNOME 50 and baseline measured
 in flight:   none
-next:        M2 USB discovery: `track-devices`, sidebar device list, S0 empty state, unauthorized/offline states, baseline measurements
-blocked by:  nothing (a physical phone is needed to verify C10 at M2)
+next:        M3 device sidebar: static phone/tablet mockup, info groups from adb shell, form-factor detection, saved sidebar state, narrow overlay
+blocked by:  nothing; a physical phone is needed to tick the M2 "device appears/disappears" check and C10
 ```
 
 ## Summary
@@ -16,7 +16,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | ID | Goal | Reqs | Done when |
 | --- | --- | --- | --- |
 | M0 | Scaffold: libadwaita window, GSettings, i18n wiring, Flatpak manifest that builds and runs | R1, R9, R10 | C5 basics, DoD |
-| M1 | Toolchain: locate/provision scrcpy + adb (D3), versions shown, private adb server (D7) | R2, R9 | tools run inside sandbox |
+| M1 | Toolchain: locate/provision scrcpy + adb (D3), versions shown, adb server (D7) | R2, R9 | tools run inside sandbox |
 | M2 | USB discovery: `track-devices`, sidebar list, S0 empty state, unauthorized/offline states; baseline measurements | R6, R12 | real phone appears/disappears |
 | M3 | Device sidebar section: collapsible left sidebar with static phone/tablet illustration + info groups, form-factor detection, state saved, narrow overlay | R4, R5, R13 | all rows or "Unavailable"; collapse works |
 | M4 | Mirror launcher: common options, Start/Stop, Logs, command preview, cleanup | R11 | scrcpy window opens; C7 |
@@ -49,7 +49,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | Stack: Rust + GTK4 + libadwaita; Flatpak; native GNOME look | user (initial brief) |
 | 2026-11-29 | Phone mockup + detailed info live in a collapsible sidebar; ASCII wireframes in DESIGN.md | user |
 | 2026-11-29 | The sidebar is on the LEFT (one sidebar: device list on top, mockup + info below) | user |
-| 2026-11-29 | App name Tumbu; app ID `io.github.lurima412.Tumbu`; licence GPL-3.0 | user |
+| 2026-11-29 | App name Tumbu; app ID `io.github.Lurima12.Tumbu`; licence GPL-3.0 | user |
 | 2026-11-29 | An AI agent writes the code | user |
 | 2026-11-29 | Sandbox-restricted options: warn + user applies `flatpak override` (no looser default manifest) | user |
 | 2026-11-29 | One phone / one mirroring session at a time (R12) | user |
@@ -59,7 +59,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | Plan approved; repo lives in `~/Documents/OpenCode/Profiles/Hobby/tumbu` (spec pack copied there) | user |
 | 2026-11-29 | D5 closed: runtime `org.gnome.Platform` 50 to match the user's GNOME 50 / Ubuntu 26.04 LTS host (GTK 4.22.5, libadwaita 1.9.4) | user (clarification) |
 | 2026-11-29 | D3 closed: scrcpy 5.0 Linux tarball via Flatpak `extra-data` (no redistribution); source build stays for Flathub | user (default) |
-| 2026-11-29 | D7 closed: private adb server port 5038 via `ANDROID_ADB_SERVER_PORT` | user (default) |
+| 2026-11-29 | D7 revised: adb's standard port 5037, shared with the host server. A private port (5038) cannot see a USB device while the host server owns it (verified) | user |
+| 2026-11-29 | D4 confirmed: GitHub username is `Lurima12`, so the app ID is `io.github.Lurima12.Tumbu` | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -83,6 +84,11 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | adb client honours `ANDROID_ADB_SERVER_PORT=5038` (listens on 5038, host 5037 untouched) | verified | `/proc/net/tcp` on host and in sandbox |
 | 2026-11-29 | scrcpy passes `ANDROID_ADB_SERVER_PORT` to its adb child and honours `ADB` / `SCRCPY_SERVER_PATH` | verified | fake-adb wrapper log, `scrcpy --help` env section |
 | 2026-11-29 | Flatpak `extra-data` + `apply_extra` extracts the tarball into `/app/extra`; scrcpy and adb run inside the app sandbox | verified | `flatpak run --command=sh` checks |
+| 2026-11-30 | `adb track-devices -l` frames: 4 hex digits with the payload length, then the payload; `0000` means no devices; each line is `serial<ws>state key:value…` | verified | `timeout 2 adb track-devices -l \| cat -A` |
+| 2026-11-30 | A second adb server on a private port cannot see a USB device while the host server owns it; after the host server stops, the device appears as `unauthorized` under the sandbox key | verified | host server stopped/started, `adb devices` |
+| 2026-11-30 | adb compares protocol version (both 1.0.41), so the sandbox client 37.0.1 reuses a running host server 34.0.5 on 5037; no second server and no new authorization prompt while that server runs | verified | `ss -ltnp` (server pid is the host adb), `adb version` |
+| 2026-11-30 | App with the new ID builds, installs and launches on `org.gnome.Platform/x86_64/50`; `adb track-devices -l` runs as its child | verified | build log exit 0, `flatpak ps`, `pgrep -a -P` |
+| 2026-11-30 | `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and 5 unit tests (frame parser) pass inside the GNOME 50 SDK | verified | `flatpak run org.gnome.Sdk//50` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -91,7 +97,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | A3 | Only `.apk` is accepted on drop; other files rejected | M7 |
 | A4 | Form factor = tablet if `ro.build.characteristics` has `tablet`, else smallest width >= 600 dp; unknown -> phone | M3 |
 | A6 | One left sidebar holds device list + mockup + info (reading of "sidebar on the left"); alternative: two left columns | M3 |
-| A5 | Username spelling in the app ID is exactly `lurima412`; SPDX `GPL-3.0-or-later` (not `-only`); name "Tumbu" has no conflict | M0 / M9 |
+| A5 | Username spelling in the app ID is exactly `Lurima12`; SPDX `GPL-3.0-or-later` (not `-only`); name "Tumbu" has no conflict | M0 / M9 |
 
 ## Open questions
 D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`, but extra-data means Tumbu does not redistribute them.
@@ -100,18 +106,29 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 None yet.
 
 ## Known issues
-- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so the C1 visual review for M0/M1 is still pending. App start itself is verified.
+- Dev-session screenshot capture fails (`gnome-screenshot` cannot reach GNOME Shell and its X11 fallback captures nothing), so the C1 visual review for M0/M1/M2 is still pending. App start itself is verified.
+- M2 device verification is pending: no phone was attached when the build was checked (the cable was unplugged while the session was interrupted). The frame parser is covered by unit tests and the `track-devices` child runs in the sandbox, but the ready/unauthorized/offline rows and the device page are unverified on hardware.
+- `appstreamcli validate` reports one warning (`url-homepage-missing`) and two infos (description first word, missing developer info). Fill the homepage and developer at M9, when the repository URL and author name are final.
 
 ## Build / run / review
-M0/M1 commands (verified):
-- Build + install: `flatpak-builder --user --install --force-clean --state-dir=/tmp/tumbu-state50 --repo=/tmp/tumbu-repo50 /tmp/tumbu-build50 build-aux/io.github.lurima412.Tumbu.json` (the scrcpy `extra-data` tarball is downloaded at install time, so this step needs network)
-- Run: `flatpak run io.github.lurima412.Tumbu`
-- Toolchain check: menu → Toolchain…, or `flatpak run --command=sh io.github.lurima412.Tumbu -c '/app/extra/scrcpy --version; /app/extra/adb version'`
-- Cargo checks (inside the SDK): `flatpak run --filesystem=$PWD --command=sh org.gnome.Sdk//50` then `export PATH=/usr/lib/sdk/rust-stable/bin:$PATH` and `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`.
+M0-M2 commands (verified):
+- Build + install: `flatpak-builder --user --install --force-clean --state-dir=/tmp/tumbu-state50 --repo=/tmp/tumbu-repo50 /tmp/tumbu-build50 build-aux/io.github.Lurima12.Tumbu.json` (the scrcpy `extra-data` tarball is downloaded at install time, so this step needs network)
+- Run: `flatpak run io.github.Lurima12.Tumbu`
+- Toolchain check: menu → Toolchain…, or `flatpak run --command=sh io.github.Lurima12.Tumbu -c '/app/extra/scrcpy --version; /app/extra/adb version'`
+- Device discovery check: `flatpak run --command=sh io.github.Lurima12.Tumbu -c '/app/extra/adb devices -l'` (talks to the server on 5037)
+- Cargo checks (inside the SDK): `flatpak run --filesystem=$PWD --filesystem=/tmp/tumbu-vendor --command=sh org.gnome.Sdk//50` with `cargo/vendor` symlinked to `/tmp/tumbu-vendor`, then `export PATH=/usr/lib/sdk/rust-stable/bin:$PATH` and `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test`. A plain `cargo build` on the host needs no vendoring: `.cargo/` is not tracked.
 - Crate sources: `build-aux/cargo-sources.json` is generated from `Cargo.lock` with `flatpak-cargo-generator` (regenerate after dependency changes). Flatpak builds have no network, so the manifest builds with `--offline`.
 
 ## Measurements
-None yet; baseline after M2.
+Baseline taken 2026-11-30 on the dev host (GNOME 50, Wayland), Flatpak build, empty device list. Method: `flatpak run` + poll `NameHasOwner` on the session bus; `/proc/<pid>/stat` over 10 s; `VmRSS` after 6 s idle.
+
+| What | Value | Notes |
+| --- | --- | --- |
+| Cold start to D-Bus name owned | 695 ms | window paint not measured (screenshot capture unavailable) |
+| Idle CPU (empty state, 10 s sample) | < 0.01 % | below one tick per 10 s |
+| Idle memory (RSS, empty state) | 136.7 MB | includes GTK4, libadwaita and Mesa |
+| Threads at idle | 13 | one is the `track-devices` reader |
+| Device sidebar refresh time | not yet | needs M3 |
 
 ## Credits
 scrcpy by Genymobile / Romain Vimont (Apache-2.0). Android platform-tools by Google (terms unverified). GNOME, GTK, libadwaita, Flatpak projects.

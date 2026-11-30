@@ -6,6 +6,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M2 device discovery: `adb track-devices -l` monitor (length-prefixed frames, restart on server loss), sidebar device list with ready / unauthorized / offline states, S0 empty state with USB-debugging steps, F9 sidebar toggle, per-device placeholder page.
+- 2026-11-30: Unit tests for the `track-devices` frame and line parser.
+- 2026-11-30: `README.md`: build and install steps, sandbox permission table with reasons, adb port note, development commands, credits and licence.
 - 2026-11-29: M1 toolchain: scrcpy 5.0 + adb 37.0.1 provisioned through Flatpak `extra-data` and `apply_extra` (no redistribution); Toolchain dialog (S6) shows versions, paths and the private adb port 5038; core `toolchain.rs` locates the tools without GTK imports.
 - 2026-11-29: M0 scaffold: libadwaita window (`AdwApplicationWindow` + `AdwHeaderBar`), GSettings-backed window size, gettext wiring (`src/i18n.rs`, `po/POTFILES.in`), About dialog, Flatpak manifest with offline `cargo-sources.json`, desktop file, metainfo, placeholder icon, GPL-3.0 `LICENSE` and SPDX headers.
 - 2026-11-29: "Key features" table F1-F11 in `DESIGN.md`, with the explicit not-in-v1 list.
@@ -13,10 +16,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-11-30: App ID changed from `io.github.lurima412.Tumbu` to `io.github.Lurima12.Tumbu` to match the GitHub account; desktop file, metainfo, GSettings schema and icon renamed.
+- 2026-11-30: D7 revised: adb's standard port 5037 shared with the host server instead of a private 5038, because adb only lets one server own a USB device.
+- 2026-11-30: `.cargo/config.toml` is no longer tracked; the Flatpak manifest writes the vendored-source config at build time, so plain `cargo build` works after a clone.
 - 2026-11-29: Runtime pinned to `org.gnome.Platform` 50 to match the user's GNOME 50 / Ubuntu 26.04 LTS host (GTK 4.22.5, libadwaita 1.9.4); crate features set to `v4_22` / `v1_9`.
 - 2026-11-29: D3 and D7 closed with the user's defaults (extra-data provisioning, private adb port 5038); D5 closed host-matching.
 - 2026-11-29: D5 closed: `org.gnome.Platform` 51 (GTK 4.24.1, libadwaita 1.10.0); plan approved and repo created.
 - 2026-11-29: phone mockup + detailed info moved from an Overview page into a collapsible right-hand device panel (new R13); `DESIGN.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CRITERIA.md` updated to match.
 - 2026-11-29: mockup is now a static phone/tablet illustration (form-factor detection), not a screenshot; decision D1 closed.
 - 2026-11-29: collapsible sidebar moved from the right to the LEFT and merged with the device list (one `AdwOverlaySplitView` sidebar: devices, mockup, info); wireframes W1-W3 redrawn.
-- 2026-11-29: project named Tumbu (`io.github.lurima412.Tumbu`, GPL-3.0); one phone/session at a time; terminal is console-only in v1 (D1, D2, D4 closed); sandbox-permission warning added for options that need `--device=all`.
+- 2026-11-29: project named Tumbu (`io.github.Lurima12.Tumbu`, GPL-3.0); one phone/session at a time; terminal is console-only in v1 (D1, D2, D4 closed); sandbox-permission warning added for options that need `--device=all`.

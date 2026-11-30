@@ -31,7 +31,7 @@ src/
     scrcpy/    options.rs args.rs session.rs
     settings.rs presets.rs
 data/   *.desktop  *.metainfo.xml  *.gschema.xml  icons/
-build-aux/  io.github.lurima412.Tumbu.json (Flatpak manifest), cargo-sources.json
+build-aux/  io.github.Lurima12.Tumbu.json (Flatpak manifest), cargo-sources.json
 po/  docs/  (OPTION-MATRIX.md, notes)
 ```
 
@@ -59,13 +59,13 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 | `--socket=pulseaudio` | scrcpy audio playback | approx |
 | no `--filesystem=home` | APKs come via drag-drop/portal; add a narrower grant only if M7 proves it necessary | decision |
 
-**Optional, user-enabled permission:** `--device=all` (needed for `--v4l2-sink`; OTG only if `devices=usb` proves insufficient, unverified). The manifest ships without it. The app detects the missing permission (read the `[Context]` section of `/.flatpak-info`, which exists inside the sandbox: verified; exact parsing approx) and shows the DESIGN States warning with `flatpak override --user --device=all io.github.lurima412.Tumbu` (command form verified). The app never changes permissions.
+**Optional, user-enabled permission:** `--device=all` (needed for `--v4l2-sink`; OTG only if `devices=usb` proves insufficient, unverified). The manifest ships without it. The app detects the missing permission (read the `[Context]` section of `/.flatpak-info`, which exists inside the sandbox: verified; exact parsing approx) and shows the DESIGN States warning with `flatpak override --user --device=all io.github.Lurima12.Tumbu` (command form verified). The app never changes permissions.
 Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; scrcpy falls back to software (verified fallback behaviour), so this is not a blocker.
 
 ## Risks
 | ID | Risk | Mitigation |
 | --- | --- | --- |
-| K1 | adb server version mismatch between the sandboxed adb and a host adb on port 5037 kills/restarts servers | D7: run our own adb server on a private port via `ANDROID_ADB_SERVER_PORT` (verify scrcpy honours it) |
+| K1 | adb server version mismatch between the sandboxed adb and a host adb on port 5037 kills/restarts servers | D7 (revised in M2): share adb's standard port 5037; adb replaces a mismatched host server. Both sides keep their own key, so the phone may ask once per key. Documented in the README |
 | K2 | Host udev rules/permissions hide USB devices from the sandbox | Show a clear help state; document steps; test on a clean user |
 | K3 | extra-data download fails/changes | pin sha256; show actionable error |
 | K4 | New scrcpy options after upgrades break parity | C2 script in CI/pre-release |
@@ -76,10 +76,10 @@ Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; s
 | D1 | ~~Mockup screen content~~ | closed: static phone/tablet illustration (user) | - |
 | D2 | ~~Terminal engine~~ | closed: line console only; no VTE, no interactive shell in v1 (user) | - |
 | D3 | ~~scrcpy + adb provisioning~~ | closed: extra-data tarball v5.0 with pinned sha256; source build before Flathub | - |
-| D4 | ~~Name, app ID, licence~~ | closed: Tumbu, `io.github.lurima412.Tumbu`, GPL-3.0 (user). Confirm exact GitHub username spelling; check name conflicts (unverified) | - |
+| D4 | ~~Name, app ID, licence~~ | closed: Tumbu, `io.github.Lurima12.Tumbu` (GitHub account confirmed), GPL-3.0-or-later (user). Name conflicts still unverified | - |
 | D5 | ~~GNOME runtime version~~ | closed: `org.gnome.Platform` 50, host-matching (GTK 4.22.5, libadwaita 1.9.4, verified) | - |
 | D6 | Architectures | x86_64 only vs. + aarch64 | x86_64 only |
-| D7 | ~~adb server isolation~~ | closed: own port 5038 via `ANDROID_ADB_SERVER_PORT` (verified: separate from host 5037) | - |
+| D7 | ~~adb server port~~ | closed: adb's standard port 5037, shared with the host. A private port (5038) was tested and rejected: adb only lets one server own a USB device, so the second server never saw the phone (verified) | - |
 
 ## Confirmed plan
 Approved by the user 2026-11-29. Repo at `~/Documents/OpenCode/Profiles/Hobby/tumbu`. M0 (scaffold) done; milestones live in `PROGRESS.md`.

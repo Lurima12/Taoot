@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**Project:** Tumbu (`io.github.lurima412.Tumbu`, GPL-3.0) — a native GNOME GUI for scrcpy.
+**Project:** Tumbu (`io.github.Lurima12.Tumbu`, GPL-3.0) — a native GNOME GUI for scrcpy.
 **Stack:** Rust + GTK4 + libadwaita. **Ship:** Flatpak (local `.flatpak` first, Flathub later).
 **Audience:** Linux/GNOME users who mirror and control Android phones with scrcpy and adb.
 **Your role:** build it one milestone at a time, keep the spec and the code in agreement.
@@ -9,14 +9,14 @@
 1. `PROGRESS.md` — STATE block first (top 15 lines).
 2. `DESIGN.md` — what the user receives (R1..R13).
 3. `CRITERIA.md` — checks and Definition of Done (C1..C10).
-4. `ARCHITECTURE.md` — environment, layout, Flatpak plan, open decisions (D1, D2, D4 closed; D3, D5-D7 open).
+4. `ARCHITECTURE.md` — environment, layout, Flatpak plan, open decisions (D1-D5, D7 closed; D6 open).
 Skip files the task does not touch. `CHANGELOG.md` is history only.
 
 ## Settled decisions (do not reopen without the user)
 - Mirroring runs scrcpy as a **separate window**; this app is launcher + controls. No embedded video.
 - Distribution: local `.flatpak` / own repo first; Flathub is a later milestone.
 - UI language: English only (strings wrapped so i18n can be added later).
-- Name Tumbu; app ID `io.github.lurima412.Tumbu`; licence GPL-3.0 (SPDX or-later vs only: default or-later, see D4).
+- Name Tumbu; app ID `io.github.Lurima12.Tumbu`; licence GPL-3.0 (SPDX or-later vs only: default or-later, see D4).
 - One phone and one mirroring session at a time. No interactive `adb shell` in v1 (console only).
 - Sandbox-restricted scrcpy options are not enabled by us: show a warning with the `flatpak override` command; the user applies it.
 - An AI agent writes the code; the user reviews. Keep steps small and reviewable.

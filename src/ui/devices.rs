@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+use adw::prelude::*;
+use gettextrs::gettext;
+
+use crate::core::adb::{Device, DeviceState};
+
+/// The device list shown in the sidebar.
+#[derive(Clone)]
+pub struct DeviceList {
+    list: gtk::ListBox,
+}
+
+impl DeviceList {
+    pub fn new() -> Self {
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::Single)
+            .valign(gtk::Align::Start)
+            .build();
+        list.add_css_class("navigation-sidebar");
+
+        Self { list }
+    }
+
+    pub fn widget(&self) -> &gtk::ListBox {
+        &self.list
+    }
+
+    /// Replace the rows, keeping the selected device when it is still attached
+    /// and otherwise selecting the first one. Returns the selected serial.
+    pub fn set_devices(&self, devices: &[Device]) -> Option<String> {
+        let previous = self.selected_serial();
+
+        while let Some(row) = self.list.row_at_index(0) {
+            self.list.remove(&row);
+        }
+
+        for device in devices {
+            let row = device_row(device);
+            row.set_widget_name(&device.serial);
+            self.list.append(&row);
+        }
+
+        let selected = previous
+            .filter(|serial| devices.iter().any(|device| &device.serial == serial))
+            .or_else(|| devices.first().map(|device| device.serial.clone()));
+
+        let mut selected_row = None;
+
+        for device in devices {
+            let row = device_row(device);
+            row.set_widget_name(&device.serial);
+            self.list.append(&row);
+
+            if selected.as_deref() == Some(device.serial.as_str()) {
+                selected_row = Some(row);
+            }
+        }
+
+        if let Some(row) = selected_row {
+            self.list.select_row(Some(&row));
+        }
+
+        selected
+    }
+
+    pub fn selected_serial(&self) -> Option<String> {
+        self.list
+            .selected_row()
+            .map(|row| row.widget_name().to_string())
+    }
+
+    pub fn connect_selected<F>(&self, f: F)
+    where
+        F: Fn(Option<String>) + 'static,
+    {
+        self.list.connect_row_selected(move |_, row| {
+            f(row.map(|row| row.widget_name().to_string()));
+        });
+    }
+}
+
+fn device_row(device: &Device) -> adw::ActionRow {
+    let row = adw::ActionRow::builder()
+        .title(device.name())
+        .subtitle(subtitle(device))
+        .build();
+
+    row.add_prefix(&gtk::Image::from_icon_name("phone-symbolic"));
+
+    if !device.state.is_ready() {
+        row.add_suffix(&gtk::Image::from_icon_name("dialog-warning-symbolic"));
+    }
+
+    row
+}
+
+fn subtitle(device: &Device) -> String {
+    let connection = if device.is_usb() {
+        gettext("USB")
+    } else {
+        gettext("Network")
+    };
+
+    let state = match &device.state {
+        DeviceState::Ready => gettext("Ready"),
+        DeviceState::Unauthorized => gettext("Allow USB debugging on the phone"),
+        DeviceState::Offline => gettext("Offline"),
+        DeviceState::Other(raw) => raw.clone(),
+    };
+
+    format!("{connection} · {state}")
+}

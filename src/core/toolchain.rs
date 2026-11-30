@@ -9,9 +9,15 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// Private adb server port (decision D7): keeps Tumbu's adb server apart from
-/// any adb server the user already runs on the default port 5037.
-pub const ADB_SERVER_PORT: u16 = 5038;
+/// adb server port (decision D7, revised in M2).
+///
+/// The first plan used a private port (5038) to stay out of the way of a host
+/// adb server, but adb only lets one server own a USB device: with a host
+/// server on 5037 running, a second server on 5038 never sees the phone. adb
+/// uses 5037 by default, so Tumbu shares it and lets adb replace a mismatched
+/// host server. The value is set explicitly to override a stray
+/// `ANDROID_ADB_SERVER_PORT` from the environment.
+pub const ADB_SERVER_PORT: u16 = 5037;
 
 /// Where Flatpak's `apply_extra` script unpacks the scrcpy release.
 const FLATPAK_EXTRA_DIR: &str = "/app/extra";
@@ -97,6 +103,17 @@ impl Toolchain {
             scrcpy: version_of(&self.scrcpy, "--version")?,
             adb: version_of(&self.adb, "version")?,
         })
+    }
+
+    /// Point a child process at the bundled tools and the shared adb port.
+    ///
+    /// scrcpy reads `ADB` and `SCRCPY_SERVER_PATH`; both scrcpy and adb read
+    /// `ANDROID_ADB_SERVER_PORT`.
+    pub fn configure(&self, command: &mut Command) {
+        command
+            .env("ADB", &self.adb)
+            .env("SCRCPY_SERVER_PATH", &self.server)
+            .env("ANDROID_ADB_SERVER_PORT", ADB_SERVER_PORT.to_string());
     }
 }
 

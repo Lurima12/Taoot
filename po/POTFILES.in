@@ -1,3 +1,4 @@
 src/application.rs
+src/ui/devices.rs
 src/ui/window.rs
 src/ui/dialogs/toolchain.rs

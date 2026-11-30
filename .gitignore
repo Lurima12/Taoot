@@ -3,5 +3,7 @@
 /.flatpak-builder
 /repo
 *.flatpak
+/cargo/
 vendor/
 .cargo-home/
+/.cargo/

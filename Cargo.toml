@@ -7,6 +7,7 @@ license = "GPL-3.0-or-later"
 description = "A native GNOME GUI for scrcpy"
 
 [dependencies]
+async-channel = "2.5"
 gettext-rs = { version = "0.9", features = ["gettext-system"] }
 gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_9", "gtk_v4_22"] }
