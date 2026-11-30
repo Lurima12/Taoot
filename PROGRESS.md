@@ -5,7 +5,7 @@ STATE
 milestone:   M9 polish + release (next)    updated: 2026-11-30 UTC    by: opencode
 done:        M0-M8 (M7 APK install verified over USB; per-item Retry verified live; file/folder push verified over Wi-Fi); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0); terminal output readable to AT-SPI
 in flight:   none
-next:        M9 polish/release: a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs
+next:        M9 polish/release: a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs; then CR-15 (sidebar device popover) + CR-16 (transfer status animations), recorded but not started
 blocked by:  none
 ```
 
@@ -24,7 +24,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | M6 | Wireless: discovery, pair, connect, switch-to-wireless, saved devices | R7 | C10 wireless |
 | M7 | Drag and drop: APK install plus file/folder transfer, overlay, queue, progress, results, advanced flags | R8, R14 | C10 USB + wireless |
 | M8 | Terminal: command console (no interactive shell), history, destructive-command confirm | R3 | DESIGN S4 ticked |
-| M9 | Polish + release: a11y pass, icons, metainfo, About, `LICENSE` + SPDX audit, `.flatpak` bundle, docs | R9, R10 | C1-C10 |
+| M9 | Polish + release: a11y pass, icons, metainfo, About, `LICENSE` + SPDX audit, `.flatpak` bundle, docs; plus CR-15 (device popover above the mockup) and CR-16 (auto-close transfers + mockup status animations) | R9, R10 | C1-C10 |
 | M10 | (later) Flathub: build from source, lint, submission | R9 | out of v1 |
 
 ## File map
@@ -75,6 +75,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-12: "Send files…" and "Install APKs…" shortcuts at the bottom of the sidebar open a file chooser and reuse the transfer queue, because drag and drop cannot target scrcpy's window | user |
 | 2026-11-30 | CR-13: a Shortcuts… item in the header menu documents scrcpy keys/gestures from the bundled help; the Add device item is removed from that menu (the device popover and empty-state button remain) | user |
 | 2026-11-30 | CR-14: the Toolchain dialog should check for scrcpy/adb updates and update in place; the mechanism is pending because a Flatpak cannot write `/app` or update itself without a new permission/architecture | user |
+| 2026-11-30 | CR-15: move the device popover (with Add device) into the sidebar above the mockup, keep it as a popover, and remove the device name under the mockup | user |
+| 2026-11-30 | CR-16: Starting a transfer (Send files / Install APKs) closes the dialog and the mockup shows animated phase illustrations (file send, APK install, loading, success/failure, finished) | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -171,6 +173,9 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-12 | Send files… / Install APKs… shortcuts at the bottom of the sidebar; file chooser feeds the same transfer queue; no menu items | `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/W1, CHANGELOG; part of M7 | accepted, verified (both portal choosers open and close; the queue is verified by DnD) |
 | CR-13 | Shortcuts… menu item + reference dialog; remove Add device from the header hamburger | `ui/dialogs/shortcuts.rs` (new), `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S7, CHANGELOG; part of M8 | accepted, verified (dialog opens via app.shortcuts; 2–3 column grid) |
 | CR-14 | Check/update scrcpy + adb from the Toolchain dialog | runtime download: official GitHub tarball → verify SHA256SUMS → extract into app data → `tools/current`; `updates.rs`, `toolchain.rs`, `ui/dialogs/toolchain.rs`, DESIGN S6, ARCHITECTURE D3, CHANGELOG | accepted, verified (5.0.1 installed; restart uses it; second check up to date) |
+
+| CR-15 | Move the device popover (with Add device) into the sidebar above the mockup; keep it a popover; remove the device name under the mockup | `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, `ui/window.rs`, DESIGN navigation/S2/W1-W3, CHANGELOG; part of M9 | accepted, not started (recorded 2026-11-30) |
+| CR-16 | Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, install APK, working/loading, success or failure, finished); a status control reopens the queue | `ui/dialogs/transfers.rs`, mockup widget/`ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/drag-drop, ARCHITECTURE if needed, CHANGELOG; part of M9 | accepted, not started (recorded 2026-11-30) |
 
 ## Known issues
 - 2026-11-30: the runtime scrcpy update lives in the app data dir (`tools/current`) and takes precedence over the Flatpak extra-data. There is no UI yet to remove it and return to the bundled tools; manual cleanup is deleting that directory.

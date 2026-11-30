@@ -46,22 +46,23 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
-- **Header device menu** (CR-1): a flat menu button next to [Sidebar] shows the selected device's name (icon only below 500 px) and opens a popover with the live device list (ready/unauthorized/offline) and "Add device". Several devices can be listed; one is selected at a time.
-- **Left sidebar** (collapsible): only the selected device's mockup, name, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), a [Details] button, and two bottom shortcuts: **Send files…** and **Install APKs…** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
+- **Sidebar device popover** (CR-15, supersedes the header menu of CR-1): a flat menu button at the top of the sidebar, above the mockup, shows the selected device's name (or "No device") and opens a popover with the live device list (ready/unauthorized/offline) and "Add device...". Several devices can be listed; one is selected at a time. The selected device's name is no longer printed below the mockup.
+- **Left sidebar** (collapsible): the device popover (CR-15) above the mockup, the mockup, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), a [Details] button, and two bottom shortcuts: **Send files...** and **Install APKs...** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). The device name is not repeated under the mockup. The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
 - **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Shortcuts… (S7), Toolchain… (S6), About Tumbu.
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
-**W1 — wide, sidebar open.** `v` expanded, `>` collapsed. Mockup is a static illustration (phone shown; tablet variant below).
+**W1 — wide, sidebar open.** `v` expanded, `>` collapsed. The mockup is an illustration (phone shown; tablet variant below) and can animate for transfer status (CR-16).
 ```
 +------------------------------------------------------------------------------+
-| [Sidebar] [My phone ▾] Tumbu    Mirror | Terminal | Logs            [Menu]    |
+| [Sidebar] Tumbu    Mirror | Terminal | Logs            [Menu]              |
 +------------------------+-----------------------------------------------------+
+|     [My phone ▾]        |                                                     |
 |      .---------.       | Mirror                                              |
 |      | (o)     |       | [> Start mirroring]  [Stop]                         |
 |      |  phone  |       |                                                     |
 |      '---------'       | Video                                           [v] |
-|      My phone           |   Max size   [1024          ]                       |
+|                        |   Max size   [1024          ]                       |
 | [bat] 85%   [USB]      |   Output       450 × 1024 px                        |
 | [wifi] On    [4G]      |   Bit rate   [8M            ]                       |
 | [bt] Off     [bell] 3  |   Codec      [h264        v ]                       |
@@ -79,7 +80,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 **W2 — sidebar collapsed** (content takes the full width).
 ```
 +------------------------------------------------------------------------------+
-| [Sidebar] [My phone ▾] Tumbu    Mirror | Terminal | Logs          [Menu]       |
+| [Sidebar] Tumbu    Mirror | Terminal | Logs          [Menu]                 |
 +------------------------------------------------------------------------------+
 | Mirror   [> Start mirroring]  [Stop]                                         |
 | (options use the full width; [Sidebar] re-opens the sidebar)                 |
@@ -90,11 +91,11 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 +----------------------------+   +----------------------------+
 | [S] Tumbu               [M]|   | [S] Tumbu               [M]|
 +----------------------------+   +------------------+---------+
-| Mirror | Terminal | Logs   |   |    .-------.     |:::::::::|
-| [> Start mirroring]        |   |    | (o)   |     |:::::::::|
-| Video                 [>]  |   |    '-------'     |:::::::::|
-| Audio                 [>]  |   | My phone  USB 85% |:::::::::|
-| Control               [>]  |   | v Device         |:::::::::|
+| Mirror | Terminal | Logs   |   | [My phone ▾]      |:::::::::|
+| [> Start mirroring]        |   |    .-------.     |:::::::::|
+| Video                 [>]  |   |    | (o)   |     |:::::::::|
+| Audio                 [>]  |   |    '-------'     |:::::::::|
+| Control               [>]  |   | USB 85%          |:::::::::|
 +----------------------------+   +------------------+---------+
 ```
 
@@ -111,8 +112,8 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S7 | Shortcuts | Menu → Shortcuts…: reference for scrcpy keys and mouse gestures while mirroring (MOD is left Alt/Super by default); copied from the bundled 5.0 help |
 
 ### S2 Device card + info (R4, R5, R13)
-- **Sidebar card:** the mockup (larger, centred vertically and horizontally), the device name, three short indicator rows (battery icon + percentage and USB/Wi-Fi link; Wi-Fi radio on/off and cellular signal icon + 4G/5G; Bluetooth on/off and notification bell + active count) and a [Details] button. Nothing else (CR-5..CR-9).
-- **Mockup** (top): static, brand-free illustration; no screenshot, no live image. Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices).
+- **Sidebar card:** the device popover (CR-15) above the mockup, the mockup (larger, centred vertically and horizontally), three short indicator rows (battery icon + percentage and USB/Wi-Fi link; Wi-Fi radio on/off and cellular signal icon + 4G/5G; Bluetooth on/off and notification bell + active count) and a [Details] button. The device name is not repeated under the mockup. Nothing else (CR-5..CR-9, CR-15).
+- **Mockup**: brand-free illustration; no screenshot, no live image, but it animates for transfer status (CR-16). Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices).
 - **Device details dialog** (opened from [Details]): one `AdwExpanderRow` per group, each row copyable: Device (name, model, manufacturer, serial) · System (Android version, API level, build, security patch) · Display (resolution, density, refresh rate) · Hardware (CPU ABI, RAM) · Battery (level, charging, temperature) · Storage (used/total) · Network (connection, IP). Device starts expanded. [Refresh] reloads info; expansion state is saved.
 - Values come from `adb shell getprop`, `wm size`, `wm density`, `dumpsys battery`, `cmd notification list` (fallback `dumpsys notification`), `dumpsys telephony.registry`, `settings get global bluetooth_on`, `settings get global wifi_on`, `df`, `/proc/meminfo`; names vary by Android version, so **verify per field** and show "Unavailable" rather than fail.
 - No device selected: a "No device selected" placeholder replaces the card.
@@ -133,6 +134,7 @@ Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config
 - `.apk` -> `adb -s <serial> install -r <file>`; several files queue; per-item row with status, result, adb message, "Retry". Popover (default off): downgrade `-d`, grant permissions `-g`, test packages `-t`.
 - Files and folders (CR-11) -> `adb -s <serial> shell mkdir -p <destination>` then `adb -s <serial> push <source> <destination>`; default destination `/sdcard/Download`, editable in the drop panel. Folders are pushed recursively; an existing path is overwritten (adb semantics).
 - Mixed drops are allowed: APKs install, everything else copies. No device -> toast "Connect a phone first".
+- **Start closes the dialog (CR-16):** pressing Start dismisses the Transfers dialog at once; the sidebar mockup's screen then shows an animated illustration for the phase - file transfer, APK install, working/loading, success or failure - and a finished illustration when the queue drains. A compact status control under the mockup reopens the queue for details and Retry.
 
 ## States and edge cases
 | State | Behaviour |
