@@ -129,6 +129,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | Wireless debugging: `adb mdns services` reported `_adb-tls-connect` at `192.0.2.42:38481`; `adb devices` lists both 38481 (TLS) and 5555 (tcpip) as `device`. No pairing service was needed because the phone already trusts the adb key | verified | `adb mdns services`, `adb devices -l` |
 | 2026-11-30 | The pairing-code flow is implemented (manual + discovered Use→Pair), but not exercised live: the phone auto-connected with the existing key. Wi-Fi device rows now show their `ip:port` so the two transports are distinguishable | approx | code + UI; unpairing would be destructive |
 | 2026-11-30 | M6 wireless complete: USB→TCP, unplug, TCP sidebar/mirror, saved devices, Wireless-debugging TLS transport | verified | logs above |
+| 2026-11-30 | Live DnD on the Tumbu window: `/sdcard/Download/tumbu-drop-test.txt` and `tumbu-drop-folder/hello.txt` arrived intact over Wi-Fi | verified | `adb shell ls/cat` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
