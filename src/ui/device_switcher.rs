@@ -16,6 +16,7 @@ use crate::core::adb::{Device, DeviceState};
 use crate::ui::devices::{self, DeviceList};
 
 type SelectedCallback = Rc<dyn Fn(Option<String>)>;
+type AddCallback = Rc<dyn Fn()>;
 
 #[derive(Clone)]
 pub struct DeviceSwitcher {
@@ -27,6 +28,7 @@ pub struct DeviceSwitcher {
     empty: gtk::Label,
     popover: gtk::Popover,
     on_selected: Rc<RefCell<Option<SelectedCallback>>>,
+    on_add: Rc<RefCell<Option<AddCallback>>>,
 }
 
 impl DeviceSwitcher {
@@ -58,10 +60,9 @@ impl DeviceSwitcher {
 
         let add_device = adw::ActionRow::builder()
             .title(gettext("Add device"))
-            .subtitle(gettext("Wireless pairing arrives in a later milestone"))
+            .subtitle(gettext("Pair or connect over Wi-Fi"))
             .build();
         add_device.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
-        add_device.set_sensitive(false);
 
         let add_list = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
@@ -105,8 +106,18 @@ impl DeviceSwitcher {
             empty,
             popover,
             on_selected: Rc::new(RefCell::new(None)),
+            on_add: Rc::new(RefCell::new(None)),
         };
         switcher.update_summary();
+
+        let slot = Rc::clone(&switcher.on_add);
+        let popover_for_add = switcher.popover.clone();
+        add_device.connect_activated(move |_| {
+            popover_for_add.popdown();
+            if let Some(callback) = slot.borrow().as_ref() {
+                callback();
+            }
+        });
 
         switcher
     }
@@ -166,6 +177,13 @@ impl DeviceSwitcher {
             popover.popdown();
             f(Some(serial));
         });
+    }
+
+    pub fn connect_add_device<F>(&self, f: F)
+    where
+        F: Fn() + 'static,
+    {
+        *self.on_add.borrow_mut() = Some(Rc::new(f));
     }
 
     fn update_summary(&self) {

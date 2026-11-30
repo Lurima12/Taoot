@@ -14,7 +14,7 @@ use crate::core::device_info::DeviceInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
-use crate::ui::dialogs::device_details;
+use crate::ui::dialogs::{add_device, device_details};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::terminal::TerminalPage;
@@ -37,6 +37,18 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let current = Rc::new(RefCell::new(None::<Device>));
     let info: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
     let (session, session_receiver) = Session::new();
+
+    let on_add: Rc<dyn Fn()> = {
+        let window_weak = window.downgrade();
+        let toolchain = toolchain_for_ui.clone();
+        let current = Rc::clone(&current);
+        Rc::new(move || {
+            let Some(window) = window_weak.upgrade() else {
+                return;
+            };
+            add_device::present(&window, toolchain.clone(), current.borrow().clone());
+        })
+    };
 
     let stack = gtk::Stack::builder()
         .transition_type(gtk::StackTransitionType::Crossfade)
@@ -65,6 +77,13 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         ))
         .build();
     stack.add_named(&empty_page, Some("empty"));
+
+    let add_button = gtk::Button::with_label(&gettext("Add device"));
+    add_button.add_css_class("suggested-action");
+    add_button.set_halign(gtk::Align::Center);
+    let on_add_for_button = Rc::clone(&on_add);
+    add_button.connect_clicked(move |_| on_add_for_button());
+    empty_page.set_child(Some(&add_button));
 
     let unauthorized_page = adw::StatusPage::builder()
         .icon_name("dialog-warning-symbolic")
@@ -120,6 +139,10 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     title_stack.set_visible_child_name("title");
 
     let switcher = DeviceSwitcher::new();
+    switcher.connect_add_device({
+        let on_add = Rc::clone(&on_add);
+        move || on_add()
+    });
 
     let mirror_for_info = mirror.clone();
     let on_info: Rc<dyn Fn()> = Rc::new(move || mirror_for_info.refresh());
@@ -210,8 +233,16 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     header.set_title_widget(Some(&title_stack));
 
     let menu = gio::Menu::new();
+    menu.append(Some(&gettext("Add device…")), Some("app.add-device"));
     menu.append(Some(&gettext("Toolchain…")), Some("app.toolchain"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
+
+    let add_device_action = gio::SimpleAction::new("add-device", None);
+    let on_add_for_action = Rc::clone(&on_add);
+    add_device_action.connect_activate(move |_, _| on_add_for_action());
+    if app.lookup_action("add-device").is_none() {
+        app.add_action(&add_device_action);
+    }
 
     let menu_button = gtk::MenuButton::builder()
         .icon_name("open-menu-symbolic")

@@ -351,10 +351,6 @@ impl MirrorPage {
         control_group.add(&keyboard);
         control_group.add(&mouse);
         control_group.add(&gamepad);
-        control_group.add(&otg);
-        control_group.add(&keep_active);
-        control_group.add(&disable_screensaver);
-        control_group.add(&no_power_on);
         root.add(&control_group);
 
         let record = entry(&gettext("Record to file"));
@@ -424,13 +420,6 @@ impl MirrorPage {
         window_group.add(&borderless);
         window_group.add(&power_off);
         window_group.add(&window_title);
-        window_group.add(&window_x);
-        window_group.add(&window_y);
-        window_group.add(&window_width);
-        window_group.add(&window_height);
-        window_group.add(&no_window);
-        window_group.add(&background_color);
-        window_group.add(&render_fit);
         root.add(&window_group);
 
         let raw = adw::EntryRow::builder()
@@ -456,6 +445,17 @@ impl MirrorPage {
         let advanced_group = adw::PreferencesGroup::builder()
             .title(gettext("Advanced"))
             .build();
+        advanced_group.add(&otg);
+        advanced_group.add(&keep_active);
+        advanced_group.add(&disable_screensaver);
+        advanced_group.add(&no_power_on);
+        advanced_group.add(&window_x);
+        advanced_group.add(&window_y);
+        advanced_group.add(&window_width);
+        advanced_group.add(&window_height);
+        advanced_group.add(&no_window);
+        advanced_group.add(&background_color);
+        advanced_group.add(&render_fit);
         advanced_group.add(&raw);
         advanced_group.add(&raw_hint);
         root.add(&advanced_group);

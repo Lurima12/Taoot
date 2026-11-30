@@ -24,7 +24,7 @@ C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in th
 | `--audio-encoder` | Advanced → Additional arguments | raw |
 | `--audio-output-buffer` | Advanced → Additional arguments | raw |
 | `--audio-source` | Audio → Audio source | UI |
-| `--background-color` | Window → Background color | UI |
+| `--background-color` | Advanced → Background color | UI |
 | `--camera-ar` | Advanced → Additional arguments | raw |
 | `--camera-facing` | Camera → Camera facing | UI |
 | `--camera-fps` | Camera → Camera FPS | UI |
@@ -35,7 +35,7 @@ C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in th
 | `--camera-zoom` | Camera → Camera zoom | UI |
 | `--capture-orientation` | Advanced → Additional arguments | raw |
 | `--crop` | Advanced → Additional arguments | raw |
-| `--disable-screensaver` | Device control → Disable the screensaver | UI |
+| `--disable-screensaver` | Advanced → Disable the screensaver | UI |
 | `--display-id` | Advanced → Additional arguments | raw |
 | `--display-ime-policy` | Advanced → Additional arguments | raw |
 | `--display-orientation` | Advanced → Additional arguments | raw |
@@ -46,7 +46,7 @@ C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in th
 | `--help` | CLI only (`scrcpy --help`) | app |
 | `--hwdec` | Advanced → Additional arguments | raw |
 | `--ignore-video-encoder-constraints` | Advanced → Additional arguments | raw |
-| `--keep-active` | Device control → Keep active | UI |
+| `--keep-active` | Advanced → Keep active | UI |
 | `--keyboard` | Device control → Keyboard mode | UI |
 | `--kill-adb-on-close` | Advanced → Additional arguments | raw |
 | `--legacy-paste` | Advanced → Additional arguments | raw |
@@ -71,16 +71,16 @@ C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in th
 | `--no-mipmaps` | Advanced → Additional arguments | raw |
 | `--no-mouse-hover` | Advanced → Additional arguments | raw |
 | `--no-playback` | Recording → Record only | UI |
-| `--no-power-on` | Device control → Do not power the device on | UI |
+| `--no-power-on` | Advanced → Do not power the device on | UI |
 | `--no-terminal-title` | Advanced → Additional arguments | raw |
 | `--no-vd-destroy-content` | Advanced → Additional arguments | raw |
 | `--no-vd-system-decorations` | Advanced → Additional arguments | raw |
 | `--no-video` | Advanced → Additional arguments | raw |
 | `--no-video-playback` | Advanced → Additional arguments | raw |
-| `--no-window` | Window → No scrcpy window | UI |
+| `--no-window` | Advanced → No scrcpy window | UI |
 | `--no-window-aspect-ratio-lock` | Advanced → Additional arguments | raw |
 | `--orientation` | Advanced → Additional arguments | raw |
-| `--otg` | Device control → OTG mode | UI |
+| `--otg` | Advanced → OTG mode | UI |
 | `--pause-on-exit` | Advanced → Additional arguments | raw |
 | `--port` | Advanced → Additional arguments | raw |
 | `--power-off-on-close` | Window → Turn the device screen off on close | UI |
@@ -92,7 +92,7 @@ C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in th
 | `--record-format` | Recording → Record format | UI |
 | `--record-orientation` | Advanced → Additional arguments | raw |
 | `--render-driver` | Advanced → Additional arguments | raw |
-| `--render-fit` | Window → Render fit | UI |
+| `--render-fit` | Advanced → Render fit | UI |
 | `--require-audio` | Advanced → Additional arguments | raw |
 | `--screen-off-timeout` | Advanced → Additional arguments | raw |
 | `--select-tcpip` | Advanced → Additional arguments | raw |
@@ -118,8 +118,8 @@ C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in th
 | `--video-encoder` | Advanced → Additional arguments | raw |
 | `--video-source` | Camera → Mirror the camera | UI |
 | `--window-borderless` | Window → Hide the window title bar | UI |
-| `--window-height` | Window → Window height | UI |
+| `--window-height` | Advanced → Window height | UI |
 | `--window-title` | Window → Window title | UI |
-| `--window-width` | Window → Window width | UI |
-| `--window-x` | Window → Window X | UI |
-| `--window-y` | Window → Window Y | UI |
+| `--window-width` | Advanced → Window width | UI |
+| `--window-x` | Advanced → Window X | UI |
+| `--window-y` | Advanced → Window Y | UI |

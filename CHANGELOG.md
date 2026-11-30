@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M6 Add device dialog: mDNS-discovered pairing/connect services, manual address + pairing code, Connect, and switch a USB device to TCP/IP. The pairing code is only passed to `adb pair` and never shown in the status banner or saved.
 - 2026-11-30: M6 wireless core: `core/wireless.rs` parses `adb mdns services` (`_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp`) and wraps `adb pair`, `connect`, `disconnect`, `-s SERIAL tcpip PORT` and the device IP. Commands are argument vectors; the pairing code is never logged or saved. Three unit tests.
 - 2026-11-30: M5 presets: named option presets (Save/Load/Delete) stored in a GKeyFile under the app config dir (CR-10; no new dependency). The core round-trip is unit-tested; the Mirror page has a Presets group.
 - 2026-11-30: M5 option groups: Audio (source, codec, bit rate, duplicate), Camera (source/id/facing/size/fps/zoom/torch/high-speed, Android 12+), Device control (keyboard/mouse/gamepad modes, OTG, keep-active, screensaver, no-power-on), Recording (file, format, time limit, record-only) and Window (position, size, headless, background, render fit). The option matrix marks these as UI; the rest stay reachable through raw arguments.
@@ -34,6 +35,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: CR-7: the sidebar also shows a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) from `gsm.network.type` and `dumpsys telephony.registry`.
 - 2026-11-30: CR-8: the sidebar shows whether Bluetooth is on or off (`settings get global bluetooth_on`).
 - 2026-11-30: CR-9: the sidebar shows whether the Wi-Fi radio is on or off (`settings get global wifi_on`), separate from the USB/Wi-Fi mirroring link.
+- 2026-11-30: The Advanced group now holds the niche controls (OTG, keep active, disable screensaver, no power on, window position/size, headless, background color, render fit) plus the raw arguments.
 - 2026-11-30: CR-5: the seven info groups moved from the sidebar into a "Device details" dialog, opened from the header device menu and a Details button under the mockup; the sidebar keeps only the mockup, name and connection/battery caption.
 - 2026-11-30: CR-3: the sidebar opens when a device is detected and closes when the last one leaves (wide windows; a manual toggle wins until the next connection change).
 - 2026-11-30: CR-2: the Command preview section is gone from the Mirror page; the exact argv is appended to Logs when a session starts, so the removal does not hide what runs.

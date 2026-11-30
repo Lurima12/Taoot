@@ -2,6 +2,7 @@ src/application.rs
 src/ui/device_card.rs
 src/ui/device_switcher.rs
 src/ui/devices.rs
+src/ui/dialogs/add_device.rs
 src/ui/dialogs/device_details.rs
 src/ui/pages/logs.rs
 src/ui/pages/mirror.rs

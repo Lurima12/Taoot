@@ -100,7 +100,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | ID | Screen | Content |
 | --- | --- | --- |
 | S0 | Empty state | `AdwStatusPage` "Connect your phone": enable Developer options + USB debugging; buttons "Add device", "Pair wirelessly"; mockup/info hidden |
-| S1 | Add device dialog | `AdwDialog`: discovered devices (mDNS), Pair (IP:port + code), Connect (IP:port), "Switch a USB device to wireless" |
+| S1 | Add device dialog | `AdwDialog`: mDNS-discovered pairing/connect services, manual address + pairing code, Connect, "Switch a USB device to wireless"; the pairing code is never shown in the banner or saved |
 | S2 | Device card + info | Only the mockup and info groups; the device list moved to the header menu (CR-1) |
 | S3 | Mirror | scrcpy options, presets, command preview, Start/Stop |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
@@ -116,7 +116,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 
 ### S3 Mirror (R2, R11)
 Top: **Start mirroring** (suggested action; disabled while a session runs) / **Stop**. Then `AdwExpanderRow` groups (approx; regenerate the real matrix from the bundled `scrcpy --help` in M5):
-**Video** (max size with the resulting output resolution shown in pixels, bit rate, fps, codec, encoder, crop, orientation, display, virtual display W×H via `--new-display` (Android 12+), virtual/flex display, hwdec) · **Audio** (source, codec, bit rate, mute, duplication) · **Camera** (id, facing, size, zoom) · **Control** (no control, keyboard/mouse mode, gamepad, OTG, screen off, stay awake, keep active, power off on close, show touches) · **Recording** (file, format, no playback, time limit, v4l2 sink: needs a sandbox permission, see States) · **Window** (title, borderless, on top, fullscreen, position/size, no window, background) · **Connection** (serial, USB/TCP, `--tcpip`) · **Advanced** (raw arguments, split with shell-word rules, never run through a shell).
+**Video** (max size with the resulting output resolution shown in pixels, bit rate, fps, codec, encoder, crop, orientation, display, virtual display W×H via `--new-display` (Android 12+), virtual/flex display, hwdec) · **Audio** (source, codec, bit rate, mute, duplication) · **Camera** (id, facing, size, zoom) · **Control** (no control, keyboard/mouse/gamepad mode, screen off, stay awake, show touches) · **Recording** (file, format, no playback, time limit, v4l2 sink: needs a sandbox permission, see States) · **Window** (title, borderless, on top, fullscreen) · **Advanced** (OTG, keep active, disable screensaver, no power on, window position/size, headless, background color, render fit, raw arguments split with shell-word rules and never run through a shell).
 `--max-size` is scrcpy's only aspect-preserving size limit for the main display, so the page displays the calculated output pixels instead of pretending to accept W×H. An explicit W×H is offered only for a **virtual display** (`--new-display=WxH`), labelled as a separate display and Android 12+; it does not resize the phone's physical screen.
 Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config dir (CR-10), running state with elapsed time, exit code + stderr tail on stop. The exact argv is written to Logs when a session starts (CR-2 removed the command preview section). Raw arguments live in Advanced and are split like a shell line but never run through a shell. scrcpy's in-window shortcuts stay in its own window.
 
