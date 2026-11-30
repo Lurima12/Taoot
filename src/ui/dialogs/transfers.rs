@@ -165,11 +165,11 @@ pub fn present(
                     row.set_subtitle(&format!("{kind} · {}", gettext("Working...")));
                 }
 
-                let toolchain = toolchain.clone();
-                let serial = serial.clone();
+                let task_toolchain = toolchain.clone();
+                let task_serial = serial.clone();
                 let task_item = item.clone();
                 let result = gio::spawn_blocking(move || {
-                    transfer::execute(&toolchain, &serial, &task_item, flags)
+                    transfer::execute(&task_toolchain, &task_serial, &task_item, flags)
                 })
                 .await;
 
@@ -181,6 +181,7 @@ pub fn present(
                         Ok(Err(err)) => {
                             failed += 1;
                             row.set_subtitle(&format!("{kind} · {err}"));
+                            add_retry(row, &toolchain, &serial, &item, flags, &banner, &kind);
                         }
                         Err(_) => {
                             failed += 1;
@@ -188,6 +189,7 @@ pub fn present(
                                 "{kind} · {}",
                                 gettext("The transfer stopped unexpectedly")
                             ));
+                            add_retry(row, &toolchain, &serial, &item, flags, &banner, &kind);
                         }
                     }
                 }
@@ -232,6 +234,78 @@ fn switch_row(title: &str, active: bool) -> adw::SwitchRow {
         .title(title)
         .active(active)
         .build()
+}
+
+/// Replace any previous Retry on a failed row with a fresh one that re-runs
+/// only that item; on success the button is removed again.
+fn add_retry(
+    row: &adw::ActionRow,
+    toolchain: &Toolchain,
+    serial: &str,
+    item: &transfer::TransferItem,
+    flags: InstallFlags,
+    banner: &adw::Banner,
+    kind: &str,
+) {
+    let mut sibling = row.first_child();
+    while let Some(widget) = sibling {
+        sibling = widget.next_sibling();
+        if widget.is::<gtk::Button>() {
+            row.remove(&widget);
+        }
+    }
+
+    let button = gtk::Button::with_label(&gettext("Retry"));
+    button.set_valign(gtk::Align::Center);
+    button.add_css_class("flat");
+    row.add_suffix(&button);
+
+    let row = row.clone();
+    let toolchain = toolchain.clone();
+    let serial = serial.to_owned();
+    let item = item.clone();
+    let banner = banner.clone();
+    let kind = kind.to_owned();
+
+    button.connect_clicked(move |button| {
+        button.set_sensitive(false);
+        row.set_subtitle(&format!("{kind} · {}", gettext("Working...")));
+        banner.set_revealed(false);
+
+        let toolchain = toolchain.clone();
+        let serial = serial.clone();
+        let item = item.clone();
+        let row = row.clone();
+        let banner = banner.clone();
+        let kind = kind.clone();
+        let button = button.clone();
+
+        glib::spawn_future_local(async move {
+            let result =
+                gio::spawn_blocking(move || transfer::execute(&toolchain, &serial, &item, flags))
+                    .await;
+
+            match result {
+                Ok(Ok(message)) => {
+                    row.set_subtitle(&format!("{} · {kind}", short(&message)));
+                    row.remove(&button);
+                }
+                Ok(Err(err)) => {
+                    button.set_sensitive(true);
+                    row.set_subtitle(&format!("{kind} · {err}"));
+                    banner.set_title(&err);
+                    banner.set_revealed(true);
+                }
+                Err(_) => {
+                    button.set_sensitive(true);
+                    let text = gettext("The transfer stopped unexpectedly");
+                    row.set_subtitle(&format!("{kind} · {text}"));
+                    banner.set_title(&text);
+                    banner.set_revealed(true);
+                }
+            }
+        });
+    });
 }
 
 /// adb output can be a long multi-line dump; keep the row readable.

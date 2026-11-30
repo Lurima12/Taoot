@@ -3,9 +3,9 @@
 ```
 STATE
 milestone:   M9 polish + release (next)    updated: 2026-11-30 UTC    by: opencode
-done:        M0-M8 (M7 APK install verified over USB; Wi-Fi install and queue retry deferred); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0)
+done:        M0-M8 (M7 APK install verified over USB; per-item Retry verified live; file/folder push verified over Wi-Fi); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0); terminal output readable to AT-SPI
 in flight:   none
-next:        M9 polish/release: a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs; also revisit the M7 wireless install + retry
+next:        M9 polish/release: a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs
 blocked by:  none
 ```
 
@@ -139,12 +139,14 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-14: Check offered scrcpy 5.0.1; Update downloaded/verified/extracted to `tools/current`; after restart the dialog shows 5.0.1 and adb 1.0.41 from that path; a second check says up to date | verified | Toolchain dialog + `--version` |
 | 2026-11-30 | Shortcuts dialog now has a single close control; the duplicate custom Close button was removed | verified | AT-SPI button count |
 | 2026-11-30 | APK install live over USB: the sidebar/drag queue installed `com.example.app` (32 MB) and `Finished` was shown; `dumpsys package` lists `.MainActivity` | verified | Transfers dialog + `pm`/`dumpsys` |
+| 2026-11-30 | Per-item Retry: a missing source failed (`cannot stat ... No such file or directory`) and the row gained a Retry button; creating the file and clicking Retry pushed it to `/sdcard/Download` and the button disappeared | verified | Transfers dialog + AT-SPI + `adb shell ls` |
+| 2026-11-30 | Terminal output accessibility: the read-only output pane is an AT-SPI `text box` named "Output" whose text ("$ shell echo tumbu-a11y-output / tumbu-a11y-output / [exit 0]") is readable | verified | AT-SPI `Text.GetText` |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
 | --- | --- | --- |
 | A2 | x86_64 only (D6) | M9 |
-| A3 | Only `.apk` is accepted on drop; other files rejected | M7 |
+| A3 | APKs install; any other file or folder is pushed to `/sdcard/Download` (CR-11) | done |
 | A4 | Form factor = tablet if `ro.build.characteristics` has `tablet`, else smallest width >= 600 dp; unknown -> phone | M3 |
 | A6 | One left sidebar holds the mockup + info card; the device list lives in the header menu (CR-1) | done |
 | A5 | Username spelling in the app ID is exactly `Lurima12`; SPDX `GPL-3.0-or-later` (not `-only`); name "Tumbu" has no conflict | M0 / M9 |
@@ -173,7 +175,6 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 ## Known issues
 - 2026-11-30: the runtime scrcpy update lives in the app data dir (`tools/current`) and takes precedence over the Flatpak extra-data. There is no UI yet to remove it and return to the bundled tools; manual cleanup is deleting that directory.
 - 2026-11-30: drag and drop works only on Tumbu's own window. scrcpy's separate window is not ours to instrument: scrcpy handles its own drops (APK installs), and in the Flatpak a dropped file may arrive as a document-portal path that scrcpy cannot open. A "Send files…" picker in Tumbu is the proposed fallback.
-- 2026-11-30: the terminal output `GtkTextView` did not expose its text through the test harness AT-SPI scan (the console entry has a "Command" label and the tab/buttons are accessible). Verify with Orca/Accerciser before claiming C8 for the terminal.
 - 2026-11-30: before publishing, the git history still contains the real test-phone model (20 matches) and LAN IP (33 matches). Scrub it with `git filter-repo`/re-init before pushing; the current tree uses placeholders.
 - 2026-11-30: the pairing-code flow was not exercised live because the phone was already paired with the adb key and Wireless debugging auto-connected. The code path is implemented and the code is never logged/saved; unpairing the phone would be required to force the pairing dialog.
 - 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu actions are `app.toolchain`, `app.shortcuts` and `app.about` now; watch whether the popup warning affects the visible menu.

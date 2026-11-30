@@ -71,6 +71,7 @@ impl TerminalPage {
             .left_margin(10)
             .right_margin(10)
             .build();
+        view.update_property(&[gtk::accessible::Property::Label(&gettext("Output"))]);
         let scrolled = gtk::ScrolledWindow::builder()
             .child(&view)
             .hexpand(true)
