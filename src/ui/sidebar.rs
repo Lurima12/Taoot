@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The collapsible left sidebar. After CR-1 it holds only the selected
-//! device's mockup and info groups (DESIGN S2, R4/R5/R13); the device list
-//! lives in the header device menu.
+//! The collapsible left sidebar: the selected device's card plus the file
+//! transfer shortcuts at the bottom (DESIGN S2, CR-12).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use gettextrs::gettext;
 
 use crate::core::adb::Device;
 use crate::core::device_info::DeviceInfo;
@@ -26,14 +26,54 @@ impl Sidebar {
         info: Rc<RefCell<Option<DeviceInfo>>>,
         on_info: Rc<dyn Fn()>,
         on_details: Rc<dyn Fn()>,
+        on_send_files: Rc<dyn Fn()>,
+        on_install_apks: Rc<dyn Fn()>,
     ) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("background");
 
+        let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        column.set_vexpand(true);
+
+        let center = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        center.set_vexpand(true);
+        let top_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        top_spacer.set_vexpand(true);
+        center.append(&top_spacer);
         let card = DeviceCard::new(toolchain, info, on_info, on_details);
-        card.widget().set_valign(gtk::Align::Center);
         card.widget().set_hexpand(true);
-        root.append(card.widget());
+        center.append(card.widget());
+        let bottom_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        bottom_spacer.set_vexpand(true);
+        center.append(&bottom_spacer);
+
+        let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        actions.set_halign(gtk::Align::Center);
+        actions.set_margin_top(6);
+        actions.set_margin_bottom(12);
+        actions.set_margin_start(12);
+        actions.set_margin_end(12);
+
+        let send = gtk::Button::with_label(&gettext("Send files…"));
+        send.add_css_class("flat");
+        let install = gtk::Button::with_label(&gettext("Install APKs…"));
+        install.add_css_class("flat");
+
+        send.connect_clicked({
+            let on_send_files = Rc::clone(&on_send_files);
+            move |_| on_send_files()
+        });
+        install.connect_clicked({
+            let on_install_apks = Rc::clone(&on_install_apks);
+            move |_| on_install_apks()
+        });
+
+        actions.append(&send);
+        actions.append(&install);
+
+        column.append(&center);
+        column.append(&actions);
+        root.append(&column);
         root.append(&gtk::Separator::new(gtk::Orientation::Vertical));
 
         Self { root, card }

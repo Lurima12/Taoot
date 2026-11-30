@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -38,6 +39,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let current = Rc::new(RefCell::new(None::<Device>));
     let info: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
     let (session, session_receiver) = Session::new();
+    let toast = adw::ToastOverlay::new();
 
     let on_add: Rc<dyn Fn()> = {
         let window_weak = window.downgrade();
@@ -177,11 +179,59 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     };
 
     let toolchain_for_drop = toolchain_for_ui.clone();
+
+    let send_paths: Rc<dyn Fn(Vec<PathBuf>)> = {
+        let window = window.downgrade();
+        let current = Rc::clone(&current);
+        let toolchain = toolchain_for_drop.clone();
+        let toast = toast.clone();
+
+        Rc::new(move |paths| {
+            if paths.is_empty() {
+                return;
+            }
+            let Some(device) = current
+                .borrow()
+                .clone()
+                .filter(|device| device.state == DeviceState::Ready)
+            else {
+                toast.add_toast(adw::Toast::new(&gettext("Connect a phone first")));
+                return;
+            };
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            transfers::present(&window, toolchain.clone(), device, paths);
+        })
+    };
+
+    let on_send_files: Rc<dyn Fn()> = {
+        let window = window.downgrade();
+        let send = Rc::clone(&send_paths);
+        Rc::new(move || {
+            if let Some(window) = window.upgrade() {
+                choose_files(&window, false, Rc::clone(&send));
+            }
+        })
+    };
+
+    let on_install_apks: Rc<dyn Fn()> = {
+        let window = window.downgrade();
+        let send = Rc::clone(&send_paths);
+        Rc::new(move || {
+            if let Some(window) = window.upgrade() {
+                choose_files(&window, true, Rc::clone(&send));
+            }
+        })
+    };
+
     let sidebar = Sidebar::new(
         toolchain_for_ui,
         Rc::clone(&info),
         Rc::clone(&on_info),
         Rc::clone(&on_details),
+        on_send_files,
+        on_install_apks,
     );
 
     let stack_for_selection = stack.clone();
@@ -299,7 +349,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     drop_hint.set_visible(false);
     drop_overlay.add_overlay(&drop_hint);
 
-    let toast = adw::ToastOverlay::new();
     toast.set_child(Some(&drop_overlay));
     window.set_content(Some(&toast));
 
@@ -478,4 +527,37 @@ fn show_selected(
             stack.set_visible_child_name("empty");
         }
     }
+}
+
+/// Open a GTK file chooser and feed the selected files into the transfer queue.
+fn choose_files(parent: &impl IsA<gtk::Window>, apk_only: bool, send: Rc<dyn Fn(Vec<PathBuf>)>) {
+    let dialog = gtk::FileDialog::new();
+    let title = if apk_only {
+        gettext("Install APKs")
+    } else {
+        gettext("Send files")
+    };
+    dialog.set_title(&title);
+
+    if apk_only {
+        let filter = gtk::FileFilter::new();
+        filter.add_suffix("apk");
+        filter.set_name(Some(&gettext("Android packages")));
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        dialog.set_filters(Some(&filters));
+        dialog.set_default_filter(Some(&filter));
+    }
+
+    dialog.open_multiple(Some(parent), None::<&gio::Cancellable>, move |result| {
+        let Ok(files) = result else {
+            return;
+        };
+        let paths: Vec<PathBuf> = (0..files.n_items())
+            .filter_map(|index| files.item(index))
+            .filter_map(|item| item.downcast::<gio::File>().ok())
+            .filter_map(|file| file.path())
+            .collect();
+        send(paths);
+    });
 }

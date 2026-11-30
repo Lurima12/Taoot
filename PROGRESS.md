@@ -3,9 +3,9 @@
 ```
 STATE
 milestone:   M7 drag-and-drop (in flight)    updated: 2026-11-30 UTC    by: opencode
-done:        M0-M6 complete (USB + wireless verified); cleanup: build caches removed, test model/IP redacted in the tree
-in flight:   M7 first slice: transfer classification + install/push/mkdir argv builders
-next:        drop target + queue UI, APK install flags, C10 USB + wireless
+done:        M0-M6 complete; M7 drop overlay + queue; live file/folder push; CR-12 sidebar Send files…/Install APKs… verified (portal chooser opens)
+in flight:   none
+next:        live APK install over USB + Wi-Fi, queue retry, then close M7
 blocked by:  none
 ```
 
@@ -72,6 +72,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-9: add a Wi-Fi radio indicator showing on/off (separate from the USB/Wi-Fi mirroring link) | user |
 | 2026-11-30 | CR-10: presets use a GKeyFile/INI store under the app config dir, not JSON; `serde_json` is absent from the offline vendor, so no new dependency (user chose the keyfile option) | user |
 | 2026-11-30 | CR-11: M7 also transfers non-APK files and folders by drag and drop (adb push), not only APK installs | user |
+| 2026-11-30 | CR-12: "Send files…" and "Install APKs…" shortcuts at the bottom of the sidebar open a file chooser and reuse the transfer queue, because drag and drop cannot target scrcpy's window | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -130,6 +131,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | The pairing-code flow is implemented (manual + discovered Use→Pair), but not exercised live: the phone auto-connected with the existing key. Wi-Fi device rows now show their `ip:port` so the two transports are distinguishable | approx | code + UI; unpairing would be destructive |
 | 2026-11-30 | M6 wireless complete: USB→TCP, unplug, TCP sidebar/mirror, saved devices, Wireless-debugging TLS transport | verified | logs above |
 | 2026-11-30 | Live DnD on the Tumbu window: `/sdcard/Download/tumbu-drop-test.txt` and `tumbu-drop-folder/hello.txt` arrived intact over Wi-Fi | verified | `adb shell ls/cat` |
+| 2026-11-30 | CR-12: the sidebar's Send files… and Install APKs… buttons open the portal chooser titled "Send files" / "Install APKs" and close cleanly; actual selection feeds the verified transfer queue | verified | AT-SPI + Nautilus chooser |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |
@@ -156,9 +158,11 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
 | CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (On on the phone) |
 | CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, partially verified (Daily Driver listed/saved; Load/Delete pending) |
-| CR-11 | Drag-and-drop file/folder transfer to the phone in M7, alongside APK installs | `core/transfer.rs` (new), drop overlay + queue UI, DESIGN R14/F12/drag-drop, CHANGELOG; part of M7 | accepted, build pending |
+| CR-11 | Drag-and-drop file/folder transfer to the phone in M7, alongside APK installs | `core/transfer.rs` (new), drop overlay + queue UI, DESIGN R14/F12/drag-drop, CHANGELOG; part of M7 | accepted, verified (live file + folder push) |
+| CR-12 | Send files… / Install APKs… shortcuts at the bottom of the sidebar; file chooser feeds the same transfer queue; no menu items | `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/W1, CHANGELOG; part of M7 | accepted, verified (both portal choosers open and close; the queue is verified by DnD) |
 
 ## Known issues
+- 2026-11-30: drag and drop works only on Tumbu's own window. scrcpy's separate window is not ours to instrument: scrcpy handles its own drops (APK installs), and in the Flatpak a dropped file may arrive as a document-portal path that scrcpy cannot open. A "Send files…" picker in Tumbu is the proposed fallback.
 - 2026-11-30: before publishing, the git history still contains the real test-phone model (20 matches) and LAN IP (33 matches). Scrub it with `git filter-repo`/re-init before pushing; the current tree uses placeholders.
 - 2026-11-30: the pairing-code flow was not exercised live because the phone was already paired with the adb key and Wireless debugging auto-connected. The code path is implemented and the code is never logged/saved; unpairing the phone would be required to force the pairing dialog.
 - 2026-11-30: opening the main menu logs `Gdk-WARNING: Tried to map a grabbing popup with a non-top most parent` (twice). The menu is an `app.add-device` action now, so the dialog itself is reachable; watch whether the popup warning affects the visible menu.
