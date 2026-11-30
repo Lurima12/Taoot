@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: In-app scrcpy/adb updates (CR-14): the Toolchain dialog checks the official GitHub release, downloads the Linux tarball, verifies SHA256SUMS, extracts it into `$XDG_DATA_HOME/.../tools/<version>` and points `current` at it; `Toolchain::locate` prefers it after restart. The Shortcuts dialog now has one close control (the custom button was removed).
 - 2026-11-30: M8 adb console: command parser (`install`, `shell`, `push`, ...), streaming output, history with Up/Down, destructive-command confirmation, Stop, and the window-close cleanup; shortcuts reference dialog (scrcpy 5.0 help) in a compact 2–3 column grid; the header menu now has Shortcuts… instead of Add device….
 - 2026-11-30: CR-12: the sidebar bottom has **Send files…** and **Install APKs…** buttons that open a GTK file chooser and feed the transfer queue. This gives a reliable path without dragging and does not depend on scrcpy's separate window. Both portal choosers were opened and closed in the live check.
 - 2026-11-30: Live drag-and-drop verified on the Tumbu window: a file and a folder were pushed to `/sdcard/Download` over Wi-Fi, with the folder contents intact.
@@ -33,6 +34,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Fixed
+- 2026-11-30: The Shortcuts dialog had both a custom Close button and the window close control; the custom one was removed.
 - 2026-11-30: The header "Add device" row did not react to clicks because `AdwActionRow` is not activatable inside a `GtkListBox` by default; it is activatable now, and the main menu has an "Add device…" action as a keyboard path.
 - 2026-11-30: Option rows are insensitive while a scrcpy session runs, with the status text saying to stop before changing options; previously a toggle changed nothing because options only apply at Start. The Toolchain dialog now escapes Pango markup in the version subtitles (the scrcpy URL used to trigger a markup warning).
 - 2026-11-30: The header device menu closed as soon as it opened. `GtkListBox` emits `row-selected` when the popover maps, and the handler popped the popover down on every selection. It now closes on `row-activated` (single click or Enter), and `update()` emits the selection explicitly once per device-list change.

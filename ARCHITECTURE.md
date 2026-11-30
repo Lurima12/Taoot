@@ -56,6 +56,8 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 ## Flatpak plan
 **Provisioning (D3, closed):** the official scrcpy Linux tarball (v5.0, 17,883,086 bytes, sha256 `f052ad9e…6549baed`; contains scrcpy, scrcpy-server and adb; verified) is downloaded as Flatpak `extra-data` at install time and unpacked by `apply_extra` into `/app/extra`, so the app does not redistribute it. Source-building scrcpy (SDL3, FFmpeg, libusb, server jar) is the Flathub-friendly path and is postponed.
 
+**Runtime updates (CR-14):** the Toolchain dialog checks the latest official GitHub release, downloads `scrcpy-linux-x86_64-vX.tar.gz`, verifies it against the release `SHA256SUMS.txt`, and extracts it into `$XDG_DATA_HOME/io.github.Lurima12.Tumbu/tools/<version>` with a `current` symlink. `Toolchain::locate` prefers that directory over `/app/extra`; the app restarts to use it. This keeps the Flatpak deployment read-only and needs no extra permissions; the pinned extra-data remains the fallback.
+
 **Proposed `finish-args`** (each needs a written reason, C5):
 | Permission | Reason | Label |
 | --- | --- | --- |

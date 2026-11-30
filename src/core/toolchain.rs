@@ -51,16 +51,28 @@ impl fmt::Display for ToolchainError {
 }
 
 impl Toolchain {
-    /// Find the tools inside the Flatpak sandbox, falling back to `PATH` for
-    /// development runs outside Flatpak.
+    /// Find the tools: an in-app update wins, then the Flatpak extra-data,
+    /// then `PATH` for development runs.
     pub fn locate() -> Result<Self, ToolchainError> {
-        Self::in_flatpak()
+        Self::updated_tools()
+            .or_else(Self::in_flatpak)
             .or_else(Self::on_path)
             .ok_or(ToolchainError::Missing)
     }
 
+    fn updated_tools() -> Option<Self> {
+        let dir = glib::user_data_dir()
+            .join(crate::config::APP_ID)
+            .join("tools")
+            .join("current");
+        Self::from_dir(&dir)
+    }
+
     fn in_flatpak() -> Option<Self> {
-        let dir = Path::new(FLATPAK_EXTRA_DIR);
+        Self::from_dir(Path::new(FLATPAK_EXTRA_DIR))
+    }
+
+    fn from_dir(dir: &Path) -> Option<Self> {
         if !dir.is_dir() {
             return None;
         }

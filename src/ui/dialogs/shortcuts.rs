@@ -20,8 +20,6 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
         &gettext("Shortcuts"),
         &gettext("While mirroring in scrcpy"),
     )));
-    let close = gtk::Button::with_label(&gettext("Close"));
-    header.pack_end(&close);
 
     let note = gtk::Label::builder()
         .label(gettext(
@@ -154,11 +152,6 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&scrolled));
     dialog.set_child(Some(&toolbar));
-
-    let dialog_for_close = dialog.clone();
-    close.connect_clicked(move |_| {
-        dialog_for_close.close();
-    });
     dialog.present(Some(parent));
 }
 

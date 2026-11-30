@@ -107,7 +107,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S3 | Mirror | scrcpy options, presets, advanced options, Start/Stop; the exact argv goes to Logs (CR-2) |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
-| S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check button |
+| S6 | Toolchain | Menu → Toolchain…: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check; **Check for updates** downloads the official scrcpy release (with adb), verifies SHA256SUMS, extracts into the app data dir, and offers a restart (CR-14) |
 | S7 | Shortcuts | Menu → Shortcuts…: reference for scrcpy keys and mouse gestures while mirroring (MOD is left Alt/Super by default); copied from the bundled 5.0 help |
 
 ### S2 Device card + info (R4, R5, R13)

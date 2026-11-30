@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M8 terminal + shortcuts (done); CR-14 pending    updated: 2026-11-30 UTC    by: opencode
-done:        M0-M7 (M7 APK install verified over USB; Wi-Fi install and retry deferred); M8 adb console (parser + streaming runner + history + confirmation + Stop), Shortcuts… dialog in a 2–3 column grid, Add device removed from the header hamburger; all verified
+milestone:   M9 polish + release (next)    updated: 2026-11-30 UTC    by: opencode
+done:        M0-M8 (M7 APK install verified over USB; Wi-Fi install and queue retry deferred); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0)
 in flight:   none
-next:        decide the scrcpy/adb update mechanism (CR-14), then M9 or the M7 remainder
-blocked by:  CR-14 needs a mechanism decision (Flatpak cannot update itself without a permission or a runtime-download design)
+next:        M9 polish/release: a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs; also revisit the M7 wireless install + retry
+blocked by:  none
 ```
 
 ## Summary
@@ -136,6 +136,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-12: the sidebar's Send files… and Install APKs… buttons open the portal chooser titled "Send files" / "Install APKs" and close cleanly; actual selection feeds the verified transfer queue | verified | AT-SPI + Nautilus chooser |
 | 2026-11-30 | M8 terminal: `shell touch /sdcard/Download/tumbu-terminal-test` typed in the console created the file on the phone; the tab shows the console, Clear/Stop/Run | verified | AT-SPI + `adb shell ls` |
 | 2026-11-30 | M8 menu/shortcuts: app actions are `toolchain`, `shortcuts`, `about` (Add device removed); the Shortcuts dialog opens with Device navigation/Gestures/Window/Clipboard/Camera/Files in a 2–3 column grid | verified | D-Bus action + AT-SPI |
+| 2026-11-30 | CR-14: Check offered scrcpy 5.0.1; Update downloaded/verified/extracted to `tools/current`; after restart the dialog shows 5.0.1 and adb 1.0.41 from that path; a second check says up to date | verified | Toolchain dialog + `--version` |
+| 2026-11-30 | Shortcuts dialog now has a single close control; the duplicate custom Close button was removed | verified | AT-SPI button count |
 | 2026-11-30 | APK install live over USB: the sidebar/drag queue installed `com.example.app` (32 MB) and `Finished` was shown; `dumpsys package` lists `.MainActivity` | verified | Transfers dialog + `pm`/`dumpsys` |
 
 ## Assumptions (confirm at the milestone named)
@@ -166,9 +168,10 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-11 | Drag-and-drop file/folder transfer to the phone in M7, alongside APK installs | `core/transfer.rs` (new), drop overlay + queue UI, DESIGN R14/F12/drag-drop, CHANGELOG; part of M7 | accepted, verified (live file + folder push) |
 | CR-12 | Send files… / Install APKs… shortcuts at the bottom of the sidebar; file chooser feeds the same transfer queue; no menu items | `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/W1, CHANGELOG; part of M7 | accepted, verified (both portal choosers open and close; the queue is verified by DnD) |
 | CR-13 | Shortcuts… menu item + reference dialog; remove Add device from the header hamburger | `ui/dialogs/shortcuts.rs` (new), `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S7, CHANGELOG; part of M8 | accepted, verified (dialog opens via app.shortcuts; 2–3 column grid) |
-| CR-14 | Check/update scrcpy + adb from the Toolchain dialog | pending mechanism: (A) check + copyable `flatpak update`, (B) runtime tarball download into app data with checksum, (C) host flatpak permission; DESIGN S6, ARCHITECTURE D3 | accepted, decision needed |
+| CR-14 | Check/update scrcpy + adb from the Toolchain dialog | runtime download: official GitHub tarball → verify SHA256SUMS → extract into app data → `tools/current`; `updates.rs`, `toolchain.rs`, `ui/dialogs/toolchain.rs`, DESIGN S6, ARCHITECTURE D3, CHANGELOG | accepted, verified (5.0.1 installed; restart uses it; second check up to date) |
 
 ## Known issues
+- 2026-11-30: the runtime scrcpy update lives in the app data dir (`tools/current`) and takes precedence over the Flatpak extra-data. There is no UI yet to remove it and return to the bundled tools; manual cleanup is deleting that directory.
 - 2026-11-30: drag and drop works only on Tumbu's own window. scrcpy's separate window is not ours to instrument: scrcpy handles its own drops (APK installs), and in the Flatpak a dropped file may arrive as a document-portal path that scrcpy cannot open. A "Send files…" picker in Tumbu is the proposed fallback.
 - 2026-11-30: the terminal output `GtkTextView` did not expose its text through the test harness AT-SPI scan (the console entry has a "Command" label and the tab/buttons are accessible). Verify with Orca/Accerciser before claiming C8 for the terminal.
 - 2026-11-30: before publishing, the git history still contains the real test-phone model (20 matches) and LAN IP (33 matches). Scrub it with `git filter-repo`/re-init before pushing; the current tree uses placeholders.
