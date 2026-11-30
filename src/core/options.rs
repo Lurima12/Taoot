@@ -32,6 +32,10 @@ impl VideoCodec {
             Self::Vp9 => "vp9",
         }
     }
+
+    pub fn from_flag(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|codec| codec.flag() == value)
+    }
 }
 
 impl fmt::Display for VideoCodec {
@@ -463,6 +467,13 @@ pub fn split_raw_args(input: &str) -> Result<Vec<String>, String> {
     }
 
     Ok(args)
+}
+
+pub fn join_raw_args(args: &[String]) -> String {
+    args.iter()
+        .map(|arg| quote(arg))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Quote one argument for display. Safe characters stay bare; anything else

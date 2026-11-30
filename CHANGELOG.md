@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M5 presets: named option presets (Save/Load/Delete) stored in a GKeyFile under the app config dir (CR-10; no new dependency). The core round-trip is unit-tested; the Mirror page has a Presets group.
 - 2026-11-30: M5 option groups: Audio (source, codec, bit rate, duplicate), Camera (source/id/facing/size/fps/zoom/torch/high-speed, Android 12+), Device control (keyboard/mouse/gamepad modes, OTG, keep-active, screensaver, no-power-on), Recording (file, format, time limit, record-only) and Window (position, size, headless, background, render fit). The option matrix marks these as UI; the rest stay reachable through raw arguments.
 - 2026-11-30: M5 first slice: `docs/OPTION-MATRIX.md` covers all 109 long options from the bundled scrcpy 5.0 help, and `scripts/check_option_matrix.py` is the C2 gate (fails on a missing, stale or duplicate row). The Advanced group adds an Additional arguments field, split with shell-like rules and appended last; it is never run through a shell.
 - 2026-11-30: CR-4 explicit sizing: `--max-size` now shows the resulting output resolution in pixels (computed from the phone's `wm size`, aspect ratio preserved), and a new Virtual display group takes an explicit width × height for `--new-display=WxH` (Android 12+, a separate display, not the physical screen).

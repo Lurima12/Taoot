@@ -14,7 +14,8 @@ use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::DeviceInfo;
-use crate::core::options::{ScrcpyOptions, VideoCodec, split_raw_args};
+use crate::core::options::{ScrcpyOptions, VideoCodec, join_raw_args, split_raw_args};
+use crate::core::presets::{self, Preset};
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::pages::logs::LogsPage;
@@ -95,6 +96,8 @@ pub struct MirrorPage {
     no_window: adw::SwitchRow,
     background_color: adw::EntryRow,
     render_fit: adw::ComboRow,
+    presets_dropdown: gtk::DropDown,
+    presets: Rc<RefCell<Vec<Preset>>>,
     option_groups: Vec<adw::PreferencesGroup>,
     device: Rc<RefCell<Option<Device>>>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
@@ -133,6 +136,33 @@ impl MirrorPage {
         let session_group = adw::PreferencesGroup::new();
         session_group.add(&status);
         root.add(&session_group);
+
+        let initial_preset = gettext("No presets");
+        let presets_dropdown = gtk::DropDown::from_strings(&[initial_preset.as_str()]);
+        presets_dropdown.set_hexpand(true);
+        let load_preset = gtk::Button::with_label(&gettext("Load"));
+        let delete_preset = gtk::Button::with_label(&gettext("Delete"));
+        let save_preset = gtk::Button::with_label(&gettext("Save"));
+        save_preset.add_css_class("suggested-action");
+
+        let preset_controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        preset_controls.set_margin_top(6);
+        preset_controls.set_margin_bottom(6);
+        preset_controls.set_margin_start(6);
+        preset_controls.set_margin_end(6);
+        preset_controls.append(&presets_dropdown);
+        preset_controls.append(&load_preset);
+        preset_controls.append(&delete_preset);
+        preset_controls.append(&save_preset);
+
+        let presets_group = adw::PreferencesGroup::builder()
+            .title(gettext("Presets"))
+            .build();
+        presets_group.add(&preset_controls);
+        presets_group.add(&hint(&gettext(
+            "Save the current options under a name; Load applies them.",
+        )));
+        root.add(&presets_group);
 
         let max_size = adw::SpinRow::with_range(0.0, 7680.0, 1.0);
         max_size.set_title(&gettext("Max size (longest side, px)"));
@@ -484,6 +514,8 @@ impl MirrorPage {
             no_window,
             background_color,
             render_fit,
+            presets_dropdown,
+            presets: Rc::new(RefCell::new(Vec::new())),
             option_groups: vec![
                 video,
                 virtual_group,
@@ -503,15 +535,19 @@ impl MirrorPage {
 
         let page_for_camera = page.clone();
         page.camera.connect_active_notify(move |row| {
-            let on = row.is_active();
-            page_for_camera.camera_id.set_sensitive(on);
-            page_for_camera.camera_facing.set_sensitive(on);
-            page_for_camera.camera_size.set_sensitive(on);
-            page_for_camera.camera_fps.set_sensitive(on);
-            page_for_camera.camera_zoom.set_sensitive(on);
-            page_for_camera.camera_torch.set_sensitive(on);
-            page_for_camera.camera_high_speed.set_sensitive(on);
+            page_for_camera.set_camera_sensitive(row.is_active());
         });
+
+        page.refresh_presets();
+
+        let page_for_load = page.clone();
+        load_preset.connect_clicked(move |_| page_for_load.load_selected_preset());
+
+        let page_for_delete = page.clone();
+        delete_preset.connect_clicked(move |_| page_for_delete.delete_selected_preset());
+
+        let page_for_save = page.clone();
+        save_preset.connect_clicked(move |_| page_for_save.save_preset_dialog());
 
         let refresh: Rc<dyn Fn()> = {
             let page = page.clone();
@@ -638,6 +674,220 @@ impl MirrorPage {
         };
 
         self.output.set_subtitle(&text);
+    }
+
+    fn refresh_presets(&self) {
+        let presets = presets::list();
+        let mut names: Vec<String> = presets.iter().map(|preset| preset.name.clone()).collect();
+        if names.is_empty() {
+            names.push(gettext("No presets"));
+        }
+        let refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let model = gtk::StringList::new(&refs);
+        self.presets_dropdown.set_model(Some(&model));
+        self.presets_dropdown.set_selected(0);
+        *self.presets.borrow_mut() = presets;
+    }
+
+    fn selected_preset(&self) -> Option<Preset> {
+        let index = self.presets_dropdown.selected() as usize;
+        self.presets.borrow().get(index).cloned()
+    }
+
+    fn load_selected_preset(&self) {
+        let Some(preset) = self.selected_preset() else {
+            return;
+        };
+        self.apply_options(&preset.options);
+        self.set_status(&format!("Loaded preset {}", preset.name));
+    }
+
+    fn delete_selected_preset(&self) {
+        let Some(preset) = self.selected_preset() else {
+            return;
+        };
+        match presets::remove(&preset.name) {
+            Ok(()) => {
+                self.refresh_presets();
+                self.set_status(&format!("Deleted preset {}", preset.name));
+            }
+            Err(err) => self.set_status(&err),
+        }
+    }
+
+    fn save_preset_dialog(&self) {
+        let dialog = adw::Dialog::builder()
+            .title(gettext("Save preset"))
+            .content_width(360)
+            .build();
+
+        let header = adw::HeaderBar::new();
+        let cancel = gtk::Button::with_label(&gettext("Cancel"));
+        let save = gtk::Button::with_label(&gettext("Save"));
+        save.add_css_class("suggested-action");
+        header.pack_start(&cancel);
+        header.pack_end(&save);
+        header.set_title_widget(Some(&adw::WindowTitle::new(&gettext("Save preset"), "")));
+
+        let name = adw::EntryRow::builder()
+            .title(gettext("Preset name"))
+            .build();
+        if let Some(preset) = self.selected_preset() {
+            name.set_text(&preset.name);
+        }
+
+        let page = adw::PreferencesPage::new();
+        let group = adw::PreferencesGroup::new();
+        group.add(&name);
+        page.add(&group);
+
+        let toolbar = adw::ToolbarView::new();
+        toolbar.add_top_bar(&header);
+        toolbar.set_content(Some(&page));
+        dialog.set_child(Some(&toolbar));
+
+        let dialog_for_cancel = dialog.clone();
+        cancel.connect_clicked(move |_| {
+            dialog_for_cancel.close();
+        });
+
+        let page_for_save = self.clone();
+        let dialog_for_save = dialog.clone();
+        let name_for_save = name.clone();
+        save.connect_clicked(move |_| {
+            page_for_save.save_preset(&name_for_save.text(), &dialog_for_save);
+        });
+
+        dialog.present(Some(&self.root));
+    }
+
+    fn save_preset(&self, name: &str, dialog: &adw::Dialog) {
+        let name = name.trim();
+        if name.is_empty() {
+            self.set_status(&gettext("Preset name cannot be empty"));
+            return;
+        }
+
+        let raw = match split_raw_args(&self.raw.text()) {
+            Ok(args) => args,
+            Err(err) => {
+                self.set_status(&format!("Raw arguments: {err}"));
+                return;
+            }
+        };
+
+        let mut options = self.read_options();
+        options.raw_args = raw;
+
+        match presets::save(&Preset {
+            name: name.to_owned(),
+            options,
+        }) {
+            Ok(()) => {
+                self.refresh_presets();
+                self.set_status(&format!("Saved preset {name}"));
+                dialog.close();
+            }
+            Err(err) => self.set_status(&err),
+        }
+    }
+
+    /// Push a loaded preset back into every widget.
+    fn apply_options(&self, options: &ScrcpyOptions) {
+        self.max_size
+            .set_value(options.max_size.unwrap_or(0) as f64);
+        self.bit_rate
+            .set_text(options.video_bit_rate.as_deref().unwrap_or(""));
+        self.max_fps.set_value(options.max_fps.unwrap_or(0) as f64);
+        self.codec
+            .set_selected(video_codec_index(options.video_codec));
+
+        let (virtual_width, virtual_height) = options.new_display.unwrap_or((1280, 720));
+        self.virtual_display
+            .set_active(options.new_display.is_some());
+        self.virtual_width.set_value(virtual_width as f64);
+        self.virtual_height.set_value(virtual_height as f64);
+
+        self.audio.set_active(options.audio);
+        self.audio_source
+            .set_selected(combo_index(&AUDIO_SOURCES, &options.audio_source));
+        self.audio_codec
+            .set_selected(combo_index(&AUDIO_CODECS, &options.audio_codec));
+        self.audio_bit_rate
+            .set_text(options.audio_bit_rate.as_deref().unwrap_or(""));
+        self.audio_dup.set_active(options.audio_dup);
+
+        self.camera.set_active(options.camera);
+        self.set_camera_sensitive(options.camera);
+        self.camera_id
+            .set_text(options.camera_id.as_deref().unwrap_or(""));
+        self.camera_facing
+            .set_selected(combo_index(&CAMERA_FACINGS, &options.camera_facing));
+        self.camera_size
+            .set_text(options.camera_size.as_deref().unwrap_or(""));
+        self.camera_fps
+            .set_value(options.camera_fps.unwrap_or(0) as f64);
+        self.camera_zoom
+            .set_text(options.camera_zoom.as_deref().unwrap_or(""));
+        self.camera_torch.set_active(options.camera_torch);
+        self.camera_high_speed.set_active(options.camera_high_speed);
+
+        self.control.set_active(options.control);
+        self.screen_off.set_active(options.turn_screen_off);
+        self.stay_awake.set_active(options.stay_awake);
+        self.show_touches.set_active(options.show_touches);
+        self.keyboard
+            .set_selected(combo_index(&KEYBOARD_MODES, &options.keyboard));
+        self.mouse
+            .set_selected(combo_index(&MOUSE_MODES, &options.mouse));
+        self.gamepad
+            .set_selected(combo_index(&GAMEPAD_MODES, &options.gamepad));
+        self.otg.set_active(options.otg);
+        self.keep_active.set_active(options.keep_active);
+        self.disable_screensaver
+            .set_active(options.disable_screensaver);
+        self.no_power_on.set_active(options.no_power_on);
+
+        self.record
+            .set_text(options.record.as_deref().unwrap_or(""));
+        self.record_format
+            .set_selected(combo_index(&RECORD_FORMATS, &options.record_format));
+        self.time_limit
+            .set_value(options.time_limit.unwrap_or(0) as f64);
+        self.no_playback.set_active(options.no_playback);
+
+        self.always_on_top.set_active(options.always_on_top);
+        self.fullscreen.set_active(options.fullscreen);
+        self.borderless.set_active(options.window_borderless);
+        self.power_off.set_active(options.power_off_on_close);
+        self.window_title
+            .set_text(options.window_title.as_deref().unwrap_or(""));
+        self.window_x
+            .set_text(options.window_x.as_deref().unwrap_or(""));
+        self.window_y
+            .set_text(options.window_y.as_deref().unwrap_or(""));
+        self.window_width
+            .set_value(options.window_width.unwrap_or(0) as f64);
+        self.window_height
+            .set_value(options.window_height.unwrap_or(0) as f64);
+        self.no_window.set_active(options.no_window);
+        self.background_color
+            .set_text(options.background_color.as_deref().unwrap_or(""));
+        self.render_fit
+            .set_selected(combo_index(&RENDER_FITS, &options.render_fit));
+
+        self.raw.set_text(&join_raw_args(&options.raw_args));
+        self.refresh();
+    }
+
+    fn set_camera_sensitive(&self, on: bool) {
+        self.camera_id.set_sensitive(on);
+        self.camera_facing.set_sensitive(on);
+        self.camera_size.set_sensitive(on);
+        self.camera_fps.set_sensitive(on);
+        self.camera_zoom.set_sensitive(on);
+        self.camera_torch.set_sensitive(on);
+        self.camera_high_speed.set_sensitive(on);
     }
 
     fn start_session(&self) {
@@ -786,6 +1036,21 @@ fn picked(values: &[&str], selected: u32) -> Option<String> {
     } else {
         values.get(index - 1).map(|value| (*value).to_owned())
     }
+}
+
+fn combo_index(values: &[&str], value: &Option<String>) -> u32 {
+    value
+        .as_deref()
+        .and_then(|value| values.iter().position(|candidate| *candidate == value))
+        .map(|index| index as u32 + 1)
+        .unwrap_or(0)
+}
+
+fn video_codec_index(codec: VideoCodec) -> u32 {
+    VideoCodec::ALL
+        .iter()
+        .position(|candidate| *candidate == codec)
+        .unwrap_or(0) as u32
 }
 
 /// Resulting pixels after scrcpy's aspect-preserving `--max-size` limit.

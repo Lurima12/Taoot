@@ -3,5 +3,6 @@
 pub mod adb;
 pub mod device_info;
 pub mod options;
+pub mod presets;
 pub mod session;
 pub mod toolchain;

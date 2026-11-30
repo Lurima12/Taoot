@@ -4,8 +4,8 @@
 STATE
 milestone:   M5 full parity (in flight)    updated: 2026-11-30 UTC    by: opencode
 done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6..CR-9 sidebar indicators (battery, USB/Wi-Fi link, Wi-Fi radio, signal + 4G/5G, Bluetooth, notifications), larger centred mockup, header details row removed
-in flight:   none
-next:        presets: `serde_json` is not in the offline vendor, so choose between a GKeyFile/INI store (no new dependency) or vendoring serde (needs network); then the remaining niche options stay raw
+in flight:   M5 presets: GKeyFile core + Save/Load/Delete UI; build and phone check pending (phone unplugged, core round-trip already tested)
+next:        verify presets on the phone, close M5, then start M6 (wireless)
 blocked by:  none
 ```
 
@@ -70,6 +70,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | CR-7: add a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) to the sidebar indicators | user |
 | 2026-11-30 | CR-8: add a Bluetooth indicator showing on/off | user |
 | 2026-11-30 | CR-9: add a Wi-Fi radio indicator showing on/off (separate from the USB/Wi-Fi mirroring link) | user |
+| 2026-11-30 | CR-10: presets use a GKeyFile/INI store under the app config dir, not JSON; `serde_json` is absent from the offline vendor, so no new dependency (user chose the keyfile option) | user |
 
 ## Verification log
 | Date | Fact | Label | Source |
@@ -142,6 +143,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-7 | Cellular signal icon + network generation (4G/5G, 3G/2G fallback) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (4G on the phone; parser unit-tested) |
 | CR-8 | Bluetooth on/off indicator | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (Off on the phone) |
 | CR-9 | Wi-Fi on/off indicator (radio state, separate from the USB/Wi-Fi link) | `core/device_info.rs`, `ui/device_card.rs`, DESIGN S2/W1, CHANGELOG; no milestone shift | accepted, verified (On on the phone) |
+| CR-10 | Presets in a GKeyFile instead of JSON (no offline `serde_json`); Save/Load/Delete on the Mirror page | `core/presets.rs` (new), `ui/pages/mirror.rs`, Cargo.toml (direct glib), DESIGN S3, ARCHITECTURE, CHANGELOG; part of M5 | accepted, build verified; UI check pending phone |
 
 ## Known issues
 - 2026-11-30: sidebar indicators are a snapshot from the last device selection. The Device details dialog's Refresh updates the dialog and the shared info, but not the card labels; a periodic or explicit card refresh is a follow-up.
