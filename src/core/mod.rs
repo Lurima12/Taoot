@@ -6,3 +6,4 @@ pub mod options;
 pub mod presets;
 pub mod session;
 pub mod toolchain;
+pub mod wireless;

@@ -375,7 +375,7 @@ fn highest_fps(output: &str) -> Option<f32> {
 }
 
 /// The first non-loopback IPv4 address in `ip -4 addr` output.
-fn parse_ip_address(output: &str) -> Option<String> {
+pub(crate) fn parse_ip_address(output: &str) -> Option<String> {
     for line in output.lines() {
         let Some((_, after)) = line.split_once(" inet ") else {
             continue;

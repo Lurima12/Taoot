@@ -4,8 +4,8 @@
 STATE
 milestone:   M5 full parity (in flight)    updated: 2026-11-30 UTC    by: opencode
 done:        M0 scaffold; M1 toolchain; M2 USB discovery; M3 device sidebar + CR-1; M4 mirror launcher; CR-2 command preview removed; CR-3 sidebar auto open/close; CR-4 output resolution + virtual display; CR-5 device details dialog; CR-6..CR-9 sidebar indicators (battery, USB/Wi-Fi link, Wi-Fi radio, signal + 4G/5G, Bluetooth, notifications), larger centred mockup, header details row removed
-in flight:   M5 presets: GKeyFile core + Save/Load/Delete UI; build and phone check pending (phone unplugged, core round-trip already tested)
-next:        verify presets on the phone, close M5, then start M6 (wireless)
+in flight:   none
+next:        M6 next slice: Add device dialog (mDNS list, pair code, manual connect, switch USB→wireless) wired to `core/wireless.rs`
 blocked by:  none
 ```
 
@@ -118,6 +118,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | C2 gate: `docs/OPTION-MATRIX.md` lists all 109 long options from the pinned scrcpy 5.0 help; `scripts/check_option_matrix.py` exits 0 with "OK: 109 long options covered" | verified | checker run |
 | 2026-11-30 | Raw arguments: Advanced → Additional arguments `--max-fps=42 --always-on-top` appears verbatim in the scrcpy argv; an unclosed quote refuses to start and shows "Raw arguments: unclosed ' quote" | verified | AT-SPI EditableText + `pgrep -ax scrcpy` |
 | 2026-11-30 | M5 extended groups: 23 unit tests pass, including the full audio/camera/control/recording/window argv order; the Flatpak build exits 0; the widget labels still need a phone check | approx | `cargo test`, build log |
+| 2026-11-30 | Presets: GKeyFile round-trip keeps every option (26 tests total) and the Flatpak build exits 0; Save/Load/Delete UI needs a phone check | approx | `cargo test`, build log |
 
 ## Assumptions (confirm at the milestone named)
 | ID | Assumption | Confirm at |

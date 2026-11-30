@@ -31,6 +31,7 @@ src/
     options.rs  typed scrcpy options -> argument vector (M4)
     presets.rs  named option presets in a GKeyFile (M5)
     session.rs  one scrcpy child, output stream and cleanup (M4)
+    wireless.rs  adb mdns/pair/connect/tcpip helpers (M6)
 data/   *.desktop  *.metainfo.xml  *.gschema.xml  icons/
 build-aux/  io.github.Lurima12.Tumbu.json (Flatpak manifest), cargo-sources.json
 po/  docs/  (OPTION-MATRIX.md, notes)

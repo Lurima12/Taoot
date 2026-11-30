@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-11-30: M6 wireless core: `core/wireless.rs` parses `adb mdns services` (`_adb-tls-pairing._tcp` / `_adb-tls-connect._tcp`) and wraps `adb pair`, `connect`, `disconnect`, `-s SERIAL tcpip PORT` and the device IP. Commands are argument vectors; the pairing code is never logged or saved. Three unit tests.
 - 2026-11-30: M5 presets: named option presets (Save/Load/Delete) stored in a GKeyFile under the app config dir (CR-10; no new dependency). The core round-trip is unit-tested; the Mirror page has a Presets group.
 - 2026-11-30: M5 option groups: Audio (source, codec, bit rate, duplicate), Camera (source/id/facing/size/fps/zoom/torch/high-speed, Android 12+), Device control (keyboard/mouse/gamepad modes, OTG, keep-active, screensaver, no-power-on), Recording (file, format, time limit, record-only) and Window (position, size, headless, background, render fit). The option matrix marks these as UI; the rest stay reachable through raw arguments.
 - 2026-11-30: M5 first slice: `docs/OPTION-MATRIX.md` covers all 109 long options from the bundled scrcpy 5.0 help, and `scripts/check_option_matrix.py` is the C2 gate (fails on a missing, stale or duplicate row). The Advanced group adds an Additional arguments field, split with shell-like rules and appended last; it is never run through a shell.
