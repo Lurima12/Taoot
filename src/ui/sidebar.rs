@@ -12,6 +12,7 @@ use gettextrs::gettext;
 
 use crate::core::adb::Device;
 use crate::core::device_info::DeviceInfo;
+use crate::core::live_info::LiveInfo;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_card::DeviceCard;
 use crate::ui::widgets::device_mockup::TransferStatus;
@@ -25,6 +26,7 @@ pub struct Sidebar {
 /// Callbacks the window gives the sidebar; grouped to keep the constructor small.
 pub struct SidebarCallbacks {
     pub on_info: Rc<dyn Fn()>,
+    pub on_live: Rc<dyn Fn()>,
     pub on_details: Rc<dyn Fn()>,
     pub on_show_transfers: Rc<dyn Fn()>,
     pub on_send_files: Rc<dyn Fn()>,
@@ -36,10 +38,12 @@ impl Sidebar {
         device_switcher: &impl IsA<gtk::Widget>,
         toolchain: Option<Toolchain>,
         info: Rc<RefCell<Option<DeviceInfo>>>,
+        live: Rc<RefCell<Option<LiveInfo>>>,
         callbacks: SidebarCallbacks,
     ) -> Self {
         let SidebarCallbacks {
             on_info,
+            on_live,
             on_details,
             on_show_transfers,
             on_send_files,
@@ -66,7 +70,15 @@ impl Sidebar {
         let top_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         top_spacer.set_vexpand(true);
         center.append(&top_spacer);
-        let card = DeviceCard::new(toolchain, info, on_info, on_details, on_show_transfers);
+        let card = DeviceCard::new(
+            toolchain,
+            info,
+            live,
+            on_info,
+            on_live,
+            on_details,
+            on_show_transfers,
+        );
         card.widget().set_hexpand(true);
         center.append(card.widget());
         let bottom_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);

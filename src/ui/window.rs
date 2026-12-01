@@ -13,12 +13,14 @@ use gtk::glib;
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
 use crate::core::device_info::DeviceInfo;
+use crate::core::live_info::LiveInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
 use crate::ui::dialogs::{add_device, device_details, shortcuts, transfers};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
+use crate::ui::pages::phone::PhonePage;
 use crate::ui::pages::terminal::TerminalPage;
 use crate::ui::sidebar::{Sidebar, SidebarCallbacks};
 use crate::ui::widgets::device_mockup::TransferStatus;
@@ -39,6 +41,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let devices = Rc::new(RefCell::new(Vec::<Device>::new()));
     let current = Rc::new(RefCell::new(None::<Device>));
     let info: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
+    let live: Rc<RefCell<Option<LiveInfo>>> = Rc::new(RefCell::new(None));
     let (session, session_receiver) = Session::new();
     let toast = adw::ToastOverlay::new();
 
@@ -151,9 +154,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         logs.clone(),
     );
     let terminal = TerminalPage::new(toolchain_for_ui.clone(), Rc::clone(&current));
+    let phone = PhonePage::new(Rc::clone(&current), Rc::clone(&live), Rc::clone(&info));
 
     let view_stack = adw::ViewStack::new();
     view_stack.add_titled(mirror.widget(), Some("mirror"), &gettext("Mirror"));
+    view_stack.add_titled(phone.widget(), Some("phone"), &gettext("Phone"));
     view_stack.add_titled(terminal.widget(), Some("terminal"), &gettext("Terminal"));
     view_stack.add_titled(logs.widget(), Some("logs"), &gettext("Logs"));
     stack.add_named(&view_stack, Some("main"));
@@ -263,12 +268,17 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         })
     };
 
+    let phone_for_live = phone.clone();
+    let on_live: Rc<dyn Fn()> = Rc::new(move || phone_for_live.refresh());
+
     let sidebar = Sidebar::new(
         switcher.widget(),
         toolchain_for_ui,
         Rc::clone(&info),
+        Rc::clone(&live),
         SidebarCallbacks {
             on_info: Rc::clone(&on_info),
+            on_live: Rc::clone(&on_live),
             on_details: Rc::clone(&on_details),
             on_show_transfers: Rc::clone(&on_show_transfers),
             on_send_files,
@@ -284,6 +294,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let current_for_selection = Rc::clone(&current);
     let sidebar_for_selection = sidebar.clone();
     let mirror_for_selection = mirror.clone();
+    let phone_for_selection = phone.clone();
     switcher.connect_selected(move |serial| {
         let device = serial.as_deref().and_then(|serial| {
             devices_for_selection
@@ -295,6 +306,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
         *current_for_selection.borrow_mut() = device.clone();
         sidebar_for_selection.show(device);
+        phone_for_selection.refresh();
         mirror_for_selection.refresh();
         show_selected(
             &stack_for_selection,

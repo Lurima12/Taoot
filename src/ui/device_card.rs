@@ -38,7 +38,9 @@ pub struct DeviceCard {
     wifi_label: gtk::Label,
     toolchain: Option<Toolchain>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
+    live: Rc<RefCell<Option<LiveInfo>>>,
     on_info: Rc<dyn Fn()>,
+    on_live: Rc<dyn Fn()>,
     on_details: Rc<dyn Fn()>,
     current: Rc<RefCell<Option<Device>>>,
     generation: Rc<Cell<u64>>,
@@ -49,7 +51,9 @@ impl DeviceCard {
     pub fn new(
         toolchain: Option<Toolchain>,
         info: Rc<RefCell<Option<DeviceInfo>>>,
+        live: Rc<RefCell<Option<LiveInfo>>>,
         on_info: Rc<dyn Fn()>,
+        on_live: Rc<dyn Fn()>,
         on_details: Rc<dyn Fn()>,
         on_show_transfers: Rc<dyn Fn()>,
     ) -> Self {
@@ -127,6 +131,13 @@ impl DeviceCard {
         indicators.append(&row_three);
         content.append(&indicators);
 
+        let ring = gtk::Button::with_label(&gettext("Ring"));
+        ring.set_halign(gtk::Align::Center);
+        ring.add_css_class("flat");
+        ring.set_sensitive(false);
+        ring.set_tooltip_text(Some(&gettext("Companion link required")));
+        content.append(&ring);
+
         let details = gtk::Button::with_label(&gettext("Details"));
         details.set_halign(gtk::Align::Center);
         details.add_css_class("flat");
@@ -163,7 +174,9 @@ impl DeviceCard {
             wifi_label,
             toolchain,
             info,
+            live,
             on_info,
+            on_live,
             on_details,
             current: Rc::new(RefCell::new(None)),
             generation: Rc::new(Cell::new(0)),
@@ -208,6 +221,14 @@ impl DeviceCard {
             device.state.is_ready() && previous.as_deref() == Some(device.serial.as_str())
         });
         *self.current.borrow_mut() = device.clone();
+
+        let ready = device
+            .as_ref()
+            .is_some_and(|device| device.state.is_ready());
+        if !ready || !same_ready {
+            *self.live.borrow_mut() = None;
+            (self.on_live)();
+        }
 
         let Some(device) = device else {
             self.set_placeholder(&gettext("No device selected"));
@@ -318,6 +339,9 @@ impl DeviceCard {
         };
         self.bluetooth_icon.set_icon_name(Some(bluetooth_icon));
         self.bluetooth_label.set_label(&bluetooth_text);
+
+        *self.live.borrow_mut() = Some(info.clone());
+        (self.on_live)();
     }
 
     fn start_load(&self) {
@@ -356,6 +380,8 @@ impl DeviceCard {
             let info = result.unwrap_or_default();
             *card.info.borrow_mut() = Some(info.clone());
             (card.on_info)();
+            *card.live.borrow_mut() = Some(LiveInfo::from_device_info(&info));
+            (card.on_live)();
             card.mockup.set_form_factor(info.form_factor);
             card.mockup
                 .set_description(&mockup_description(info.form_factor, &current));

@@ -2,4 +2,5 @@
 
 pub mod logs;
 pub mod mirror;
+pub mod phone;
 pub mod terminal;

@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Planned
+- 2026-12-01: CR-18 first slice in progress (paused for review): the Phone tab overview (battery/connection/notifications from the live adb state), a shared LiveInfo, and Ring above Details in the sidebar (disabled until the KDE Connect link). The sub-pages, Commands/Remote input/Plugins & Advanced dialogs, build and visual check remain. fmt, clippy -D warnings and 46 tests pass.
 - 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
 
 ### Added

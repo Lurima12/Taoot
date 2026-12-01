@@ -2,10 +2,10 @@
 
 ```
 STATE
-milestone:   M11 companion (starting); M9 CR-16 live check pending    updated: 2026-12-01 UTC    by: opencode
+milestone:   M11 companion (CR-18 paused); M9 CR-16 live check pending    updated: 2026-12-01 UTC    by: opencode
 done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); companion prototype approved; CR-17 real-time indicators verified live (battery 90→55→90, Wi-Fi RSSI, notifications 16→17, LTE)
-in flight:   none
-next:        CR-18 Phone tab (overview + pages) and CR-19 KDE Connect link; CR-16 live check still pending
+in flight:   paused - CR-18 first slice (Phone tab overview, shared LiveInfo, Ring) written; fmt/clippy + 46 tests pass; build/visual pending
+next:        resume CR-18: finish checks/build, verify the Phone tab, then the pages/dialogs; CR-19 KDE Connect link after that; CR-16 live check still pending
 blocked by:  CR-16 and companion live checks need a connected phone
 ```
 
@@ -148,6 +148,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-12-01 | CR-16: `cargo fmt`, `clippy --all-targets -- -D warnings` and 44 tests pass (two new mockup-status tests); the Flatpak build compiles and installs, and the binary contains the new labels. The live flow (Start closes the queue, mockup phases, Show transfers) is pending a connected phone | approx | cargo + flatpak build |
 | 2026-12-01 | Companion prototype reviewed and approved; the prototype had one bug: a Notifications card with the plugin off opened Plugins & Advanced instead of Notifications. The real project must not copy it: feature entries always open their own view | verified | user approval + prototype |
 | 2026-12-01 | CR-17 live: the sidebar showed 90%, -49 dBm, 4G, Off and 17 notifications matching adb; `dumpsys battery set level 55` moved the label to 55% and `reset` returned it to 90%; RSSI changed -49/-47/-48 and the notification count moved 16→17 | verified | AT-SPI + adb |
+| 2026-12-01 | CR-18 first slice paused: the Phone tab overview shows battery/connection/notifications from the shared live state; Clipboard/Messages/Calls state that they need the companion link; Ring sits above Details and is disabled until CR-19. fmt/clippy + 46 tests pass; build and visual check pending | wip | code + cargo |
 | 2026-11-30 | Terminal output accessibility: the read-only output pane is an AT-SPI `text box` named "Output" whose text ("$ shell echo tumbu-a11y-output / tumbu-a11y-output / [exit 0]") is readable | verified | AT-SPI `Text.GetText` |
 
 ## Assumptions (confirm at the milestone named)
@@ -183,7 +184,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-15 | Move the device popover (with Add device) into the sidebar above the mockup; keep it a popover; remove the device name under the mockup | `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, `ui/window.rs`, DESIGN navigation/S2/W1-W3, CHANGELOG; part of M9 | accepted, verified (switcher in the sidebar above the mockup; popover opens with Add device/No devices found; name label removed; live device-row check pending a phone) |
 | CR-16 | Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, install APK, working/loading, success or failure, finished); a status control reopens the queue | `ui/dialogs/transfers.rs`, mockup widget/`ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/drag-drop, ARCHITECTURE if needed, CHANGELOG; part of M9 | accepted; implementation + build + 44 tests pass; live UI check pending a connected phone |
 | CR-17 | Real-time sidebar indicators: battery level/charging, Wi-Fi RSSI, cellular level/dBm, notification count, refreshed by adb polling while a device is ready; pause when unfocused | `core/live_info.rs` (new), `ui/device_card.rs`, `ui/sidebar.rs`, parsers + tests, DESIGN S2, CHANGELOG; part of M11 | verified live (battery 90→55→90; Wi-Fi RSSI -49/-47/-48 dBm; notifications 16→17; LTE 4G; Bluetooth Off) |
-| CR-18 | Companion UI from the approved prototype: Phone tab (overview cards), Notifications, Messages, Clipboard Manager, Telephony, Commands, Remote input, Plugins & Advanced dialogs, Ring in the sidebar, hamburger entries; plugin off stops the feature | `ui/pages/phone.rs` + dialogs (new), `ui/window.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, DESIGN S2/S8-S16/W1-W3, CHANGELOG; part of M11 | approved (prototype); not started |
+| CR-18 | Companion UI from the approved prototype: Phone tab (overview cards), Notifications, Messages, Clipboard Manager, Telephony, Commands, Remote input, Plugins & Advanced dialogs, Ring in the sidebar, hamburger entries; plugin off stops the feature | `ui/pages/phone.rs` + dialogs (new), `ui/window.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, DESIGN S2/S8-S16/W1-W3, CHANGELOG; part of M11 | in progress: Phone tab overview, shared LiveInfo and Ring (disabled until the link) written; pages/dialogs, build and visual check pending |
 | CR-19 | KDE Connect companion link: mDNS discovery, TLS pairing, capability negotiation, plugin packets (battery, connectivity, notifications, clipboard, telephony, commands, ping, SMS, remote input); GSConnect not required | `core/kdeconnect/` (new), `ui/dialogs/link.rs` (new), Flatpak network/D-Bus permissions, DESIGN S16, ARCHITECTURE D8, CHANGELOG; part of M11 | approved (prototype); not started |
 
 ## Known issues

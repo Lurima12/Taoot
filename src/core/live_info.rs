@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::core::device_info::{self, BatteryStatus};
+use crate::core::device_info::{self, BatteryStatus, DeviceInfo};
 use crate::core::toolchain::Toolchain;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -21,6 +21,22 @@ pub struct LiveInfo {
     pub wifi_on: Option<bool>,
     pub wifi_rssi: Option<i32>,
     pub bluetooth_on: Option<bool>,
+}
+
+impl LiveInfo {
+    /// Seed the shared live state from a full `DeviceInfo` snapshot.
+    pub fn from_device_info(info: &DeviceInfo) -> Self {
+        Self {
+            battery_level: info.battery_level,
+            battery_status: info.battery_status,
+            notification_count: info.notification_count,
+            signal_level: info.signal_level,
+            network_type: info.network_type.clone(),
+            wifi_on: info.wifi_on,
+            wifi_rssi: info.wifi_rssi,
+            bluetooth_on: info.bluetooth_on,
+        }
+    }
 }
 
 /// Query the changing fields of one ready device. Blocking; call it from a
