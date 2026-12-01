@@ -226,6 +226,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     };
 
     let sidebar = Sidebar::new(
+        switcher.widget(),
         toolchain_for_ui,
         Rc::clone(&info),
         Rc::clone(&on_info),
@@ -279,7 +280,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .tooltip_text(gettext("Show Sidebar"))
         .build();
     header.pack_start(&sidebar_button);
-    header.pack_start(switcher.widget());
 
     header.set_title_widget(Some(&title_stack));
 
@@ -468,8 +468,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     });
 
     // Below 550 sp the sidebar would squeeze the content: collapse it into an
-    // overlay (AdwOverlaySplitView does not collapse on its own) and keep only
-    // the device icon in the header. Unapplying the breakpoint restores both.
+    // overlay (AdwOverlaySplitView does not collapse on its own). Unapplying
+    // the breakpoint restores the sidebar.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
         550.0,
@@ -477,8 +477,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     ));
     let collapsed = glib::Value::from(true);
     narrow.add_setter(&split, "collapsed", Some(&collapsed));
-    let hidden = glib::Value::from(false);
-    narrow.add_setter(switcher.label_widget(), "visible", Some(&hidden));
     window.add_breakpoint(narrow);
 
     let settings_for_close = settings.clone();

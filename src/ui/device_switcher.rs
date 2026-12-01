@@ -127,11 +127,6 @@ impl DeviceSwitcher {
         &self.button
     }
 
-    /// The text label, so the window can hide it in narrow layouts.
-    pub fn label_widget(&self) -> &gtk::Label {
-        &self.label
-    }
-
     /// Replace the device list. The selected row drives the summary and, when
     /// a callback is connected, the device card and content page. Selection is
     /// emitted here once per update; opening the popover must not re-select.

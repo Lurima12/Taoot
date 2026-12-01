@@ -6,7 +6,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Planned
-- 2026-11-30: CR-15 (not implemented yet) — move the device popover (with Add device) into the sidebar above the mockup, keep it a popover, and remove the device name under the mockup.
 - 2026-11-30: CR-16 (not implemented yet) — Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, APK install, working/loading, success or failure, finished).
 
 ### Added
@@ -47,6 +46,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed
+- 2026-12-01: CR-15: the device popover (with Add device) moved from the header into the sidebar above the mockup; the selected device name is no longer printed under the mockup.
 - 2026-12-01: Action labels no longer end with an ellipsis: the header menu shows Shortcuts and Toolchain, and the sidebar buttons show Send files and Install APKs; DESIGN updated to match.
 - 2026-11-30: CR-6: the sidebar card now shows battery (icon + %), connection and active-notification indicators; the mockup is larger (132×272 phone, 180×240 tablet) and centred vertically/horizontally. The "Device details" row was removed from the header menu because it did not activate; the sidebar Details button remains.
 - 2026-11-30: CR-7: the sidebar also shows a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) from `gsm.network.type` and `dumpsys telephony.registry`.

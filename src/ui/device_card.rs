@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Sidebar device card: mockup, name, connection/battery caption and a
-//! Details button. The seven info groups live in the "Device details" dialog
-//! (CR-5).
+//! Sidebar device card: mockup, connection/battery caption and a Details
+//! button (CR-5, CR-15). The seven info groups live in the "Device details"
+//! dialog.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -23,7 +23,6 @@ pub struct DeviceCard {
     placeholder: gtk::Label,
     content: gtk::Box,
     mockup: DeviceMockup,
-    name: gtk::Label,
     battery_icon: gtk::Image,
     battery_label: gtk::Label,
     network_icon: gtk::Image,
@@ -69,13 +68,6 @@ impl DeviceCard {
 
         let mockup = DeviceMockup::new();
         content.append(mockup.widget());
-
-        let name = gtk::Label::builder()
-            .wrap(true)
-            .justify(gtk::Justification::Center)
-            .build();
-        name.add_css_class("title-4");
-        content.append(&name);
 
         let battery_icon = gtk::Image::from_icon_name("battery-symbolic");
         let battery_label = gtk::Label::new(Some("—"));
@@ -143,7 +135,6 @@ impl DeviceCard {
             placeholder,
             content,
             mockup,
-            name,
             battery_icon,
             battery_label,
             network_icon,
@@ -198,7 +189,6 @@ impl DeviceCard {
                 }
                 self.placeholder.set_visible(false);
                 self.content.set_visible(true);
-                self.name.set_label(&device.name());
                 self.battery_icon.set_icon_name(Some("battery-symbolic"));
                 self.battery_label.set_label("—");
                 self.network_icon.set_icon_name(Some(if device.is_usb() {
@@ -269,7 +259,6 @@ impl DeviceCard {
             card.mockup.set_form_factor(info.form_factor);
             card.mockup
                 .set_description(&mockup_description(info.form_factor, &current));
-            card.name.set_label(&current.name());
             let battery_icon = battery_icon_name(info.battery_level, info.battery_status);
             card.battery_icon.set_icon_name(Some(battery_icon.as_str()));
             card.battery_label.set_label(

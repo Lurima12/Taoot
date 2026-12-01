@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The collapsible left sidebar: the selected device's card plus the file
-//! transfer shortcuts at the bottom (DESIGN S2, CR-12).
+//! The collapsible left sidebar: the device popover (CR-15) at the top, the
+//! selected device's card, and the file transfer shortcuts at the bottom
+//! (DESIGN S2, CR-12).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,6 +23,7 @@ pub struct Sidebar {
 
 impl Sidebar {
     pub fn new(
+        device_switcher: &impl IsA<gtk::Widget>,
         toolchain: Option<Toolchain>,
         info: Rc<RefCell<Option<DeviceInfo>>>,
         on_info: Rc<dyn Fn()>,
@@ -34,6 +36,15 @@ impl Sidebar {
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.set_vexpand(true);
+
+        // CR-15: the device popover sits at the top of the sidebar, above the
+        // mockup. It stays a popover (device list + Add device).
+        let switcher_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        switcher_row.set_halign(gtk::Align::Center);
+        switcher_row.set_margin_top(12);
+        switcher_row.set_margin_start(12);
+        switcher_row.set_margin_end(12);
+        switcher_row.append(device_switcher);
 
         let center = gtk::Box::new(gtk::Orientation::Vertical, 0);
         center.set_vexpand(true);
@@ -71,6 +82,7 @@ impl Sidebar {
         actions.append(&send);
         actions.append(&install);
 
+        column.append(&switcher_row);
         column.append(&center);
         column.append(&actions);
         root.append(&column);
