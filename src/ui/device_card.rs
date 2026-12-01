@@ -15,13 +15,14 @@ use gtk::glib;
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{self, BatteryStatus, DeviceInfo, FormFactor};
 use crate::core::toolchain::Toolchain;
-use crate::ui::widgets::device_mockup::DeviceMockup;
+use crate::ui::widgets::device_mockup::{DeviceMockup, TransferStatus};
 
 #[derive(Clone)]
 pub struct DeviceCard {
     root: gtk::Box,
     placeholder: gtk::Label,
     content: gtk::Box,
+    transfers_button: gtk::Button,
     mockup: DeviceMockup,
     battery_icon: gtk::Image,
     battery_label: gtk::Label,
@@ -48,6 +49,7 @@ impl DeviceCard {
         info: Rc<RefCell<Option<DeviceInfo>>>,
         on_info: Rc<dyn Fn()>,
         on_details: Rc<dyn Fn()>,
+        on_show_transfers: Rc<dyn Fn()>,
     ) -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
         root.set_margin_top(12);
@@ -128,12 +130,23 @@ impl DeviceCard {
         details.add_css_class("flat");
         content.append(&details);
 
+        let transfers_button = gtk::Button::with_label(&gettext("Show transfers"));
+        transfers_button.set_halign(gtk::Align::Center);
+        transfers_button.add_css_class("flat");
+        transfers_button.set_visible(false);
+        content.append(&transfers_button);
+        transfers_button.connect_clicked({
+            let on_show_transfers = Rc::clone(&on_show_transfers);
+            move |_| on_show_transfers()
+        });
+
         root.append(&content);
 
         let card = Self {
             root,
             placeholder,
             content,
+            transfers_button,
             mockup,
             battery_icon,
             battery_label,
@@ -162,6 +175,13 @@ impl DeviceCard {
 
     pub fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    /// Drive the mockup status illustration and its queue shortcut (CR-16).
+    pub fn set_transfer_status(&self, status: TransferStatus) {
+        self.mockup.set_transfer_status(status);
+        self.transfers_button
+            .set_visible(status != TransferStatus::Idle);
     }
 
     /// Show a device or, for `None` and non-ready states, a placeholder.

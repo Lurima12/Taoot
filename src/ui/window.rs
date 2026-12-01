@@ -20,7 +20,8 @@ use crate::ui::dialogs::{add_device, device_details, shortcuts, transfers};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::terminal::TerminalPage;
-use crate::ui::sidebar::Sidebar;
+use crate::ui::sidebar::{Sidebar, SidebarCallbacks};
+use crate::ui::widgets::device_mockup::TransferStatus;
 
 pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let settings = gio::Settings::new(config::APP_ID);
@@ -40,6 +41,33 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let info: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
     let (session, session_receiver) = Session::new();
     let toast = adw::ToastOverlay::new();
+
+    // CR-16: the transfer queue closes on Start; the sidebar mockup shows the
+    // phase, and "Show transfers" re-presents the same dialog for Retry/details.
+    let active_transfers: Rc<RefCell<Option<adw::Dialog>>> = Rc::new(RefCell::new(None));
+    let sidebar_slot: Rc<RefCell<Option<Sidebar>>> = Rc::new(RefCell::new(None));
+
+    let on_transfer_status: Rc<dyn Fn(TransferStatus)> = {
+        let slot = Rc::clone(&sidebar_slot);
+        Rc::new(move |status| {
+            if let Some(sidebar) = slot.borrow().as_ref() {
+                sidebar.set_transfer_status(status);
+            }
+        })
+    };
+
+    let on_show_transfers: Rc<dyn Fn()> = {
+        let window = window.downgrade();
+        let active = Rc::clone(&active_transfers);
+        Rc::new(move || {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            if let Some(dialog) = active.borrow().as_ref() {
+                dialog.present(Some(&window));
+            }
+        })
+    };
 
     let on_add: Rc<dyn Fn()> = {
         let window_weak = window.downgrade();
@@ -185,6 +213,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         let current = Rc::clone(&current);
         let toolchain = toolchain_for_drop.clone();
         let toast = toast.clone();
+        let active = Rc::clone(&active_transfers);
+        let on_status = Rc::clone(&on_transfer_status);
 
         Rc::new(move |paths| {
             if paths.is_empty() {
@@ -201,7 +231,15 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
             let Some(window) = window.upgrade() else {
                 return;
             };
-            transfers::present(&window, toolchain.clone(), device, paths);
+            if let Some(dialog) = transfers::present(
+                &window,
+                toolchain.clone(),
+                device,
+                paths,
+                Rc::clone(&on_status),
+            ) {
+                *active.borrow_mut() = Some(dialog);
+            }
         })
     };
 
@@ -229,11 +267,16 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         switcher.widget(),
         toolchain_for_ui,
         Rc::clone(&info),
-        Rc::clone(&on_info),
-        Rc::clone(&on_details),
-        on_send_files,
-        on_install_apks,
+        SidebarCallbacks {
+            on_info: Rc::clone(&on_info),
+            on_details: Rc::clone(&on_details),
+            on_show_transfers: Rc::clone(&on_show_transfers),
+            on_send_files,
+            on_install_apks,
+        },
     );
+
+    *sidebar_slot.borrow_mut() = Some(sidebar.clone());
 
     let stack_for_selection = stack.clone();
     let title_for_selection = title_stack.clone();
@@ -369,6 +412,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let current_for_drop = Rc::clone(&current);
     let toast_for_drop = toast.clone();
     let hint_for_drop = drop_hint.clone();
+    let active_for_drop = Rc::clone(&active_transfers);
+    let on_status_for_drop = Rc::clone(&on_transfer_status);
     drop_target.connect_drop(move |_, value, _, _| {
         hint_for_drop.set_visible(false);
         let Ok(file_list) = value.get::<gdk::FileList>() else {
@@ -399,7 +444,15 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         let Some(window) = window_for_drop.upgrade() else {
             return false;
         };
-        transfers::present(&window, toolchain_for_drop.clone(), device, paths);
+        if let Some(dialog) = transfers::present(
+            &window,
+            toolchain_for_drop.clone(),
+            device,
+            paths,
+            Rc::clone(&on_status_for_drop),
+        ) {
+            *active_for_drop.borrow_mut() = Some(dialog);
+        }
         true
     });
     drop_overlay.add_controller(drop_target);

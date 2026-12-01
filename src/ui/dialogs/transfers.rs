@@ -6,6 +6,8 @@
 //! sequentially on a worker; the list shows one row per item.
 
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use gettextrs::gettext;
@@ -14,15 +16,17 @@ use gtk::{gio, glib};
 use crate::core::adb::Device;
 use crate::core::toolchain::Toolchain;
 use crate::core::transfer::{self, InstallFlags, TransferKind};
+use crate::ui::widgets::device_mockup::TransferStatus;
 
 pub fn present(
     parent: &impl IsA<gtk::Widget>,
     toolchain: Option<Toolchain>,
     device: Device,
     paths: Vec<PathBuf>,
-) {
+    on_status: Rc<dyn Fn(TransferStatus)>,
+) -> Option<adw::Dialog> {
     if paths.is_empty() {
-        return;
+        return None;
     }
 
     let dialog = adw::Dialog::builder()
@@ -115,6 +119,7 @@ pub fn present(
     });
 
     let start_for_click = start.clone();
+    let dialog_for_start = dialog.clone();
     let destination_for_start = destination.clone();
     let replace_for_start = replace.clone();
     let downgrade_for_start = downgrade.clone();
@@ -151,16 +156,27 @@ pub fn present(
         test_for_start.set_sensitive(false);
         banner_for_start.set_revealed(false);
 
+        // CR-16: dismiss the queue at once; progress and outcome move to the
+        // sidebar mockup. The queue stays alive for the "Show transfers" button.
+        dialog_for_start.close();
+
         let serial = device_for_start.serial.clone();
         let rows = rows.clone();
         let banner = banner_for_start.clone();
         let device_name = device_for_start.name();
+        let on_status = Rc::clone(&on_status);
 
         glib::spawn_future_local(async move {
+            on_status(TransferStatus::Working);
             let mut failed = 0usize;
 
             for (index, item) in items.into_iter().enumerate() {
                 let kind = kind_label(&item.source);
+                let phase = match item.kind {
+                    TransferKind::InstallApk => TransferStatus::InstallingApk,
+                    TransferKind::Push => TransferStatus::SendingFiles,
+                };
+                on_status(phase);
                 if let Some(row) = rows.get(index) {
                     row.set_subtitle(&format!("{kind} · {}", gettext("Working...")));
                 }
@@ -177,11 +193,13 @@ pub fn present(
                     match result {
                         Ok(Ok(message)) => {
                             row.set_subtitle(&format!("{} · {kind}", short(&message)));
+                            on_status(TransferStatus::Success);
                         }
                         Ok(Err(err)) => {
                             failed += 1;
                             row.set_subtitle(&format!("{kind} · {err}"));
-                            add_retry(row, &toolchain, &serial, &item, flags, &banner, &kind);
+                            add_retry(row, &toolchain, &serial, &item, flags, &banner, &on_status);
+                            on_status(TransferStatus::Failure);
                         }
                         Err(_) => {
                             failed += 1;
@@ -189,11 +207,17 @@ pub fn present(
                                 "{kind} · {}",
                                 gettext("The transfer stopped unexpectedly")
                             ));
-                            add_retry(row, &toolchain, &serial, &item, flags, &banner, &kind);
+                            add_retry(row, &toolchain, &serial, &item, flags, &banner, &on_status);
+                            on_status(TransferStatus::Failure);
                         }
                     }
                 }
+
+                // Keep each phase on screen long enough to read it.
+                glib::timeout_future(Duration::from_millis(900)).await;
             }
+
+            on_status(TransferStatus::Finished);
 
             let text = if failed == 0 {
                 format!("{} {device_name}", gettext("Finished:"))
@@ -209,6 +233,7 @@ pub fn present(
     });
 
     dialog.present(Some(parent));
+    Some(dialog)
 }
 
 fn file_name(path: &Path) -> String {
@@ -245,8 +270,9 @@ fn add_retry(
     item: &transfer::TransferItem,
     flags: InstallFlags,
     banner: &adw::Banner,
-    kind: &str,
+    on_status: &Rc<dyn Fn(TransferStatus)>,
 ) {
+    let kind = kind_label(&item.source);
     let mut sibling = row.first_child();
     while let Some(widget) = sibling {
         sibling = widget.next_sibling();
@@ -265,12 +291,18 @@ fn add_retry(
     let serial = serial.to_owned();
     let item = item.clone();
     let banner = banner.clone();
-    let kind = kind.to_owned();
+    let on_status = Rc::clone(on_status);
 
     button.connect_clicked(move |button| {
         button.set_sensitive(false);
         row.set_subtitle(&format!("{kind} · {}", gettext("Working...")));
         banner.set_revealed(false);
+
+        let phase = match item.kind {
+            TransferKind::InstallApk => TransferStatus::InstallingApk,
+            TransferKind::Push => TransferStatus::SendingFiles,
+        };
+        on_status(phase);
 
         let toolchain = toolchain.clone();
         let serial = serial.clone();
@@ -279,6 +311,7 @@ fn add_retry(
         let banner = banner.clone();
         let kind = kind.clone();
         let button = button.clone();
+        let on_status = Rc::clone(&on_status);
 
         glib::spawn_future_local(async move {
             let result =
@@ -289,12 +322,14 @@ fn add_retry(
                 Ok(Ok(message)) => {
                     row.set_subtitle(&format!("{} · {kind}", short(&message)));
                     row.remove(&button);
+                    on_status(TransferStatus::Success);
                 }
                 Ok(Err(err)) => {
                     button.set_sensitive(true);
                     row.set_subtitle(&format!("{kind} · {err}"));
                     banner.set_title(&err);
                     banner.set_revealed(true);
+                    on_status(TransferStatus::Failure);
                 }
                 Err(_) => {
                     button.set_sensitive(true);
@@ -302,6 +337,7 @@ fn add_retry(
                     row.set_subtitle(&format!("{kind} · {text}"));
                     banner.set_title(&text);
                     banner.set_revealed(true);
+                    on_status(TransferStatus::Failure);
                 }
             }
         });

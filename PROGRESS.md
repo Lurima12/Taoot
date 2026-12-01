@@ -4,8 +4,8 @@
 STATE
 milestone:   M9 polish + release (next)    updated: 2026-12-01 UTC    by: opencode
 done:        M0-M8 (M7 APK install verified over USB and Wi-Fi (TCP); per-item Retry verified live; file/folder push verified over Wi-Fi); M8 console + shortcuts + CR-14 runtime updates (scrcpy 5.0.1 over the bundled 5.0); terminal output readable to AT-SPI; CR-15 (device popover in the sidebar, name under the mockup removed)
-in flight:   none
-next:        CR-16 (auto-close Transfers on Start + mockup status animations), then the rest of M9 (a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs)
+in flight:   CR-16 live UI check (needs a connected phone)
+next:        verify CR-16 on a phone (Start closes the queue, mockup phases, Show transfers), then the rest of M9 (a11y pass, icons/metainfo/About, LICENSE/SPDX audit, .flatpak bundle, docs)
 blocked by:  none
 ```
 
@@ -144,6 +144,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-30 | Per-item Retry: a missing source failed (`cannot stat ... No such file or directory`) and the row gained a Retry button; creating the file and clicking Retry pushed it to `/sdcard/Download` and the button disappeared | verified | Transfers dialog + AT-SPI + `adb shell ls` |
 | 2026-11-30 | APK install over Wi-Fi (TCP): after `adb tcpip 5555`, `adb -s 192.0.2.7:5555 install -r com.example.app...` returned `Success`; `pm list packages` then listed `com.example.app` (versionName 0.0.8-beta) | verified | bundled adb + `pm`/`dumpsys` |
 | 2026-12-01 | CR-15: the device switcher (`No device`) sits inside the sidebar (tree depth 13) while header controls are at depth 16; the card shows only the "No device selected" placeholder (no name under the mockup); clicking the switcher opens the popover with "No devices found" and "Add device" | verified | AT-SPI tree |
+| 2026-12-01 | CR-16: `cargo fmt`, `clippy --all-targets -- -D warnings` and 44 tests pass (two new mockup-status tests); the Flatpak build compiles and installs, and the binary contains the new labels. The live flow (Start closes the queue, mockup phases, Show transfers) is pending a connected phone | approx | cargo + flatpak build |
 | 2026-11-30 | Terminal output accessibility: the read-only output pane is an AT-SPI `text box` named "Output" whose text ("$ shell echo tumbu-a11y-output / tumbu-a11y-output / [exit 0]") is readable | verified | AT-SPI `Text.GetText` |
 
 ## Assumptions (confirm at the milestone named)
@@ -177,7 +178,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-14 | Check/update scrcpy + adb from the Toolchain dialog | runtime download: official GitHub tarball → verify SHA256SUMS → extract into app data → `tools/current`; `updates.rs`, `toolchain.rs`, `ui/dialogs/toolchain.rs`, DESIGN S6, ARCHITECTURE D3, CHANGELOG | accepted, verified (5.0.1 installed; restart uses it; second check up to date) |
 
 | CR-15 | Move the device popover (with Add device) into the sidebar above the mockup; keep it a popover; remove the device name under the mockup | `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, `ui/window.rs`, DESIGN navigation/S2/W1-W3, CHANGELOG; part of M9 | accepted, verified (switcher in the sidebar above the mockup; popover opens with Add device/No devices found; name label removed; live device-row check pending a phone) |
-| CR-16 | Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, install APK, working/loading, success or failure, finished); a status control reopens the queue | `ui/dialogs/transfers.rs`, mockup widget/`ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/drag-drop, ARCHITECTURE if needed, CHANGELOG; part of M9 | accepted, not started (recorded 2026-11-30) |
+| CR-16 | Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, install APK, working/loading, success or failure, finished); a status control reopens the queue | `ui/dialogs/transfers.rs`, mockup widget/`ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/drag-drop, ARCHITECTURE if needed, CHANGELOG; part of M9 | accepted; implementation + build + 44 tests pass; live UI check pending a connected phone |
 
 ## Known issues
 - 2026-11-30: the runtime scrcpy update lives in the app data dir (`tools/current`) and takes precedence over the Flatpak extra-data. There is no UI yet to remove it and return to the bundled tools; manual cleanup is deleting that directory.

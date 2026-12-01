@@ -14,6 +14,7 @@ use crate::core::adb::Device;
 use crate::core::device_info::DeviceInfo;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_card::DeviceCard;
+use crate::ui::widgets::device_mockup::TransferStatus;
 
 #[derive(Clone)]
 pub struct Sidebar {
@@ -21,16 +22,30 @@ pub struct Sidebar {
     card: DeviceCard,
 }
 
+/// Callbacks the window gives the sidebar; grouped to keep the constructor small.
+pub struct SidebarCallbacks {
+    pub on_info: Rc<dyn Fn()>,
+    pub on_details: Rc<dyn Fn()>,
+    pub on_show_transfers: Rc<dyn Fn()>,
+    pub on_send_files: Rc<dyn Fn()>,
+    pub on_install_apks: Rc<dyn Fn()>,
+}
+
 impl Sidebar {
     pub fn new(
         device_switcher: &impl IsA<gtk::Widget>,
         toolchain: Option<Toolchain>,
         info: Rc<RefCell<Option<DeviceInfo>>>,
-        on_info: Rc<dyn Fn()>,
-        on_details: Rc<dyn Fn()>,
-        on_send_files: Rc<dyn Fn()>,
-        on_install_apks: Rc<dyn Fn()>,
+        callbacks: SidebarCallbacks,
     ) -> Self {
+        let SidebarCallbacks {
+            on_info,
+            on_details,
+            on_show_transfers,
+            on_send_files,
+            on_install_apks,
+        } = callbacks;
+
         let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         root.add_css_class("background");
 
@@ -51,7 +66,7 @@ impl Sidebar {
         let top_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         top_spacer.set_vexpand(true);
         center.append(&top_spacer);
-        let card = DeviceCard::new(toolchain, info, on_info, on_details);
+        let card = DeviceCard::new(toolchain, info, on_info, on_details, on_show_transfers);
         card.widget().set_hexpand(true);
         center.append(card.widget());
         let bottom_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -97,5 +112,9 @@ impl Sidebar {
 
     pub fn show(&self, device: Option<Device>) {
         self.card.show(device);
+    }
+
+    pub fn set_transfer_status(&self, status: TransferStatus) {
+        self.card.set_transfer_status(status);
     }
 }
