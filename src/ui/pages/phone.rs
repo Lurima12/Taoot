@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Phone tab: the companion overview (CR-18).
+//! Phone tab: the companion overview and its sub-pages (CR-18).
 //!
 //! Battery, connection and notification count come from the shared live state
-//! that the sidebar poller keeps fresh. Notifications list, messages,
-//! clipboard, calls, commands and remote input need the KDE Connect companion
-//! link (CR-19); until it exists those cards state that plainly instead of
-//! offering buttons that do nothing.
+//! that the sidebar poller keeps fresh. Notifications, messages, clipboard and
+//! calls need the KDE Connect companion link (CR-19); until it exists each
+//! entry opens its own page and states that plainly. No button pretends to
+//! work: controls that need the link are disabled with the reason in their
+//! tooltip, and a plugin that is off explains itself on its own page.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,6 +24,7 @@ use crate::ui::state::SharedState;
 #[derive(Clone)]
 pub struct PhonePage {
     root: gtk::Stack,
+    views: gtk::Stack,
     current: Rc<RefCell<Option<Device>>>,
     live: Rc<RefCell<Option<LiveInfo>>>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
@@ -34,6 +36,17 @@ pub struct PhonePage {
     wifi_value: gtk::Label,
     cell_value: gtk::Label,
     notif_value: gtk::Label,
+    notif_page_count: gtk::Label,
+    pages: Rc<Vec<SubPage>>,
+}
+
+/// The parts of a sub-page that follow the plugin switches.
+#[derive(Clone)]
+struct SubPage {
+    plugin: Plugin,
+    name: String,
+    banner: adw::Banner,
+    body: gtk::Box,
 }
 
 impl PhonePage {
@@ -43,6 +56,7 @@ impl PhonePage {
             live,
             plugins,
         } = state;
+
         let root = gtk::Stack::builder()
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
@@ -53,6 +67,11 @@ impl PhonePage {
             .description(gettext("Pick a phone in the device popover."))
             .build();
         root.add_named(&placeholder, Some("placeholder"));
+
+        let views = gtk::Stack::builder()
+            .transition_type(gtk::StackTransitionType::SlideLeftRight)
+            .vexpand(true)
+            .build();
 
         let page = gtk::Box::new(gtk::Orientation::Vertical, 16);
         page.set_margin_top(24);
@@ -113,29 +132,53 @@ impl PhonePage {
         let (notifications_card, notifications_body) = card(&gettext("Notifications"));
         let notif_value = gtk::Label::builder().label("—").xalign(0.0).build();
         notif_value.add_css_class("title-1");
-        let notif_sub = gtk::Label::builder()
-            .label(gettext(
-                "Active notifications; the list needs the companion link.",
-            ))
-            .xalign(0.0)
-            .wrap(true)
-            .build();
-        notif_sub.add_css_class("dim-label");
         notifications_body.append(&notif_value);
-        notifications_body.append(&notif_sub);
-        flow.insert(&notifications_card, -1);
+        notifications_body.append(&status_label(&gettext(
+            "Active notifications; the inbox needs the companion link.",
+        )));
+        notifications_body.append(&open_hint(&gettext("Open inbox")));
+        let notifications_button = card_button(&notifications_card, &gettext("Open notifications"));
+        notifications_button.connect_clicked({
+            let views = views.clone();
+            move |_| views.set_visible_child_name("notifications")
+        });
+        flow.insert(&notifications_button, -1);
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
-        clipboard_body.append(&status_label(&gettext("Needs the companion link (CR-19).")));
-        flow.insert(&clipboard_card, -1);
+        clipboard_body.append(&status_label(&gettext(
+            "Two-way text clipboard; needs the companion link.",
+        )));
+        clipboard_body.append(&open_hint(&gettext("Open manager")));
+        let clipboard_button = card_button(&clipboard_card, &gettext("Open clipboard manager"));
+        clipboard_button.connect_clicked({
+            let views = views.clone();
+            move |_| views.set_visible_child_name("clipboard")
+        });
+        flow.insert(&clipboard_button, -1);
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
-        messages_body.append(&status_label(&gettext("Needs the companion link (CR-19).")));
-        flow.insert(&messages_card, -1);
+        messages_body.append(&status_label(&gettext(
+            "Read and send SMS; needs the companion link.",
+        )));
+        messages_body.append(&open_hint(&gettext("Open messages")));
+        let messages_button = card_button(&messages_card, &gettext("Open messages"));
+        messages_button.connect_clicked({
+            let views = views.clone();
+            move |_| views.set_visible_child_name("messages")
+        });
+        flow.insert(&messages_button, -1);
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
-        calls_body.append(&status_label(&gettext("Needs the companion link (CR-19).")));
-        flow.insert(&calls_card, -1);
+        calls_body.append(&status_label(&gettext(
+            "Call state and ringer mute; needs the companion link.",
+        )));
+        calls_body.append(&open_hint(&gettext("Open telephony")));
+        let calls_button = card_button(&calls_card, &gettext("Open telephony"));
+        calls_button.connect_clicked({
+            let views = views.clone();
+            move |_| views.set_visible_child_name("telephony")
+        });
+        flow.insert(&calls_button, -1);
 
         page.append(&flow);
 
@@ -148,11 +191,79 @@ impl PhonePage {
             .vexpand(true)
             .child(&clamp)
             .build();
-        root.add_named(&scrolled, Some("content"));
+        views.add_named(&scrolled, Some("overview"));
+
+        let (notif_page_banner, notif_page_body) =
+            sub_page(&views, "notifications", &gettext("Notifications"));
+        let notif_page_count = gtk::Label::builder().label("—").xalign(0.0).build();
+        notif_page_count.add_css_class("title-1");
+        notif_page_body.append(&notif_page_count);
+        notif_page_body.append(&status_label(&gettext(
+            "The inbox list needs the companion link. Until it is set up only the count is available.",
+        )));
+        let clear = gtk::Button::with_label(&gettext("Clear all"));
+        clear.add_css_class("pill");
+        clear.set_sensitive(false);
+        clear.set_tooltip_text(Some(&gettext("Companion link required")));
+        clear.set_halign(gtk::Align::Start);
+        notif_page_body.append(&clear);
+
+        let (clipboard_banner, clipboard_body) =
+            sub_page(&views, "clipboard", &gettext("Clipboard Manager"));
+        clipboard_body.append(&status_label(&gettext(
+            "Copying text between the phone and this computer needs the companion link.",
+        )));
+        let sync = adw::SwitchRow::builder()
+            .title(gettext("Sync text"))
+            .subtitle(gettext("Companion link required"))
+            .sensitive(false)
+            .build();
+        clipboard_body.append(&sync);
+
+        let (messages_banner, messages_body) = sub_page(&views, "messages", &gettext("Messages"));
+        messages_body.append(&status_label(&gettext(
+            "Reading threads and sending SMS needs the companion link.",
+        )));
+
+        let (telephony_banner, telephony_body) =
+            sub_page(&views, "telephony", &gettext("Telephony"));
+        telephony_body.append(&status_label(&gettext(
+            "Incoming calls and ringer mute need the companion link.",
+        )));
+
+        let pages = Rc::new(vec![
+            SubPage {
+                plugin: Plugin::Notifications,
+                name: gettext("Notifications"),
+                banner: notif_page_banner,
+                body: notif_page_body,
+            },
+            SubPage {
+                plugin: Plugin::Clipboard,
+                name: gettext("Clipboard"),
+                banner: clipboard_banner,
+                body: clipboard_body,
+            },
+            SubPage {
+                plugin: Plugin::Messages,
+                name: gettext("Messages"),
+                banner: messages_banner,
+                body: messages_body,
+            },
+            SubPage {
+                plugin: Plugin::Telephony,
+                name: gettext("Telephony"),
+                banner: telephony_banner,
+                body: telephony_body,
+            },
+        ]);
+
+        root.add_named(&views, Some("content"));
         root.set_visible_child_name("placeholder");
 
         Self {
             root,
+            views,
             current,
             live,
             info,
@@ -164,6 +275,8 @@ impl PhonePage {
             wifi_value,
             cell_value,
             notif_value,
+            notif_page_count,
+            pages,
         }
     }
 
@@ -171,7 +284,8 @@ impl PhonePage {
         &self.root
     }
 
-    /// Re-read the shared live state; called on selection and on every poll.
+    /// Re-read the shared live state; called on selection, on every poll and
+    /// when the plugin switches change.
     pub fn refresh(&self) {
         let device = self.current.borrow().clone();
         let ready = device
@@ -179,6 +293,10 @@ impl PhonePage {
             .is_some_and(|device| device.state == DeviceState::Ready);
         self.root
             .set_visible_child_name(if ready { "content" } else { "placeholder" });
+        if !ready {
+            self.views.set_visible_child_name("overview");
+            return;
+        }
 
         let Some(device) = device.filter(|device| device.state == DeviceState::Ready) else {
             return;
@@ -252,16 +370,72 @@ impl PhonePage {
             .as_ref()
             .and_then(|live| live.notification_count)
             .or_else(|| info.as_ref().and_then(|info| info.notification_count));
+        let count_text = count
+            .map(|count| count.to_string())
+            .unwrap_or_else(|| "—".to_owned());
         if plugins.is_enabled(Plugin::Notifications) {
-            self.notif_value.set_label(
-                &count
-                    .map(|count| count.to_string())
-                    .unwrap_or_else(|| "—".to_owned()),
-            );
+            self.notif_value.set_label(&count_text);
+            self.notif_page_count.set_label(&count_text);
         } else {
             self.notif_value.set_label(&off);
+            self.notif_page_count.set_label(&off);
+        }
+
+        for page in self.pages.iter() {
+            let enabled = plugins.is_enabled(page.plugin);
+            page.banner.set_revealed(!enabled);
+            if !enabled {
+                page.banner
+                    .set_title(&format!("{}: {}", page.name, gettext("plugin is off.")));
+            }
+            page.body.set_sensitive(enabled);
         }
     }
+}
+
+/// Build a sub-page with a back button, a plugin banner and a body.
+fn sub_page(views: &gtk::Stack, name: &str, title: &str) -> (adw::Banner, gtk::Box) {
+    let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    page.set_margin_top(24);
+    page.set_margin_bottom(24);
+    page.set_margin_start(28);
+    page.set_margin_end(28);
+
+    let header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let back = gtk::Button::builder()
+        .icon_name("go-previous-symbolic")
+        .tooltip_text(gettext("Back to the phone overview"))
+        .build();
+    back.add_css_class("flat");
+    back.connect_clicked({
+        let views = views.clone();
+        move |_| views.set_visible_child_name("overview")
+    });
+    header.append(&back);
+    let heading = gtk::Label::builder().label(title).xalign(0.0).build();
+    heading.add_css_class("title-2");
+    header.append(&heading);
+    page.append(&header);
+
+    let banner = adw::Banner::new("");
+    banner.set_revealed(false);
+    page.append(&banner);
+
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 10);
+    page.append(&body);
+
+    let clamp = adw::Clamp::new();
+    clamp.set_maximum_size(760);
+    clamp.set_child(Some(&page));
+
+    let scrolled = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vexpand(true)
+        .child(&clamp)
+        .build();
+    views.add_named(&scrolled, Some(name));
+
+    (banner, body)
 }
 
 fn card(title: &str) -> (gtk::Box, gtk::Box) {
@@ -287,6 +461,19 @@ fn card(title: &str) -> (gtk::Box, gtk::Box) {
     (card, body)
 }
 
+/// A card that opens its own page; disabled controls on that page explain the
+/// missing feature instead of pretending to work.
+fn card_button(card: &gtk::Box, label: &str) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .child(card)
+        .has_frame(false)
+        .hexpand(true)
+        .build();
+    button.add_css_class("flat");
+    button.set_tooltip_text(Some(label));
+    button
+}
+
 fn value_row(name: &str, value: &gtk::Label) -> gtk::Box {
     let label = gtk::Label::builder().label(name).xalign(0.0).build();
     label.add_css_class("dim-label");
@@ -306,6 +493,12 @@ fn status_label(text: &str) -> gtk::Label {
         .wrap(true)
         .build();
     label.add_css_class("dim-label");
+    label
+}
+
+fn open_hint(text: &str) -> gtk::Label {
+    let label = gtk::Label::builder().label(text).xalign(0.0).build();
+    label.add_css_class("accent");
     label
 }
 

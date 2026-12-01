@@ -144,7 +144,7 @@ Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config
 
 R15, F13, F14. GSConnect is not required: Tumbu implements the KDE Connect protocol over the LAN (CR-19) and falls back to adb polling for indicators when the link is absent.
 
-**Implementation status (2026-12-01):** the Phone tab overview, the shared live state, the sidebar Ring button and the Plugins & Advanced dialog are built and verified on the phone. Plugin switches persist; switching one off stops its adb polling and shows Off. Clipboard/Messages/Calls state that they need the companion link (CR-19). The sub-pages (Notifications, Messages, Clipboard Manager, Telephony) and the Commands/Remote input dialogs are not built yet, and the Ring button stays disabled until CR-19.
+**Implementation status (2026-12-01):** the Phone tab overview, the shared live state, the sidebar Ring button and the Plugins & Advanced dialog are built and verified on the phone. Plugin switches persist; switching one off stops its adb polling and shows Off. The overview cards open their own sub-pages (Notifications, Messages, Clipboard Manager, Telephony); each states the missing companion-link part and explains a plugin that is off on its own page. The Commands and Remote input dialogs are not built yet, and the Ring button stays disabled until CR-19.
 
 ### Navigation
 - Main tabs: Mirror · Phone · Terminal · Logs.
