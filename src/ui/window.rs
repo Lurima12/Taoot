@@ -12,17 +12,16 @@ use gtk::glib;
 
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
-use crate::core::device_info::DeviceInfo;
-use crate::core::live_info::LiveInfo;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
-use crate::ui::dialogs::{add_device, device_details, shortcuts, transfers};
+use crate::ui::dialogs::{add_device, device_details, plugins, shortcuts, transfers};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::phone::PhonePage;
 use crate::ui::pages::terminal::TerminalPage;
 use crate::ui::sidebar::{Sidebar, SidebarCallbacks};
+use crate::ui::state::SharedState;
 use crate::ui::widgets::device_mockup::TransferStatus;
 
 pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
@@ -40,8 +39,9 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let devices = Rc::new(RefCell::new(Vec::<Device>::new()));
     let current = Rc::new(RefCell::new(None::<Device>));
-    let info: Rc<RefCell<Option<DeviceInfo>>> = Rc::new(RefCell::new(None));
-    let live: Rc<RefCell<Option<LiveInfo>>> = Rc::new(RefCell::new(None));
+    let state = SharedState::new();
+    let info = Rc::clone(&state.info);
+    let plugins = Rc::clone(&state.plugins);
     let (session, session_receiver) = Session::new();
     let toast = adw::ToastOverlay::new();
 
@@ -154,7 +154,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         logs.clone(),
     );
     let terminal = TerminalPage::new(toolchain_for_ui.clone(), Rc::clone(&current));
-    let phone = PhonePage::new(Rc::clone(&current), Rc::clone(&live), Rc::clone(&info));
+    let phone = PhonePage::new(Rc::clone(&current), state.clone());
 
     let view_stack = adw::ViewStack::new();
     view_stack.add_titled(mirror.widget(), Some("mirror"), &gettext("Mirror"));
@@ -274,8 +274,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let sidebar = Sidebar::new(
         switcher.widget(),
         toolchain_for_ui,
-        Rc::clone(&info),
-        Rc::clone(&live),
+        state.clone(),
         SidebarCallbacks {
             on_info: Rc::clone(&on_info),
             on_live: Rc::clone(&on_live),
@@ -341,6 +340,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("Shortcuts")), Some("app.shortcuts"));
     menu.append(Some(&gettext("Toolchain")), Some("app.toolchain"));
+    menu.append(Some(&gettext("Plugins & Advanced…")), Some("app.plugins"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
 
     let shortcuts_action = gio::SimpleAction::new("shortcuts", None);
@@ -352,6 +352,29 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     });
     if app.lookup_action("shortcuts").is_none() {
         app.add_action(&shortcuts_action);
+    }
+
+    let plugins_action = gio::SimpleAction::new("plugins", None);
+    {
+        let window = window.downgrade();
+        let plugins = Rc::clone(&plugins);
+        let sidebar = sidebar.clone();
+        let phone = phone.clone();
+        plugins_action.connect_activate(move |_, _| {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let sidebar = sidebar.clone();
+            let phone = phone.clone();
+            let on_changed: Rc<dyn Fn()> = Rc::new(move || {
+                sidebar.refresh_plugins();
+                phone.refresh();
+            });
+            plugins::present(&window, Rc::clone(&plugins), on_changed);
+        });
+    }
+    if app.lookup_action("plugins").is_none() {
+        app.add_action(&plugins_action);
     }
 
     let menu_button = gtk::MenuButton::builder()

@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 
 use crate::core::device_info::{self, BatteryStatus, DeviceInfo};
+use crate::core::plugins::{Plugin, Plugins};
 use crate::core::toolchain::Toolchain;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -41,12 +42,27 @@ impl LiveInfo {
 
 /// Query the changing fields of one ready device. Blocking; call it from a
 /// worker (`gio::spawn_blocking`).
-pub fn load(toolchain: &Toolchain, serial: &str) -> LiveInfo {
+///
+/// A plugin that is off is not queried at all, so switching it off stops the
+/// work rather than only hiding the value (M11 rule).
+pub fn load(toolchain: &Toolchain, serial: &str, plugins: &Plugins) -> LiveInfo {
+    let battery_on = plugins.is_enabled(Plugin::Battery);
+    let notifications_on = plugins.is_enabled(Plugin::Notifications);
+    let connectivity_on = plugins.is_enabled(Plugin::Connectivity);
+
     let (battery, notifications, telephony, wifi, wifi_on, bluetooth, network, signal) =
         std::thread::scope(|scope| {
-            let battery =
-                scope.spawn(|| device_info::shell(toolchain, serial, &["dumpsys", "battery"]));
-            let notifications = scope.spawn(|| {
+            let battery = scope.spawn(move || {
+                if battery_on {
+                    device_info::shell(toolchain, serial, &["dumpsys", "battery"])
+                } else {
+                    String::new()
+                }
+            });
+            let notifications = scope.spawn(move || {
+                if !notifications_on {
+                    return String::new();
+                }
                 let list = device_info::shell(toolchain, serial, &["cmd", "notification", "list"]);
                 if list.contains('|') {
                     list
@@ -54,12 +70,26 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> LiveInfo {
                     device_info::shell(toolchain, serial, &["dumpsys", "notification"])
                 }
             });
-            let telephony = scope.spawn(|| {
-                device_info::shell(toolchain, serial, &["dumpsys", "telephony.registry"])
+            let telephony = scope.spawn(move || {
+                if connectivity_on {
+                    device_info::shell(toolchain, serial, &["dumpsys", "telephony.registry"])
+                } else {
+                    String::new()
+                }
             });
-            let wifi = scope.spawn(|| device_info::shell(toolchain, serial, &["dumpsys", "wifi"]));
-            let wifi_on = scope.spawn(|| {
-                device_info::shell(toolchain, serial, &["settings", "get", "global", "wifi_on"])
+            let wifi = scope.spawn(move || {
+                if connectivity_on {
+                    device_info::shell(toolchain, serial, &["dumpsys", "wifi"])
+                } else {
+                    String::new()
+                }
+            });
+            let wifi_on = scope.spawn(move || {
+                if connectivity_on {
+                    device_info::shell(toolchain, serial, &["settings", "get", "global", "wifi_on"])
+                } else {
+                    String::new()
+                }
             });
             let bluetooth = scope.spawn(|| {
                 device_info::shell(
@@ -68,10 +98,19 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> LiveInfo {
                     &["settings", "get", "global", "bluetooth_on"],
                 )
             });
-            let network = scope
-                .spawn(|| device_info::shell(toolchain, serial, &["getprop", "gsm.network.type"]));
-            let signal = scope.spawn(|| {
-                device_info::shell(toolchain, serial, &["getprop", "gsm.signal.strength"])
+            let network = scope.spawn(move || {
+                if connectivity_on {
+                    device_info::shell(toolchain, serial, &["getprop", "gsm.network.type"])
+                } else {
+                    String::new()
+                }
+            });
+            let signal = scope.spawn(move || {
+                if connectivity_on {
+                    device_info::shell(toolchain, serial, &["getprop", "gsm.signal.strength"])
+                } else {
+                    String::new()
+                }
             });
 
             (
@@ -94,16 +133,31 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> LiveInfo {
         props.insert("gsm.signal.strength".to_owned(), signal.trim().to_owned());
     }
 
-    let (battery_level, battery_status, _) = device_info::parse_battery(&battery);
+    let (battery_level, battery_status) = if battery_on {
+        let (level, status, _) = device_info::parse_battery(&battery);
+        (level, status)
+    } else {
+        (None, None)
+    };
 
     LiveInfo {
         battery_level,
         battery_status,
-        notification_count: device_info::parse_notification_count(&notifications),
-        signal_level: device_info::parse_signal_level(&props, &telephony),
-        network_type: device_info::parse_network_type(&props, &telephony),
-        wifi_on: device_info::parse_switch_setting(&wifi_on),
-        wifi_rssi: device_info::parse_wifi_rssi(&wifi),
+        notification_count: notifications_on
+            .then(|| device_info::parse_notification_count(&notifications))
+            .flatten(),
+        signal_level: connectivity_on
+            .then(|| device_info::parse_signal_level(&props, &telephony))
+            .flatten(),
+        network_type: connectivity_on
+            .then(|| device_info::parse_network_type(&props, &telephony))
+            .flatten(),
+        wifi_on: connectivity_on
+            .then(|| device_info::parse_switch_setting(&wifi_on))
+            .flatten(),
+        wifi_rssi: connectivity_on
+            .then(|| device_info::parse_wifi_rssi(&wifi))
+            .flatten(),
         bluetooth_on: device_info::parse_switch_setting(&bluetooth),
     }
 }

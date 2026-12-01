@@ -4,6 +4,7 @@ pub mod adb;
 pub mod device_info;
 pub mod live_info;
 pub mod options;
+pub mod plugins;
 pub mod presets;
 pub mod saved_devices;
 pub mod session;

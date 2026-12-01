@@ -4,17 +4,15 @@
 //! selected device's card, and the file transfer shortcuts at the bottom
 //! (DESIGN S2, CR-12).
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use gettextrs::gettext;
 
 use crate::core::adb::Device;
-use crate::core::device_info::DeviceInfo;
-use crate::core::live_info::LiveInfo;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_card::DeviceCard;
+use crate::ui::state::SharedState;
 use crate::ui::widgets::device_mockup::TransferStatus;
 
 #[derive(Clone)]
@@ -37,8 +35,7 @@ impl Sidebar {
     pub fn new(
         device_switcher: &impl IsA<gtk::Widget>,
         toolchain: Option<Toolchain>,
-        info: Rc<RefCell<Option<DeviceInfo>>>,
-        live: Rc<RefCell<Option<LiveInfo>>>,
+        state: SharedState,
         callbacks: SidebarCallbacks,
     ) -> Self {
         let SidebarCallbacks {
@@ -72,8 +69,7 @@ impl Sidebar {
         center.append(&top_spacer);
         let card = DeviceCard::new(
             toolchain,
-            info,
-            live,
+            state,
             on_info,
             on_live,
             on_details,
@@ -116,6 +112,10 @@ impl Sidebar {
         root.append(&gtk::Separator::new(gtk::Orientation::Vertical));
 
         Self { root, card }
+    }
+
+    pub fn refresh_plugins(&self) {
+        self.card.refresh_plugins();
     }
 
     pub fn widget(&self) -> &gtk::Box {

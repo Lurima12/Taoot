@@ -15,7 +15,9 @@ use gtk::glib;
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{self, BatteryStatus, DeviceInfo, FormFactor};
 use crate::core::live_info::{self, LiveInfo};
+use crate::core::plugins::{Plugin, Plugins};
 use crate::core::toolchain::Toolchain;
+use crate::ui::state::SharedState;
 use crate::ui::widgets::device_mockup::{DeviceMockup, TransferStatus};
 
 #[derive(Clone)]
@@ -39,6 +41,7 @@ pub struct DeviceCard {
     toolchain: Option<Toolchain>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
     live: Rc<RefCell<Option<LiveInfo>>>,
+    plugins: Rc<RefCell<Plugins>>,
     on_info: Rc<dyn Fn()>,
     on_live: Rc<dyn Fn()>,
     on_details: Rc<dyn Fn()>,
@@ -50,13 +53,18 @@ pub struct DeviceCard {
 impl DeviceCard {
     pub fn new(
         toolchain: Option<Toolchain>,
-        info: Rc<RefCell<Option<DeviceInfo>>>,
-        live: Rc<RefCell<Option<LiveInfo>>>,
+        state: SharedState,
         on_info: Rc<dyn Fn()>,
         on_live: Rc<dyn Fn()>,
         on_details: Rc<dyn Fn()>,
         on_show_transfers: Rc<dyn Fn()>,
     ) -> Self {
+        let SharedState {
+            info,
+            live,
+            plugins,
+        } = state;
+
         let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
         root.set_margin_top(12);
         root.set_margin_bottom(12);
@@ -175,6 +183,7 @@ impl DeviceCard {
             toolchain,
             info,
             live,
+            plugins,
             on_info,
             on_live,
             on_details,
@@ -291,7 +300,9 @@ impl DeviceCard {
         let serial = device.serial.clone();
         let card = self.clone();
         glib::spawn_future_local(async move {
-            let result = gio::spawn_blocking(move || live_info::load(&toolchain, &serial)).await;
+            let plugins = card.plugins.borrow().clone();
+            let result =
+                gio::spawn_blocking(move || live_info::load(&toolchain, &serial, &plugins)).await;
             card.loading.set(false);
 
             if card.generation.get() != token {
@@ -339,6 +350,7 @@ impl DeviceCard {
         };
         self.bluetooth_icon.set_icon_name(Some(bluetooth_icon));
         self.bluetooth_label.set_label(&bluetooth_text);
+        self.apply_plugin_off();
 
         *self.live.borrow_mut() = Some(info.clone());
         (self.on_live)();
@@ -413,7 +425,31 @@ impl DeviceCard {
             let (wifi_icon, wifi_text) = wifi_display(info.wifi_on, info.wifi_rssi);
             card.wifi_icon.set_icon_name(Some(wifi_icon));
             card.wifi_label.set_label(&wifi_text);
+            card.apply_plugin_off();
         });
+    }
+
+    /// Re-render after the plugin switches change.
+    pub fn refresh_plugins(&self) {
+        self.apply_plugin_off();
+        self.refresh_live();
+    }
+
+    /// A disabled plugin shows "Off" instead of stale data; its command is
+    /// not polled either, see `live_info::load`.
+    fn apply_plugin_off(&self) {
+        let plugins = self.plugins.borrow();
+        let off = gettext("Off");
+        if !plugins.is_enabled(Plugin::Battery) {
+            self.battery_label.set_label(&off);
+        }
+        if !plugins.is_enabled(Plugin::Connectivity) {
+            self.wifi_label.set_label(&off);
+            self.signal_label.set_label(&off);
+        }
+        if !plugins.is_enabled(Plugin::Notifications) {
+            self.notification_label.set_label(&off);
+        }
     }
 
     fn set_placeholder(&self, text: &str) {

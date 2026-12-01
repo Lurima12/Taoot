@@ -17,6 +17,8 @@ use gettextrs::gettext;
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
 use crate::core::live_info::LiveInfo;
+use crate::core::plugins::{Plugin, Plugins};
+use crate::ui::state::SharedState;
 
 #[derive(Clone)]
 pub struct PhonePage {
@@ -24,6 +26,7 @@ pub struct PhonePage {
     current: Rc<RefCell<Option<Device>>>,
     live: Rc<RefCell<Option<LiveInfo>>>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
+    plugins: Rc<RefCell<Plugins>>,
     link_status: gtk::Label,
     battery_value: gtk::Label,
     battery_state: gtk::Label,
@@ -34,11 +37,12 @@ pub struct PhonePage {
 }
 
 impl PhonePage {
-    pub fn new(
-        current: Rc<RefCell<Option<Device>>>,
-        live: Rc<RefCell<Option<LiveInfo>>>,
-        info: Rc<RefCell<Option<DeviceInfo>>>,
-    ) -> Self {
+    pub fn new(current: Rc<RefCell<Option<Device>>>, state: SharedState) -> Self {
+        let SharedState {
+            info,
+            live,
+            plugins,
+        } = state;
         let root = gtk::Stack::builder()
             .transition_type(gtk::StackTransitionType::Crossfade)
             .build();
@@ -152,6 +156,7 @@ impl PhonePage {
             current,
             live,
             info,
+            plugins,
             link_status,
             battery_value,
             battery_state,
@@ -189,6 +194,9 @@ impl PhonePage {
         let live = self.live.borrow().clone();
         let info = self.info.borrow().clone();
 
+        let plugins = self.plugins.borrow();
+        let off = gettext("Off");
+
         let level = live
             .as_ref()
             .and_then(|live| live.battery_level)
@@ -197,14 +205,20 @@ impl PhonePage {
             .as_ref()
             .and_then(|live| live.battery_status)
             .or_else(|| info.as_ref().and_then(|info| info.battery_status));
-        self.battery_value.set_label(
-            &level
-                .map(|level| format!("{level}%"))
-                .unwrap_or_else(|| "—".to_owned()),
-        );
-        self.battery_state.set_label(&battery_state(status));
-        self.battery_bar
-            .set_fraction(level.map(|level| f64::from(level) / 100.0).unwrap_or(0.0));
+        if plugins.is_enabled(Plugin::Battery) {
+            self.battery_value.set_label(
+                &level
+                    .map(|level| format!("{level}%"))
+                    .unwrap_or_else(|| "—".to_owned()),
+            );
+            self.battery_state.set_label(&battery_state(status));
+            self.battery_bar
+                .set_fraction(level.map(|level| f64::from(level) / 100.0).unwrap_or(0.0));
+        } else {
+            self.battery_value.set_label(&off);
+            self.battery_state.set_label("");
+            self.battery_bar.set_fraction(0.0);
+        }
 
         let wifi_on = live
             .as_ref()
@@ -214,7 +228,11 @@ impl PhonePage {
             .as_ref()
             .and_then(|live| live.wifi_rssi)
             .or_else(|| info.as_ref().and_then(|info| info.wifi_rssi));
-        self.wifi_value.set_label(&wifi_text(wifi_on, rssi));
+        if plugins.is_enabled(Plugin::Connectivity) {
+            self.wifi_value.set_label(&wifi_text(wifi_on, rssi));
+        } else {
+            self.wifi_value.set_label(&off);
+        }
 
         let network = live
             .as_ref()
@@ -224,17 +242,25 @@ impl PhonePage {
             .as_ref()
             .and_then(|live| live.signal_level)
             .or_else(|| info.as_ref().and_then(|info| info.signal_level));
-        self.cell_value.set_label(&cell_text(network, signal));
+        if plugins.is_enabled(Plugin::Connectivity) {
+            self.cell_value.set_label(&cell_text(network, signal));
+        } else {
+            self.cell_value.set_label(&off);
+        }
 
         let count = live
             .as_ref()
             .and_then(|live| live.notification_count)
             .or_else(|| info.as_ref().and_then(|info| info.notification_count));
-        self.notif_value.set_label(
-            &count
-                .map(|count| count.to_string())
-                .unwrap_or_else(|| "—".to_owned()),
-        );
+        if plugins.is_enabled(Plugin::Notifications) {
+            self.notif_value.set_label(
+                &count
+                    .map(|count| count.to_string())
+                    .unwrap_or_else(|| "—".to_owned()),
+            );
+        } else {
+            self.notif_value.set_label(&off);
+        }
     }
 }
 

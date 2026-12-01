@@ -6,5 +6,6 @@ pub mod devices;
 pub mod dialogs;
 pub mod pages;
 pub mod sidebar;
+pub mod state;
 pub mod widgets;
 pub mod window;
