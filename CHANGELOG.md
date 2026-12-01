@@ -6,8 +6,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Planned
-- 2026-12-01: CR-18 first slice in progress (paused for review): the Phone tab overview (battery/connection/notifications from the live adb state), a shared LiveInfo, and Ring above Details in the sidebar (disabled until the KDE Connect link). The sub-pages, Commands/Remote input/Plugins & Advanced dialogs, build and visual check remain. fmt, clippy -D warnings and 46 tests pass.
+- 2026-12-01: CR-18 first slice in progress: the Phone tab overview (battery/connection/notifications from the live adb state), a shared LiveInfo, and Ring above Details in the sidebar (disabled until the KDE Connect link). Verified live (75%→55%→75%, Wi-Fi RSSI, 4G · 3/4, notification count); fmt, clippy -D warnings and 46 tests pass. The sub-pages and the Commands/Remote input/Plugins & Advanced dialogs remain.
 - 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
+
+### Fixed
+- 2026-12-01: the adb RSA key is kept under the app's data directory (`adb-home`) instead of the unwritable sandbox home, so the phone is authorised once and stays authorised after adb server restarts.
+- 2026-12-01: after `adb track-devices` restarted, an unchanged device list was not delivered again and the window stayed on “Device discovery failed”; the monitor now resends the first frame.
 
 ### Added
 - 2026-12-01: CR-17 real-time sidebar indicators: battery level/charging, notification count, cellular level/network type and Wi-Fi RSSI are refreshed by a lightweight 5 s `live_info` poller while the card is on screen; the Wi-Fi row shows the RSSI in dBm and a strength icon. Build + 46 tests pass; live verified (battery 90→55→90 with a simulated level, Wi-Fi RSSI -49/-47/-48 dBm, notifications 16→17, LTE/4G, Bluetooth Off).
