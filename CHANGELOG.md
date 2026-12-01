@@ -6,8 +6,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Planned
+- 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
 
 ### Added
+- 2026-12-01: CR-17 real-time sidebar indicators: battery level/charging, notification count, cellular level/network type and Wi-Fi RSSI are refreshed by a lightweight 5 s `live_info` poller while the card is on screen; the Wi-Fi row shows the RSSI in dBm and a strength icon. Build + 46 tests pass; live verified (battery 90→55→90 with a simulated level, Wi-Fi RSSI -49/-47/-48 dBm, notifications 16→17, LTE/4G, Bluetooth Off).
 - 2026-12-01: CR-16: Start in the Transfers dialog closes it immediately; the sidebar mockup screen then shows an animated phase (sending files, installing an APK, working, success, failure, finished) and a Show transfers button reopens the queue for details/Retry. Build + 44 tests pass; the live UI check is pending a connected phone.
 - 2026-11-30: M7 APK install verified over Wi-Fi too: after `adb tcpip 5555`, the bundled adb installed the app over `192.0.2.7:5555` (`Success`, versionName 0.0.8-beta), complementing the USB install and the Wi-Fi file/folder push.
 - 2026-11-30: Per-item **Retry** in the transfer queue (DESIGN's APK section): a failed row gains a Retry button that re-runs only that item, updates the row subtitle and banner live, and removes itself on success. Verified live: a missing source failed, creating it and clicking Retry pushed the file and cleared the button. The terminal output pane is now exposed to assistive technology as a text box named **Output** (readable text verified).

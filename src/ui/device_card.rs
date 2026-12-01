@@ -14,6 +14,7 @@ use gtk::glib;
 
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{self, BatteryStatus, DeviceInfo, FormFactor};
+use crate::core::live_info::{self, LiveInfo};
 use crate::core::toolchain::Toolchain;
 use crate::ui::widgets::device_mockup::{DeviceMockup, TransferStatus};
 
@@ -41,6 +42,7 @@ pub struct DeviceCard {
     on_details: Rc<dyn Fn()>,
     current: Rc<RefCell<Option<Device>>>,
     generation: Rc<Cell<u64>>,
+    loading: Rc<Cell<bool>>,
 }
 
 impl DeviceCard {
@@ -165,10 +167,20 @@ impl DeviceCard {
             on_details,
             current: Rc::new(RefCell::new(None)),
             generation: Rc::new(Cell::new(0)),
+            loading: Rc::new(Cell::new(false)),
         };
 
         let on_details_for_click = Rc::clone(&card.on_details);
         details.connect_clicked(move |_| on_details_for_click());
+
+        // CR-17: refresh the live indicators while the card is on screen.
+        let timer_card = card.clone();
+        glib::timeout_add_seconds_local(5, move || {
+            if timer_card.root.is_mapped() && !timer_card.loading.get() {
+                timer_card.refresh_live();
+            }
+            glib::ControlFlow::Continue
+        });
 
         card
     }
@@ -240,6 +252,74 @@ impl DeviceCard {
         }
     }
 
+    /// Poll the changing indicators every few seconds (CR-17). The full
+    /// `start_load` still fetches the static details on selection.
+    fn refresh_live(&self) {
+        let Some(device) = self.current.borrow().clone() else {
+            return;
+        };
+        if !device.state.is_ready() || self.loading.get() {
+            return;
+        }
+        let Some(toolchain) = self.toolchain.clone() else {
+            return;
+        };
+
+        self.loading.set(true);
+        let token = self.generation.get();
+        let serial = device.serial.clone();
+        let card = self.clone();
+        glib::spawn_future_local(async move {
+            let result = gio::spawn_blocking(move || live_info::load(&toolchain, &serial)).await;
+            card.loading.set(false);
+
+            if card.generation.get() != token {
+                return;
+            }
+            let Ok(info) = result else {
+                return;
+            };
+            let Some(current) = card.current.borrow().clone() else {
+                return;
+            };
+            if !current.state.is_ready() {
+                return;
+            }
+            card.apply_live(&info);
+        });
+    }
+
+    fn apply_live(&self, info: &LiveInfo) {
+        let battery_icon = battery_icon_name(info.battery_level, info.battery_status);
+        self.battery_icon.set_icon_name(Some(battery_icon.as_str()));
+        self.battery_label.set_label(
+            &info
+                .battery_level
+                .map(|level| format!("{level}%"))
+                .unwrap_or_else(|| "—".to_owned()),
+        );
+        self.notification_label.set_label(
+            &info
+                .notification_count
+                .map(|count| count.to_string())
+                .unwrap_or_else(|| "—".to_owned()),
+        );
+        self.signal_icon
+            .set_icon_name(Some(signal_icon_name(info.signal_level)));
+        self.signal_label
+            .set_label(info.network_type.as_deref().unwrap_or("—"));
+        let (wifi_icon, wifi_text) = wifi_display(info.wifi_on, info.wifi_rssi);
+        self.wifi_icon.set_icon_name(Some(wifi_icon));
+        self.wifi_label.set_label(&wifi_text);
+        let (bluetooth_icon, bluetooth_text) = match info.bluetooth_on {
+            Some(true) => ("bluetooth-active-symbolic", gettext("On")),
+            Some(false) => ("bluetooth-disabled-symbolic", gettext("Off")),
+            None => ("bluetooth-symbolic", "—".to_owned()),
+        };
+        self.bluetooth_icon.set_icon_name(Some(bluetooth_icon));
+        self.bluetooth_label.set_label(&bluetooth_text);
+    }
+
     fn start_load(&self) {
         let Some(device) = self.current.borrow().clone() else {
             return;
@@ -304,11 +384,7 @@ impl DeviceCard {
             };
             card.bluetooth_icon.set_icon_name(Some(bluetooth_icon));
             card.bluetooth_label.set_label(&bluetooth_text);
-            let (wifi_icon, wifi_text) = match info.wifi_on {
-                Some(true) => ("network-wireless-connected-symbolic", gettext("On")),
-                Some(false) => ("network-wireless-disabled-symbolic", gettext("Off")),
-                None => ("network-wireless-symbolic", "—".to_owned()),
-            };
+            let (wifi_icon, wifi_text) = wifi_display(info.wifi_on, info.wifi_rssi);
             card.wifi_icon.set_icon_name(Some(wifi_icon));
             card.wifi_label.set_label(&wifi_text);
         });
@@ -371,6 +447,30 @@ fn signal_icon_name(level: Option<u8>) -> &'static str {
     }
 }
 
+/// Wi-Fi icon and label from the radio state and RSSI (CR-17).
+fn wifi_display(on: Option<bool>, rssi: Option<i32>) -> (&'static str, String) {
+    match on {
+        Some(false) => ("network-wireless-disabled-symbolic", gettext("Off")),
+        Some(true) => match rssi {
+            Some(rssi) => (wifi_signal_icon(rssi), format!("{rssi} dBm")),
+            None => ("network-wireless-symbolic", gettext("On")),
+        },
+        None => ("network-wireless-symbolic", "—".to_owned()),
+    }
+}
+
+fn wifi_signal_icon(rssi: i32) -> &'static str {
+    if rssi >= -60 {
+        "network-wireless-signal-excellent-symbolic"
+    } else if rssi >= -70 {
+        "network-wireless-signal-good-symbolic"
+    } else if rssi >= -80 {
+        "network-wireless-signal-ok-symbolic"
+    } else {
+        "network-wireless-signal-weak-symbolic"
+    }
+}
+
 fn connection_label(device: &Device) -> String {
     if device.is_usb() {
         gettext("USB")
@@ -397,7 +497,7 @@ fn mockup_description(form_factor: FormFactor, device: &Device) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{battery_icon_name, signal_icon_name};
+    use super::{battery_icon_name, signal_icon_name, wifi_signal_icon};
     use crate::core::device_info::BatteryStatus;
 
     #[test]
@@ -438,6 +538,22 @@ mod tests {
         assert_eq!(
             battery_icon_name(Some(66), Some(BatteryStatus::NotCharging)),
             "battery-level-60-plugged-in-symbolic"
+        );
+    }
+    #[test]
+    fn picks_wifi_icons_by_rssi() {
+        assert_eq!(
+            wifi_signal_icon(-50),
+            "network-wireless-signal-excellent-symbolic"
+        );
+        assert_eq!(
+            wifi_signal_icon(-65),
+            "network-wireless-signal-good-symbolic"
+        );
+        assert_eq!(wifi_signal_icon(-75), "network-wireless-signal-ok-symbolic");
+        assert_eq!(
+            wifi_signal_icon(-85),
+            "network-wireless-signal-weak-symbolic"
         );
     }
 }

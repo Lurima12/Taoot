@@ -73,6 +73,8 @@ pub struct DeviceInfo {
     pub bluetooth_on: Option<bool>,
     /// `settings get global wifi_on` (`null` when unknown).
     pub wifi_on: Option<bool>,
+    /// Wi-Fi RSSI in dBm from `dumpsys wifi` (`null` when unknown or off).
+    pub wifi_rssi: Option<i32>,
 }
 
 /// Query one ready device. Runs blocking adb calls, so never call it on the
@@ -91,6 +93,7 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
         telephony,
         bluetooth,
         wifi,
+        wifi_dump,
     ) = std::thread::scope(|scope| {
         let props = scope.spawn(|| shell(toolchain, serial, &["getprop"]));
         let size = scope.spawn(|| shell(toolchain, serial, &["wm", "size"]));
@@ -119,6 +122,7 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
         });
         let wifi =
             scope.spawn(|| shell(toolchain, serial, &["settings", "get", "global", "wifi_on"]));
+        let wifi_dump = scope.spawn(|| shell(toolchain, serial, &["dumpsys", "wifi"]));
 
         (
             join(props),
@@ -133,6 +137,7 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
             join(telephony),
             join(bluetooth),
             join(wifi),
+            join(wifi_dump),
         )
     });
 
@@ -164,6 +169,7 @@ pub fn load(toolchain: &Toolchain, serial: &str) -> DeviceInfo {
         network_type: parse_network_type(&props, &telephony),
         bluetooth_on: parse_switch_setting(&bluetooth),
         wifi_on: parse_switch_setting(&wifi),
+        wifi_rssi: parse_wifi_rssi(&wifi_dump),
     }
 }
 
@@ -173,7 +179,7 @@ fn join(handle: std::thread::ScopedJoinHandle<'_, String>) -> String {
 
 /// Run `adb -s <serial> shell <args…>` and return stdout. A failing command
 /// yields an empty string so its fields fall back to "Unavailable".
-fn shell(toolchain: &Toolchain, serial: &str, args: &[&str]) -> String {
+pub(crate) fn shell(toolchain: &Toolchain, serial: &str, args: &[&str]) -> String {
     let mut command = Command::new(&toolchain.adb);
     command
         .arg("-s")
@@ -272,7 +278,7 @@ fn parse_wm_density(output: &str) -> Option<u32> {
 
 /// Battery level (percent), status and temperature in °C. Android reports the
 /// temperature in tenths of a degree.
-fn parse_battery(output: &str) -> (Option<u8>, Option<BatteryStatus>, Option<f32>) {
+pub(crate) fn parse_battery(output: &str) -> (Option<u8>, Option<BatteryStatus>, Option<f32>) {
     let mut level = None;
     let mut status = None;
     let mut temperature = None;
@@ -394,7 +400,7 @@ pub(crate) fn parse_ip_address(output: &str) -> Option<String> {
 /// (`user|package|id|tag|uid` per line, fast); falls back to counting
 /// `NotificationRecord(...)` lines in `dumpsys notification`. A missing header
 /// or no pipe-separated lines means the query failed (unknown).
-fn parse_notification_count(output: &str) -> Option<u32> {
+pub(crate) fn parse_notification_count(output: &str) -> Option<u32> {
     if output.contains("Notification List:") {
         let count = output
             .lines()
@@ -424,7 +430,7 @@ fn parse_notification_count(output: &str) -> Option<u32> {
 /// Signal bars 0..4. `gsm.signal.strength` is not present on every vendor, so
 /// fall back to the highest `level=` on the first `mSignalStrength` line of
 /// `dumpsys telephony.registry` (the main phone).
-fn parse_signal_level(props: &HashMap<String, String>, telephony: &str) -> Option<u8> {
+pub(crate) fn parse_signal_level(props: &HashMap<String, String>, telephony: &str) -> Option<u8> {
     if let Some(level) = props
         .get("gsm.signal.strength")
         .and_then(|value| value.trim().parse::<u8>().ok())
@@ -448,7 +454,10 @@ fn parse_signal_level(props: &HashMap<String, String>, telephony: &str) -> Optio
 
 /// Coarse mobile generation from `gsm.network.type` (first active SIM). A
 /// connected NR state in the main service state upgrades LTE to 5G (NSA).
-fn parse_network_type(props: &HashMap<String, String>, telephony: &str) -> Option<String> {
+pub(crate) fn parse_network_type(
+    props: &HashMap<String, String>,
+    telephony: &str,
+) -> Option<String> {
     let raw = props.get("gsm.network.type")?;
     let technology = raw
         .split(',')
@@ -476,12 +485,29 @@ fn parse_network_type(props: &HashMap<String, String>, telephony: &str) -> Optio
 }
 
 /// `settings get global <switch>` is `1`/`0`, or `null` when unknown.
-fn parse_switch_setting(output: &str) -> Option<bool> {
+pub(crate) fn parse_switch_setting(output: &str) -> Option<bool> {
     match output.trim() {
         "1" => Some(true),
         "0" => Some(false),
         _ => None,
     }
+}
+
+/// First `RSSI` value in `dumpsys wifi` (`RSSI: -55`, `RSSI=-55`, ...).
+pub(crate) fn parse_wifi_rssi(output: &str) -> Option<i32> {
+    for line in output.lines() {
+        if let Some(index) = line.find("RSSI") {
+            let rest = line[index + 4..].trim_start_matches([':', '=', ' ']);
+            let digits: String = rest
+                .chars()
+                .take_while(|c| c.is_ascii_digit() || *c == '-')
+                .collect();
+            if let Ok(rssi) = digits.parse::<i32>() {
+                return Some(rssi);
+            }
+        }
+    }
+    None
 }
 
 /// A tablet reports `tablet` in `ro.build.characteristics`, otherwise the
@@ -690,5 +716,14 @@ Current Notification Manager state:
         assert_eq!(parse_switch_setting("0\n"), Some(false));
         assert_eq!(parse_switch_setting("null"), None);
         assert_eq!(parse_switch_setting(""), None);
+    }
+    #[test]
+    fn parses_wifi_rssi() {
+        assert_eq!(
+            parse_wifi_rssi("mWifiInfo SSID: Home, RSSI: -55, Link speed: 433Mbps"),
+            Some(-55)
+        );
+        assert_eq!(parse_wifi_rssi("RSSI=-72"), Some(-72));
+        assert_eq!(parse_wifi_rssi("Wifi is disabled"), None);
     }
 }

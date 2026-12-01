@@ -25,6 +25,7 @@
 | R12 | Several devices listed; one selected; one phone and one mirroring session at a time | stated |
 | R13 | Sidebar and each info group collapsible; state remembered | stated |
 | R14 | Transfer files and folders to the phone by drag and drop (not only APK installs) | stated (CR-11) |
+| R15 | All-in-one companion without the GSConnect extension: real-time battery/signal/notifications, notifications, messages, clipboard manager, telephony, commands, remote input via a KDE Connect link | stated + approved prototype |
 
 ## Key features (must exist in v1)
 | ID | Feature | Reqs | Milestone |
@@ -41,14 +42,16 @@
 | F10 | Native GNOME UX: adaptive layout, light/dark, shortcuts (Ctrl+N, Ctrl+Return, F9), toasts, About | R1 | M0, M9 |
 | F11 | Flatpak: scrcpy + adb provisioned, least-privilege sandbox, `.flatpak` bundle | R9 | M0-M1, M9 |
 | F12 | Drag and drop: APK install plus file/folder push to the phone, queued with results | R8, R14 | M7 |
+| F13 | Phone tab: live overview cards + Notifications, Messages, Clipboard Manager, Telephony pages | R15 | M11 |
+| F14 | Companion link: KDE Connect discovery/pairing/plugins; Ring in the sidebar; Commands, Remote input and Plugins & Advanced dialogs | R15 | M11 |
 
 Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous mirroring sessions, embedded video, split APK/XAPK, quick-toggle bar, screenshots, Windows/macOS, rooting, file/package manager, Flathub submission, telemetry.
 
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
 - **Sidebar device popover** (CR-15, supersedes the header menu of CR-1): a flat menu button at the top of the sidebar, above the mockup, shows the selected device's name (or "No device") and opens a popover with the live device list (ready/unauthorized/offline) and "Add device...". Several devices can be listed; one is selected at a time. The selected device's name is no longer printed below the mockup.
-- **Left sidebar** (collapsible): the device popover (CR-15) above the mockup, the mockup, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), a [Details] button, and two bottom shortcuts: **Send files** and **Install APKs** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). The device name is not repeated under the mockup. The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
-- **Content:** `AdwViewSwitcher` pages Mirror, Terminal, Logs. Primary menu [Menu] in the header bar: Shortcuts (S7), Toolchain (S6), About Tumbu.
+- **Left sidebar** (collapsible): the device popover (CR-15) above the mockup, the mockup, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), a [Ring] button above [Details], and two bottom shortcuts: **Send files** and **Install APKs** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). The device name is not repeated under the mockup. The seven info groups live in the **Device details** dialog (CR-5), opened from [Details]. Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
+- **Content:** `AdwViewSwitcher` pages Mirror, Phone, Terminal, Logs. Primary menu [Menu] in the header bar: Shortcuts (S7), Toolchain (S6), Commands…, Remote input…, Plugins & Advanced…, About Tumbu; the last three open dialogs (CR-18).
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
@@ -112,7 +115,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 | S7 | Shortcuts | Menu → Shortcuts: reference for scrcpy keys and mouse gestures while mirroring (MOD is left Alt/Super by default); copied from the bundled 5.0 help |
 
 ### S2 Device card + info (R4, R5, R13)
-- **Sidebar card:** the device popover (CR-15) above the mockup, the mockup (larger, centred vertically and horizontally), three short indicator rows (battery icon + percentage and USB/Wi-Fi link; Wi-Fi radio on/off and cellular signal icon + 4G/5G; Bluetooth on/off and notification bell + active count) and a [Details] button. The device name is not repeated under the mockup. Nothing else (CR-5..CR-9, CR-15).
+- **Sidebar card:** the device popover (CR-15) above the mockup, the mockup (larger, centred vertically and horizontally), three short indicator rows (battery icon + percentage and USB/Wi-Fi link; Wi-Fi RSSI in dBm with a strength icon or Off, and cellular signal icon + 4G/5G; Bluetooth on/off and notification bell + active count) and a [Details] button. The device name is not repeated under the mockup. Indicators refresh every 5 s from `core/live_info.rs` while the card is mapped (CR-17); the companion link replaces the source when available. Nothing else (CR-5..CR-9, CR-15, CR-17).
 - **Transfer status (CR-16):** while a transfer runs the mockup screen switches to an animated phase page - sending files, installing an APK, working/loading, success, failure, or finished - and a [Show transfers] button appears under the mockup to reopen the queue for details and Retry.
 - **Mockup**: brand-free illustration; no screenshot, no live image, but it animates for transfer status (CR-16). Variant by form factor: **Phone** or **Tablet** (wider, thinner bezel); unknown -> Phone. Always portrait in v1. Detection: `ro.build.characteristics` contains `tablet`, else smallest screen width (`wm size` + `wm density`) >= 600 dp (approx; verify on real devices).
 - **Device details dialog** (opened from [Details]): one `AdwExpanderRow` per group, each row copyable: Device (name, model, manufacturer, serial) · System (Android version, API level, build, security patch) · Display (resolution, density, refresh rate) · Hardware (CPU ABI, RAM) · Battery (level, charging, temperature) · Storage (used/total) · Network (connection, IP). Device starts expanded. [Refresh] reloads info; expansion state is saved.
@@ -137,6 +140,32 @@ Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config
 - Mixed drops are allowed: APKs install, everything else copies. No device -> toast "Connect a phone first".
 - **Start closes the dialog (CR-16):** pressing Start dismisses the Transfers dialog at once; the sidebar mockup's screen then shows an animated illustration for the phase - file transfer, APK install, working/loading, success or failure - and a finished illustration when the queue drains. A compact status control under the mockup reopens the queue for details and Retry.
 
+## Companion (M11, approved prototype)
+
+R15, F13, F14. GSConnect is not required: Tumbu implements the KDE Connect protocol over the LAN (CR-19) and falls back to adb polling for indicators when the link is absent.
+
+### Navigation
+- Main tabs: Mirror · Phone · Terminal · Logs.
+- Hamburger menu: Shortcuts, Toolchain, **Commands…**, **Remote input…**, **Plugins & Advanced…**, About Tumbu. The last three are dialogs.
+- Sidebar: device popover, mockup, live indicators, **Ring** above **Details**, Send files/Install APKs. Ring is disabled without the link/ping plugin.
+- Connection status is one line: `My phone · USB · Linked`; only `Link lost` is surfaced as a problem (Opsi B).
+
+### Phone tab
+- Overview cards (2 columns wide, 1 narrow): Battery (level + charging), Connection (Wi-Fi SSID/RSSI bars, LTE/dBm bars), Notifications (count + latest), Clipboard (sync toggle + preview), Messages, Calls (state + mute when ringing).
+- Pages pushed from the cards: Notifications (dismiss, clear all), Messages (threads + send), Clipboard Manager (history, copy/send/pin/delete/clear), Telephony (call state, mute).
+- Clipboard Manager is a Tumbu-local history of synced items and what you send from here; GNOME Wayland does not let a normal app capture clipboard from other apps in the background.
+- Telephony reports call state and mutes the ringer; it does not answer or hang up.
+
+### Dialogs
+- **Commands**: commands configured on the phone (run) and commands offered by this computer (add/delete/run). Commands run silently; destructive ones ask first.
+- **Remote input**: enable switch, permission flow (RemoteDesktop portal on Wayland), status, instructions. The phone controls this computer as a trackpad/keyboard.
+- **Plugins & Advanced**: plugin toggles (Battery, Connectivity, Notifications, Clipboard, Telephony, Commands, Find phone, SMS, Remote input) + device identity (name, ID, port, certificate) + copy fingerprint/reconnect/unpair. Turning a plugin off stops its data/actions and capability, not just the UI.
+
+### Rules
+- A feature entry always opens its own page/dialog; a plugin-off state is shown inside it. Do not redirect to Plugins & Advanced (prototype bug).
+- Indicators use the companion link when present; otherwise adb polling (CR-17). Battery/connectivity fall back to adb; features with no adb path are disabled with a reason.
+- Wayland clipboard and remote input need portal-based access; the user consents once.
+
 ## States and edge cases
 | State | Behaviour |
 | --- | --- |
@@ -145,6 +174,9 @@ Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config
 | Option needs a sandbox permission (v4l2 sink; OTG if USB access proves insufficient) | Option stays visible, flagged; `AdwBanner`/dialog explains and shows a copyable `flatpak override --user --device=all io.github.Lurima12.Tumbu`, then "restart the app". The app never changes permissions itself |
 | Wireless IP/port changed | "Reconnect" in row menu; saved devices keep the name only, never the pairing code |
 | scrcpy exit non-zero / install fails / adb server clash | Toast + Logs entry: exit code or adb's reason verbatim; clash gets its own message (K1, D7) |
+| Plugin switched off | Its capability is not advertised, packets are ignored, background pollers/sessions stop, and its entry shows "plugin off" with a reason; never fake data |
+| Companion link disconnected | Indicators fall back to adb where possible; link-only features are disabled with "Link companion"; the status line shows "Link lost" only when a link existed |
+| Wayland clipboard / remote input | Clipboard history is Tumbu-local and captures only synced items + manual sends; remote input uses the RemoteDesktop portal and needs a one-time user consent |
 
 ## Accessibility and copy
 Full keyboard navigation (sidebar toggle included); labels on icon-only buttons; mockup has an accessible description (form factor, model, connection); no meaning by colour alone. Copy is English only, gettext-wrapped (`po/`).
