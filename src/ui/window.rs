@@ -12,10 +12,14 @@ use gtk::glib;
 
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
+use crate::core::commands::Commands;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
-use crate::ui::dialogs::{add_device, device_details, plugins, shortcuts, transfers};
+use crate::ui::dialogs::{
+    add_device, commands as commands_dialog, device_details, plugins, remote_input, shortcuts,
+    transfers,
+};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::phone::PhonePage;
@@ -42,6 +46,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let state = SharedState::new();
     let info = Rc::clone(&state.info);
     let plugins = Rc::clone(&state.plugins);
+    let commands: Rc<RefCell<Commands>> = Rc::new(RefCell::new(Commands::load()));
     let (session, session_receiver) = Session::new();
     let toast = adw::ToastOverlay::new();
 
@@ -340,6 +345,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("Shortcuts")), Some("app.shortcuts"));
     menu.append(Some(&gettext("Toolchain")), Some("app.toolchain"));
+    menu.append(Some(&gettext("Commands…")), Some("app.commands"));
+    menu.append(Some(&gettext("Remote input…")), Some("app.remote-input"));
     menu.append(Some(&gettext("Plugins & Advanced…")), Some("app.plugins"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
 
@@ -352,6 +359,43 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     });
     if app.lookup_action("shortcuts").is_none() {
         app.add_action(&shortcuts_action);
+    }
+
+    let commands_action = gio::SimpleAction::new("commands", None);
+    {
+        let window = window.downgrade();
+        let commands = Rc::clone(&commands);
+        commands_action.connect_activate(move |_, _| {
+            if let Some(window) = window.upgrade() {
+                commands_dialog::present(&window, Rc::clone(&commands));
+            }
+        });
+    }
+    if app.lookup_action("commands").is_none() {
+        app.add_action(&commands_action);
+    }
+
+    let remote_action = gio::SimpleAction::new("remote-input", None);
+    {
+        let window = window.downgrade();
+        let plugins = Rc::clone(&plugins);
+        let sidebar = sidebar.clone();
+        let phone = phone.clone();
+        remote_action.connect_activate(move |_, _| {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let sidebar = sidebar.clone();
+            let phone = phone.clone();
+            let on_changed: Rc<dyn Fn()> = Rc::new(move || {
+                sidebar.refresh_plugins();
+                phone.refresh();
+            });
+            remote_input::present(&window, Rc::clone(&plugins), on_changed);
+        });
+    }
+    if app.lookup_action("remote-input").is_none() {
+        app.add_action(&remote_action);
     }
 
     let plugins_action = gio::SimpleAction::new("plugins", None);
