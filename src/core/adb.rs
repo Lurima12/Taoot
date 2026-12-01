@@ -181,6 +181,12 @@ pub fn watch(toolchain: Toolchain, sender: Sender<DeviceEvent>) -> Monitor {
 
             let outcome = stream(&toolchain, &child, &sender, &mut last);
 
+            // The next `track-devices` process starts from scratch, so the
+            // current list must be sent again even if it is unchanged.
+            // Otherwise a recovered device would leave the window on the
+            // "discovery failed" page.
+            last = None;
+
             if stop.load(Ordering::Relaxed) || sender.is_closed() {
                 break;
             }

@@ -121,12 +121,33 @@ impl Toolchain {
     ///
     /// scrcpy reads `ADB` and `SCRCPY_SERVER_PATH`; both scrcpy and adb read
     /// `ANDROID_ADB_SERVER_PORT`.
+    ///
+    /// `HOME` is redirected to a private, writable directory because adb keeps
+    /// its RSA key in `$HOME/.android/adbkey`. Flatpak hides the real home from
+    /// the sandbox, so without this adb could not persist the key and every
+    /// server start generated a new one, asking the phone to authorise it
+    /// again. The key lives under the app's data directory and is never
+    /// committed.
     pub fn configure(&self, command: &mut Command) {
         command
             .env("ADB", &self.adb)
             .env("SCRCPY_SERVER_PATH", &self.server)
             .env("ANDROID_ADB_SERVER_PORT", ADB_SERVER_PORT.to_string());
+
+        let home = adb_home();
+        let _ = std::fs::create_dir_all(&home);
+        command.env("HOME", home);
     }
+}
+
+/// Private home for adb, so its RSA key survives server restarts.
+///
+/// Flatpak gives the app a writable data directory but hides the real home,
+/// which is where adb would otherwise keep `~/.android/adbkey`.
+fn adb_home() -> PathBuf {
+    glib::user_data_dir()
+        .join(crate::config::APP_ID)
+        .join("adb-home")
 }
 
 fn find_in_path(name: &str) -> Option<PathBuf> {
