@@ -284,8 +284,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     header.set_title_widget(Some(&title_stack));
 
     let menu = gio::Menu::new();
-    menu.append(Some(&gettext("Shortcuts…")), Some("app.shortcuts"));
-    menu.append(Some(&gettext("Toolchain…")), Some("app.toolchain"));
+    menu.append(Some(&gettext("Shortcuts")), Some("app.shortcuts"));
+    menu.append(Some(&gettext("Toolchain")), Some("app.toolchain"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
 
     let shortcuts_action = gio::SimpleAction::new("shortcuts", None);

@@ -47,6 +47,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Changed
+- 2026-12-01: Action labels no longer end with an ellipsis: the header menu shows Shortcuts and Toolchain, and the sidebar buttons show Send files and Install APKs; DESIGN updated to match.
 - 2026-11-30: CR-6: the sidebar card now shows battery (icon + %), connection and active-notification indicators; the mockup is larger (132×272 phone, 180×240 tablet) and centred vertically/horizontally. The "Device details" row was removed from the header menu because it did not activate; the sidebar Details button remains.
 - 2026-11-30: CR-7: the sidebar also shows a cellular signal-strength icon and the network generation (4G/5G, with 3G/2G fallbacks) from `gsm.network.type` and `dumpsys telephony.registry`.
 - 2026-11-30: CR-8: the sidebar shows whether Bluetooth is on or off (`settings get global bluetooth_on`).

@@ -54,9 +54,9 @@ impl Sidebar {
         actions.set_margin_start(12);
         actions.set_margin_end(12);
 
-        let send = gtk::Button::with_label(&gettext("Send files…"));
+        let send = gtk::Button::with_label(&gettext("Send files"));
         send.add_css_class("flat");
-        let install = gtk::Button::with_label(&gettext("Install APKs…"));
+        let install = gtk::Button::with_label(&gettext("Install APKs"));
         install.add_css_class("flat");
 
         send.connect_clicked({
