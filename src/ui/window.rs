@@ -450,6 +450,24 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window.add_action(&toggle_sidebar);
     app.set_accels_for_action("win.toggle-sidebar", &["F9"]);
 
+    // Opening the link page from a notification or a script must land on the
+    // page itself, not on whatever tab happened to be visible.
+    let open_link = gio::SimpleAction::new("open-link", None);
+    {
+        let stack = stack.clone();
+        let view_stack = view_stack.clone();
+        let phone = phone.clone();
+        open_link.connect_activate(move |_, _| {
+            // The link page works before adb sees a phone, so leave the
+            // connection placeholder for the Phone tab.
+            stack.set_visible_child_name("main");
+            view_stack.set_visible_child_name("phone");
+            phone.show_link();
+        });
+    }
+    window.add_action(&open_link);
+    app.set_accels_for_action("win.open-link", &["<Control><Shift>L"]);
+
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&split));

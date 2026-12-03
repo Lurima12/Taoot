@@ -17,9 +17,9 @@ use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
-use crate::core::kdeconnect::discovery::{Discovery, DiscoveryEvent};
-use crate::core::kdeconnect::identity::{Peer, UDP_PORT};
-use crate::core::kdeconnect::store::LinkSettings;
+use crate::core::kdeconnect::identity::Peer;
+use crate::core::kdeconnect::link::{Link, LinkEvent};
+use crate::core::kdeconnect::trust::TrustedDevice;
 use crate::core::live_info::LiveInfo;
 use crate::core::plugins::{Plugin, Plugins};
 use crate::ui::state::SharedState;
@@ -40,8 +40,9 @@ pub struct PhonePage {
     cell_value: gtk::Label,
     notif_value: gtk::Label,
     notif_page_count: gtk::Label,
-    /// Kept for the lifetime of the page: dropping it stops discovery.
-    _discovery: Rc<Discovery>,
+    /// Kept for the lifetime of the page: dropping it stops discovery and the
+    /// TCP listener.
+    _link: Option<Rc<Link>>,
     pages: Rc<Vec<SubPage>>,
 }
 
@@ -247,6 +248,21 @@ impl PhonePage {
             "The companion link gives real-time battery, signal, notifications and messages without the GSConnect extension. adb still handles mirroring and file transfer.",
         )));
 
+        let link_page_status = status_label(&gettext("Starting…"));
+        link_body.append(&link_page_status);
+
+        let (paired_card, paired_body) = card(&gettext("Paired devices"));
+        let paired_empty = status_label(&gettext(
+            "No paired phones. Pair one below to share notifications, messages and the clipboard.",
+        ));
+        let paired_list = gtk::ListBox::new();
+        paired_list.set_selection_mode(gtk::SelectionMode::None);
+        paired_list.add_css_class("boxed-list");
+        paired_body.append(&paired_empty);
+        paired_body.append(&paired_list);
+        paired_card.set_visible(false);
+        link_body.append(&paired_card);
+
         let (devices_card, devices_body) = card(&gettext("Devices on your network"));
         let link_empty = status_label(&gettext(
             "No phones found yet. Open KDE Connect on the phone and keep both devices on the same Wi-Fi.",
@@ -264,60 +280,170 @@ impl PhonePage {
         devices_body.append(&link_scan);
         link_body.append(&devices_card);
 
-        let link_page_status = status_label(&gettext("Searching…"));
-        link_body.append(&link_page_status);
         link_body.append(&status_label(&gettext(
             "Pairing uses the phone's KDE Connect app over an encrypted connection; it is separate from adb wireless debugging.",
         )));
 
-        let link_peers: Rc<RefCell<Vec<Peer>>> = Rc::new(RefCell::new(Vec::new()));
-        let (link_sender, link_receiver) = async_channel::unbounded::<DiscoveryEvent>();
-        let settings = LinkSettings::load();
-        // Until the TLS server binds its own port, announcements carry KDE's
-        // default; the phone only needs it to call back for pairing.
-        let discovery = Rc::new(Discovery::start(settings.identity(), UDP_PORT, link_sender));
+        let (link_sender, link_receiver) = async_channel::unbounded::<LinkEvent>();
+        let (link, start_error) = match Link::start(link_sender) {
+            Ok(link) => (Some(Rc::new(link)), None),
+            Err(error) => (None, Some(error)),
+        };
+
+        let trusted: Rc<RefCell<Vec<TrustedDevice>>> = Rc::new(RefCell::new(
+            link.as_ref().map(|link| link.trusted()).unwrap_or_default(),
+        ));
+        let connected: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+        let peers: Rc<RefCell<Vec<Peer>>> = Rc::new(RefCell::new(Vec::new()));
+
+        rebuild_link_page(
+            &link_page_status,
+            &link_list,
+            &link_empty,
+            &paired_card,
+            &paired_list,
+            &paired_empty,
+            &trusted.borrow(),
+            &connected.borrow(),
+            &peers.borrow(),
+            link.as_ref(),
+            None,
+        );
+        link_banner.set_revealed(trusted.borrow().is_empty());
+
+        if let Some(error) = start_error {
+            link_page_status.set_label(&format!("{}: {error}", gettext("Link unavailable")));
+            link_scan.set_sensitive(false);
+            for widget in [&link_list, &paired_list] {
+                widget.set_sensitive(false);
+            }
+        }
+
         link_scan.connect_clicked({
-            let discovery = Rc::clone(&discovery);
+            let link = link.clone();
             let status = link_page_status.clone();
             move |_| {
-                discovery.scan_now();
-                status.set_label(&gettext("Scanning…"));
+                if let Some(link) = &link {
+                    link.scan_now();
+                    status.set_label(&gettext("Scanning…"));
+                }
             }
         });
 
         {
-            let peers = Rc::clone(&link_peers);
+            let peers = Rc::clone(&peers);
+            let trusted = Rc::clone(&trusted);
+            let connected = Rc::clone(&connected);
             let list = link_list.clone();
             let empty = link_empty.clone();
+            let paired_card = paired_card.clone();
+            let paired_list = paired_list.clone();
+            let paired_empty = paired_empty.clone();
             let status = link_page_status.clone();
-            let host_name = settings.device_name.clone();
+            let notice: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+            let open_requests: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+            let banner = banner.clone();
+            let link = link.clone();
+            let host_name = link
+                .as_ref()
+                .map(|link| link.device_name().to_owned())
+                .unwrap_or_default();
+            let window_root = root.clone();
+
             glib::spawn_future_local(async move {
                 while let Ok(event) = link_receiver.recv().await {
                     match event {
-                        DiscoveryEvent::Peer(peer) => {
+                        LinkEvent::Peer(peer) => {
                             // GSConnect announces this computer with the same
                             // host name; a phone is what the page lists.
                             if peer.identity.device_name == host_name {
                                 continue;
                             }
 
-                            let mut peers = peers.borrow_mut();
-                            match peers
+                            let mut known = peers.borrow_mut();
+                            match known
                                 .iter_mut()
-                                .find(|known| known.identity.device_id == peer.identity.device_id)
+                                .find(|other| other.identity.device_id == peer.identity.device_id)
                             {
-                                Some(known) => *known = peer,
-                                None => peers.push(peer),
+                                Some(other) => *other = peer,
+                                None => known.push(peer),
                             }
-                            rebuild_link_list(&list, &empty, &status, &peers);
+                            drop(known);
                         }
-                        DiscoveryEvent::Unavailable(error) => {
-                            status.set_label(&format!(
-                                "{}: {error}",
-                                gettext("Discovery unavailable")
-                            ));
+                        LinkEvent::Pairing { device_name } => {
+                            *notice.borrow_mut() =
+                                Some(format!("{} {device_name}", gettext("Waiting for")));
+                        }
+                        LinkEvent::PairRequest {
+                            device_id,
+                            device_name,
+                            fingerprint,
+                            verification_key,
+                        } => {
+                            show_pair_request(
+                                &window_root,
+                                &link,
+                                &notice,
+                                &open_requests,
+                                PairRequest {
+                                    device_id,
+                                    device_name,
+                                    fingerprint,
+                                    verification_key,
+                                },
+                            );
+                        }
+                        LinkEvent::Paired { device } => {
+                            let mut known = trusted.borrow_mut();
+                            match known.iter_mut().find(|other| other.id == device.id) {
+                                Some(other) => *other = device,
+                                None => known.push(device),
+                            }
+                            drop(known);
+                            *notice.borrow_mut() = None;
+                            paired_card.set_visible(true);
+                            banner.set_revealed(false);
+                        }
+                        LinkEvent::Connected { device_id } => {
+                            let mut ids = connected.borrow_mut();
+                            if !ids.contains(&device_id) {
+                                ids.push(device_id);
+                            }
+                            drop(ids);
+                            *notice.borrow_mut() = None;
+                        }
+                        LinkEvent::Disconnected { device_id } => {
+                            connected.borrow_mut().retain(|id| *id != device_id);
+                        }
+                        LinkEvent::Unpaired { device_id } => {
+                            trusted.borrow_mut().retain(|device| device.id != device_id);
+                            connected.borrow_mut().retain(|id| *id != device_id);
+                            *notice.borrow_mut() = None;
+                            banner.set_revealed(trusted.borrow().is_empty());
+                        }
+                        LinkEvent::PairFailed { message } => {
+                            *notice.borrow_mut() =
+                                Some(format!("{}: {message}", gettext("Pairing failed")));
+                        }
+                        LinkEvent::Unavailable(error) => {
+                            *notice.borrow_mut() =
+                                Some(format!("{}: {error}", gettext("Link unavailable")));
                         }
                     }
+
+                    rebuild_link_page(
+                        &status,
+                        &list,
+                        &empty,
+                        &paired_card,
+                        &paired_list,
+                        &paired_empty,
+                        &trusted.borrow(),
+                        &connected.borrow(),
+                        &peers.borrow(),
+                        link.as_ref(),
+                        notice.borrow().as_deref(),
+                    );
                 }
             });
         }
@@ -367,13 +493,21 @@ impl PhonePage {
             cell_value,
             notif_value,
             notif_page_count,
-            _discovery: discovery,
+            _link: link,
             pages,
         }
     }
 
     pub fn widget(&self) -> &gtk::Stack {
         &self.root
+    }
+
+    /// Open the companion link page from outside the tab, for example from a
+    /// pairing notification. The page works without adb, so it is shown even
+    /// when no phone is selected.
+    pub fn show_link(&self) {
+        self.root.set_visible_child_name("content");
+        self.views.set_visible_child_name("link");
     }
 
     /// Re-read the shared live state; called on selection, on every poll and
@@ -383,10 +517,18 @@ impl PhonePage {
         let ready = device
             .as_ref()
             .is_some_and(|device| device.state == DeviceState::Ready);
-        self.root
-            .set_visible_child_name(if ready { "content" } else { "placeholder" });
+        let on_link = self.views.visible_child_name().as_deref() == Some("link");
+        self.root.set_visible_child_name(if ready || on_link {
+            "content"
+        } else {
+            "placeholder"
+        });
         if !ready {
-            self.views.set_visible_child_name("overview");
+            // The companion link page does not need adb; leave it open if the
+            // user is pairing while no phone is selected.
+            if !on_link {
+                self.views.set_visible_child_name("overview");
+            }
             return;
         }
 
@@ -530,22 +672,228 @@ fn sub_page(views: &gtk::Stack, name: &str, title: &str) -> (adw::Banner, gtk::B
     (banner, body)
 }
 
-/// Replace the discovered devices; rows are plain, because pairing comes
-/// later and a button that cannot pair yet would be a lie.
-fn rebuild_link_list(list: &gtk::ListBox, empty: &gtk::Label, status: &gtk::Label, peers: &[Peer]) {
+/// A pairing request from the phone, shown before anything is pinned.
+struct PairRequest {
+    device_id: String,
+    device_name: String,
+    fingerprint: String,
+    verification_key: String,
+}
+
+/// Show KDE Connect's confirmation: the short key must match the phone's.
+fn show_pair_request(
+    root: &gtk::Stack,
+    link: &Option<Rc<Link>>,
+    notice: &Rc<RefCell<Option<String>>>,
+    open_requests: &Rc<RefCell<Vec<String>>>,
+    request: PairRequest,
+) {
+    if open_requests.borrow().contains(&request.device_id) {
+        return;
+    }
+    open_requests.borrow_mut().push(request.device_id.clone());
+
+    let key = if request.verification_key.is_empty() {
+        gettext("The phone did not send a verification key.")
+    } else {
+        request.verification_key.clone()
+    };
+    let body = format!(
+        "{}\n\n{}\n\n{}\n{}",
+        gettext("Make sure this key matches the one shown on the phone:"),
+        key,
+        gettext("Certificate fingerprint:"),
+        request.fingerprint
+    );
+
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("{} {}", gettext("Pair with"), request.device_name))
+        .body(body)
+        .build();
+    dialog.add_response("reject", &gettext("Reject"));
+    dialog.add_response("accept", &gettext("Accept"));
+    dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("reject"));
+    dialog.set_close_response("reject");
+
+    *notice.borrow_mut() = Some(format!(
+        "{} {}",
+        gettext("Pairing request from"),
+        request.device_name
+    ));
+
+    dialog.connect_response(None, {
+        let link = link.clone();
+        let device_id = request.device_id.clone();
+        let device_name = request.device_name.clone();
+        let open_requests = Rc::clone(open_requests);
+        let notice = Rc::clone(notice);
+        move |_, response| {
+            open_requests.borrow_mut().retain(|id| *id != device_id);
+            if let Some(link) = &link {
+                if response == "accept" {
+                    link.accept(&device_id);
+                    *notice.borrow_mut() =
+                        Some(format!("{} {device_name}", gettext("Pairing with")));
+                } else {
+                    link.reject(&device_id);
+                    *notice.borrow_mut() =
+                        Some(format!("{}{device_name}", gettext("Pairing rejected for ")));
+                }
+            }
+        }
+    });
+
+    let parent = root
+        .root()
+        .and_then(|root| root.downcast::<gtk::Window>().ok());
+    dialog.present(parent.as_ref());
+}
+
+/// Refresh the page status and both lists from the current link state.
+#[allow(clippy::too_many_arguments)]
+fn rebuild_link_page(
+    status: &gtk::Label,
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    paired_card: &gtk::Box,
+    paired_list: &gtk::ListBox,
+    paired_empty: &gtk::Label,
+    trusted: &[TrustedDevice],
+    connected: &[String],
+    peers: &[Peer],
+    link: Option<&Rc<Link>>,
+    notice: Option<&str>,
+) {
+    let text = if let Some(notice) = notice {
+        notice.to_owned()
+    } else if link.is_none() {
+        gettext("Link unavailable.")
+    } else if let Some(device) = trusted.iter().find(|device| connected.contains(&device.id)) {
+        format!("{}{}", gettext("Connected to "), device.name)
+    } else if let Some(device) = trusted.first() {
+        format!(
+            "{}{} {}",
+            gettext("Paired with "),
+            device.name,
+            gettext("- waiting for the phone")
+        )
+    } else {
+        gettext("Not paired. Pair a phone from the list below.")
+    };
+    status.set_label(&text);
+
+    rebuild_link_lists(
+        list,
+        empty,
+        paired_card,
+        paired_list,
+        paired_empty,
+        trusted,
+        connected,
+        peers,
+        link,
+    );
+}
+
+/// Replace the paired and discovered rows. Paired phones move to the first
+/// card and are no longer offered for pairing again.
+#[allow(clippy::too_many_arguments)]
+fn rebuild_link_lists(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    paired_card: &gtk::Box,
+    paired_list: &gtk::ListBox,
+    paired_empty: &gtk::Label,
+    trusted: &[TrustedDevice],
+    connected: &[String],
+    peers: &[Peer],
+    link: Option<&Rc<Link>>,
+) {
     while let Some(row) = list.row_at_index(0) {
         list.remove(&row);
     }
+    while let Some(row) = paired_list.row_at_index(0) {
+        paired_list.remove(&row);
+    }
 
-    empty.set_visible(peers.is_empty());
-    status.set_label(&format!("{}: {}", gettext("Devices found"), peers.len()));
+    paired_card.set_visible(!trusted.is_empty());
+    paired_empty.set_visible(trusted.is_empty());
 
-    for peer in peers {
+    for device in trusted {
+        let online = connected.contains(&device.id);
+        let row = adw::ActionRow::builder()
+            .title(device.name.as_str())
+            .subtitle(format!(
+                "{} · {} {}",
+                if online {
+                    gettext("Connected")
+                } else {
+                    gettext("Offline")
+                },
+                gettext("protocol"),
+                device.protocol_version
+            ))
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name(if online {
+            "network-wireless-signal-excellent-symbolic"
+        } else {
+            "network-offline-symbolic"
+        }));
+
+        let unpair = gtk::Button::with_label(&gettext("Unpair"));
+        unpair.add_css_class("flat");
+        unpair.set_valign(gtk::Align::Center);
+        unpair.set_tooltip_text(Some(&gettext(
+            "Forget this phone and remove its certificate",
+        )));
+        unpair.connect_clicked({
+            let link = link.cloned();
+            let device_id = device.id.clone();
+            move |_| {
+                if let Some(link) = &link {
+                    link.unpair(&device_id);
+                }
+            }
+        });
+        row.add_suffix(&unpair);
+        paired_list.append(&row);
+    }
+
+    let unpaired: Vec<&Peer> = peers
+        .iter()
+        .filter(|peer| {
+            !trusted
+                .iter()
+                .any(|device| device.id == peer.identity.device_id)
+        })
+        .collect();
+
+    empty.set_visible(unpaired.is_empty());
+    for peer in unpaired {
+        let address = std::net::SocketAddr::new(peer.address, peer.tcp_port);
         let row = adw::ActionRow::builder()
             .title(peer.identity.device_name.as_str())
-            .subtitle(format!("{} · {}", peer.address, gettext("Not paired")))
+            .subtitle(format!("{address} · {}", gettext("Not paired")))
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("phone-symbolic"));
+
+        let pair = gtk::Button::with_label(&gettext("Pair"));
+        pair.add_css_class("suggested-action");
+        pair.add_css_class("pill");
+        pair.set_valign(gtk::Align::Center);
+        pair.connect_clicked({
+            let link = link.cloned();
+            let peer = (*peer).clone();
+            move |button| {
+                if let Some(link) = &link {
+                    button.set_sensitive(false);
+                    button.set_label(&gettext("Pairing…"));
+                    link.pair(peer.clone());
+                }
+            }
+        });
+        row.add_suffix(&pair);
         list.append(&row);
     }
 }

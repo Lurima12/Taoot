@@ -13,6 +13,10 @@
 //! [`store`] (device ID/name persistence) and [`discovery`] (UDP announce and
 //! listen).
 
+pub mod cert;
 pub mod discovery;
 pub mod identity;
+pub mod link;
 pub mod store;
+pub mod transport;
+pub mod trust;

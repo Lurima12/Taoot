@@ -46,6 +46,17 @@ pub enum DeviceType {
 }
 
 impl DeviceType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Desktop => "desktop",
+            Self::Laptop => "laptop",
+            Self::Phone => "phone",
+            Self::Tablet => "tablet",
+            Self::Tv => "tv",
+            Self::Unknown => "unknown",
+        }
+    }
+
     fn from_str(raw: &str) -> Self {
         match raw {
             "desktop" => Self::Desktop,
@@ -139,6 +150,36 @@ impl Identity {
                 "deviceName": self.device_name,
                 "protocolVersion": self.protocol_version,
                 "tcpPort": tcp_port,
+            }),
+        )
+    }
+
+    /// First packet on a new TCP connection, sent before TLS
+    /// (`DeviceInfo::toConnectionPacket`).
+    pub fn connection_packet(&self, target_id: &str, target_protocol: i32) -> Packet {
+        Packet::new(
+            PACKET_TYPE_IDENTITY,
+            serde_json::json!({
+                "deviceId": self.device_id,
+                "deviceName": self.device_name,
+                "protocolVersion": self.protocol_version,
+                "targetDeviceId": target_id,
+                "targetProtocolVersion": target_protocol,
+            }),
+        )
+    }
+
+    /// Full identity exchanged inside TLS (`DeviceInfo::toIdentityPacket`).
+    pub fn identity_packet(&self) -> Packet {
+        Packet::new(
+            PACKET_TYPE_IDENTITY,
+            serde_json::json!({
+                "deviceId": self.device_id,
+                "deviceName": self.device_name,
+                "deviceType": self.device_type.as_str(),
+                "protocolVersion": self.protocol_version,
+                "incomingCapabilities": self.incoming_capabilities,
+                "outgoingCapabilities": self.outgoing_capabilities,
             }),
         )
     }
@@ -304,6 +345,27 @@ mod tests {
         assert_eq!(packet.body_u16("tcpPort"), Some(1750));
         assert_eq!(packet.body_i64("protocolVersion"), Some(8));
         assert!(packet.body.get("targetDeviceId").is_none());
+    }
+
+    #[test]
+    fn connection_packet_names_the_target() {
+        let me = Identity::new("a".repeat(32), "Tumbu".to_owned());
+        let packet = me.connection_packet(PHONE_ID, 8);
+        assert_eq!(packet.body_str("targetDeviceId"), Some(PHONE_ID));
+        assert_eq!(packet.body_i64("targetProtocolVersion"), Some(8));
+    }
+
+    #[test]
+    fn identity_packet_round_trips_through_a_line() {
+        let mut me = Identity::new("a".repeat(32), "Tumbu".to_owned());
+        me.device_type = DeviceType::Desktop;
+        me.outgoing_capabilities = vec!["kdeconnect.ping".to_owned()];
+        let bytes = me.identity_packet().to_bytes();
+        assert_eq!(bytes.last(), Some(&b'\n'));
+
+        let parsed = Packet::parse(&bytes).unwrap();
+        let back = Identity::from_packet(&parsed).unwrap();
+        assert_eq!(back, me);
     }
 
     #[test]
