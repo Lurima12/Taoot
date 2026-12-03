@@ -975,6 +975,7 @@ dependencies = [
  "glib",
  "gtk4",
  "libadwaita",
+ "libc",
  "openssl",
  "serde",
  "serde_json",

@@ -18,7 +18,7 @@ use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
-use crate::core::kdeconnect::identity::Peer;
+use crate::core::kdeconnect::identity::{DeviceType, Peer};
 use crate::core::kdeconnect::link::{Link, LinkEvent};
 use crate::core::kdeconnect::plugins::{Notification, NotificationUpdate, SmsMessage};
 use crate::core::kdeconnect::trust::TrustedDevice;
@@ -808,19 +808,18 @@ impl PhonePage {
             let open_requests: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
             let banner = banner.clone();
             let link = link.clone();
-            let host_name = link
-                .as_ref()
-                .map(|link| link.device_name().to_owned())
-                .unwrap_or_default();
             let window_root = root.clone();
 
             glib::spawn_future_local(async move {
                 while let Ok(event) = link_receiver.recv().await {
                     match event {
                         LinkEvent::Peer(peer) => {
-                            // GSConnect announces this computer with the same
-                            // host name; a phone is what the page lists.
-                            if peer.identity.device_name == host_name {
+                            // GSConnect also announces this computer; only
+                            // phones and tablets belong on this page.
+                            if !matches!(
+                                peer.identity.device_type,
+                                DeviceType::Phone | DeviceType::Tablet
+                            ) {
                                 continue;
                             }
 
@@ -1888,10 +1887,22 @@ fn rebuild_link_lists(
 
     empty.set_visible(unpaired.is_empty());
     for peer in unpaired {
-        let address = std::net::SocketAddr::new(peer.address, peer.tcp_port);
+        // The phone's own listening port is only known from its UDP
+        // announcement. When it connected to Tumbu first that port is still
+        // unknown, so only the phone can start that pairing.
+        let pairable = peer.tcp_port != 0;
+        let subtitle = if pairable {
+            format!(
+                "{} · {}",
+                std::net::SocketAddr::new(peer.address, peer.tcp_port),
+                gettext("Not paired")
+            )
+        } else {
+            format!("{} · {}", peer.address, gettext("Not paired"))
+        };
         let row = adw::ActionRow::builder()
             .title(peer.identity.device_name.as_str())
-            .subtitle(format!("{address} · {}", gettext("Not paired")))
+            .subtitle(subtitle)
             .build();
         row.add_prefix(&gtk::Image::from_icon_name("phone-symbolic"));
 
@@ -1899,6 +1910,12 @@ fn rebuild_link_lists(
         pair.add_css_class("suggested-action");
         pair.add_css_class("pill");
         pair.set_valign(gtk::Align::Center);
+        if !pairable {
+            pair.set_sensitive(false);
+            pair.set_tooltip_text(Some(&gettext(
+                "Open KDE Connect on the phone and pair with Tumbu there",
+            )));
+        }
         pair.connect_clicked({
             let link = link.cloned();
             let peer = (*peer).clone();

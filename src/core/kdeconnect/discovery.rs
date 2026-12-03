@@ -8,8 +8,16 @@
 //! which is what makes a phone show a new computer in its device list.
 //!
 //! Other KDE Connect implementations, including GSConnect, already hold the
-//! port, so the socket is bound with `SO_REUSEADDR` and `SO_REUSEPORT`: both
-//! programs receive the announcements.
+//! port, so the sockets are bound with `SO_REUSEADDR` and `SO_REUSEPORT`.
+//! Broadcasts reach every wildcard socket, and a socket bound to this
+//! machine's own address on 1716 catches the *unicast* identity that a KDE
+//! Connect desktop sends back in reply; the kernel hands such a unicast
+//! datagram to only one of the sockets sharing the port, so without that
+//! second socket the reply could disappear into GSConnect.
+//!
+//! Android does not reply this way: it opens a TCP connection to the
+//! `tcpPort` in our announcement, and [`crate::core::kdeconnect::link`]
+//! learns the phone from that first packet instead.
 //!
 //! Core stays free of GTK imports; the UI owns the receiver and renders the
 //! [`Peer`] values.
@@ -28,8 +36,8 @@ use crate::core::kdeconnect::identity::{Identity, Peer, UDP_PORT, peer_from_disc
 /// KDE's own broadcast interval for a device nobody is connected to.
 const BROADCAST_INTERVAL: Duration = Duration::from_secs(10);
 
-/// A short read timeout keeps the stop flag responsive.
-const READ_TIMEOUT: Duration = Duration::from_millis(500);
+/// How often the stop flag and the broadcast clock are checked.
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The largest identity packet KDE accepts (8 KiB).
 const BUFFER_SIZE: usize = 8192;
@@ -110,8 +118,8 @@ fn run(
     stop: Arc<AtomicBool>,
     announce: Arc<AtomicBool>,
 ) {
-    let socket = match bind_socket() {
-        Ok(socket) => socket,
+    let (announce_socket, listeners) = match bind_sockets() {
+        Ok(sockets) => sockets,
         Err(error) => {
             let _ = sender.send_blocking(DiscoveryEvent::Unavailable(error));
             return;
@@ -124,37 +132,59 @@ fn run(
     while !stop.load(Ordering::Relaxed) {
         let requested = announce.swap(false, Ordering::Relaxed);
         if requested || last_broadcast.is_none_or(|sent| sent.elapsed() >= BROADCAST_INTERVAL) {
-            let announcement = announcement
-                .lock()
-                .map(|announcement| announcement.clone())
-                .unwrap_or_default();
-            broadcast(&socket, &announcement);
+            let announcement = current_announcement(&announcement);
+            broadcast(&announce_socket, &announcement);
             last_broadcast = Some(Instant::now());
         }
 
-        match socket.recv_from(&mut buffer) {
-            Ok((length, peer)) => {
-                let Some(peer) = peer_from_discovery(&buffer[..length], peer.ip(), &own_id) else {
-                    continue;
-                };
+        for socket in &listeners {
+            loop {
+                match socket.recv_from(&mut buffer) {
+                    Ok((length, peer)) => {
+                        let Some(peer) = peer_from_discovery(&buffer[..length], peer.ip(), &own_id)
+                        else {
+                            continue;
+                        };
 
-                // Answer directly so the phone learns about Tumbu as well.
-                let announcement = announcement
-                    .lock()
-                    .map(|announcement| announcement.clone())
-                    .unwrap_or_default();
-                let _ = socket.send_to(&announcement, SocketAddr::new(peer.address, UDP_PORT));
-                let _ = sender.send_blocking(DiscoveryEvent::Peer(peer));
+                        // Answer directly so the phone learns about Tumbu as well.
+                        let announcement = current_announcement(&announcement);
+                        let _ = announce_socket
+                            .send_to(&announcement, SocketAddr::new(peer.address, UDP_PORT));
+                        let _ = sender.send_blocking(DiscoveryEvent::Peer(peer));
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_) => break,
+                }
             }
-            Err(error)
-                if error.kind() == std::io::ErrorKind::WouldBlock
-                    || error.kind() == std::io::ErrorKind::TimedOut => {}
-            Err(_) => {}
         }
+
+        thread::sleep(POLL_INTERVAL);
     }
 }
 
-fn bind_socket() -> Result<UdpSocket, String> {
+fn current_announcement(announcement: &Mutex<Vec<u8>>) -> Vec<u8> {
+    announcement
+        .lock()
+        .map(|announcement| announcement.clone())
+        .unwrap_or_default()
+}
+
+/// Bind the wildcard socket that broadcasts, plus one socket per local
+/// address that captures the phone's unicast replies.
+fn bind_sockets() -> Result<(UdpSocket, Vec<UdpSocket>), String> {
+    let announce = bind_socket(Ipv4Addr::UNSPECIFIED)?;
+    let mut listeners = vec![announce.try_clone().map_err(|error| error.to_string())?];
+
+    for address in local_ipv4_addresses() {
+        if let Ok(socket) = bind_socket(address) {
+            listeners.push(socket);
+        }
+    }
+
+    Ok((announce, listeners))
+}
+
+fn bind_socket(address: Ipv4Addr) -> Result<UdpSocket, String> {
     let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP))
         .map_err(|error| format!("UDP socket: {error}"))?;
     socket
@@ -165,13 +195,51 @@ fn bind_socket() -> Result<UdpSocket, String> {
         .set_broadcast(true)
         .map_err(|error| format!("UDP broadcast: {error}"))?;
     socket
-        .bind(&SocketAddr::from((Ipv4Addr::UNSPECIFIED, UDP_PORT)).into())
+        .bind(&SocketAddr::from((address, UDP_PORT)).into())
         .map_err(|error| format!("UDP port {UDP_PORT}: {error}"))?;
     socket
-        .set_read_timeout(Some(READ_TIMEOUT))
-        .map_err(|error| format!("UDP timeout: {error}"))?;
+        .set_nonblocking(true)
+        .map_err(|error| format!("UDP mode: {error}"))?;
 
     Ok(socket.into())
+}
+
+/// Every non-loopback IPv4 address of this machine, so unicast discovery
+/// replies addressed to any interface are read here.
+fn local_ipv4_addresses() -> Vec<Ipv4Addr> {
+    let mut addresses = Vec::new();
+    let mut interfaces: *mut libc::ifaddrs = std::ptr::null_mut();
+
+    // SAFETY: getifaddrs fills a list that is released with freeifaddrs below.
+    if unsafe { libc::getifaddrs(&mut interfaces) } != 0 {
+        return addresses;
+    }
+
+    let mut current = interfaces;
+    while !current.is_null() {
+        // SAFETY: every node comes from getifaddrs and stays alive until the
+        // freeifaddrs call at the end.
+        let entry = unsafe { &*current };
+        if !entry.ifa_addr.is_null() {
+            let family = i32::from(unsafe { (*entry.ifa_addr).sa_family });
+            if family == libc::AF_INET {
+                // SAFETY: sa_family said AF_INET, so the address is a sockaddr_in.
+                let address = unsafe { &*(entry.ifa_addr.cast::<libc::sockaddr_in>()) };
+                let address = Ipv4Addr::from(u32::from_be(address.sin_addr.s_addr));
+                if !address.is_loopback()
+                    && !address.is_unspecified()
+                    && !address.is_link_local()
+                    && !addresses.contains(&address)
+                {
+                    addresses.push(address);
+                }
+            }
+        }
+        current = unsafe { (*current).ifa_next };
+    }
+
+    unsafe { libc::freeifaddrs(interfaces) };
+    addresses
 }
 
 fn broadcast(socket: &UdpSocket, announcement: &[u8]) {

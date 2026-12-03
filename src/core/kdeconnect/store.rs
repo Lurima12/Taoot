@@ -8,8 +8,9 @@
 //! `link.conf`; a missing or invalid ID is replaced, which also means the
 //! phone has to pair again.
 //!
-//! The device name is the computer's host name, filtered the way KDE filters
-//! it, so the phone shows the same name a KDE Connect desktop would.
+//! The device name is "Tumbu on <host>", so a phone that also runs GSConnect
+//! (which announces the bare host name) shows Tumbu as a separate computer.
+//! KDE's filter is applied so the name is valid on the wire.
 //!
 //! Core stays free of GTK imports.
 
@@ -41,7 +42,7 @@ impl LinkSettings {
     }
 
     /// A fresh identity: a random UUID (valid as a KDE Connect device ID) and
-    /// the host name.
+    /// the Tumbu name for this computer.
     pub fn generate() -> Self {
         Self {
             device_id: glib::uuid_string_random().to_string(),
@@ -93,11 +94,11 @@ impl LinkSettings {
 }
 
 fn host_device_name() -> String {
-    let name = filter_device_name(&glib::host_name());
-    if name.is_empty() {
+    let host = filter_device_name(&glib::host_name());
+    if host.is_empty() {
         "Tumbu".to_owned()
     } else {
-        name
+        filter_device_name(&format!("Tumbu on {host}"))
     }
 }
 

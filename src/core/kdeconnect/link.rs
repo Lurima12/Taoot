@@ -248,10 +248,6 @@ impl Link {
         }
     }
 
-    pub fn device_name(&self) -> String {
-        self.shared.identity.device_name.clone()
-    }
-
     /// Follow the plugin switches: advertise only the packet types Tumbu
     /// really handles, and stop handling the others immediately.
     pub fn set_plugins(&self, plugins: Plugins) {
@@ -548,6 +544,7 @@ fn pair_with(shared: &Arc<Shared>, peer: Peer) {
 }
 
 fn incoming(shared: &Arc<Shared>, tcp: TcpStream) {
+    let remote = tcp.peer_addr().ok().map(|address| address.ip());
     let lookup = {
         let shared = Arc::clone(shared);
         move |device_id: &str| {
@@ -568,6 +565,22 @@ fn incoming(shared: &Arc<Shared>, tcp: TcpStream) {
 
     let device_id = connection.peer().device_id.clone();
     let device_name = connection.peer().device_name.clone();
+
+    if shared.trusted(&device_id).is_none()
+        && let Some(address) = remote
+    {
+        // Android answers our announcement by opening this TCP connection
+        // instead of sending its own identity back over UDP (see
+        // `LanLinkProvider.udpPacketReceived`), so the phone is known here
+        // first. Its KDE Connect app listens on a port from the UDP identity
+        // packet, which Tumbu has not seen yet: tcp_port 0 means "pair from
+        // the phone".
+        shared.emit(LinkEvent::Peer(Peer {
+            identity: connection.peer().clone(),
+            address,
+            tcp_port: 0,
+        }));
+    }
 
     if let Some(device) = shared.trusted(&device_id) {
         shared.emit(LinkEvent::Paired {

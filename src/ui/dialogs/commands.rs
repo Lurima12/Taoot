@@ -2,9 +2,11 @@
 
 //! Commands dialog (M11, CR-18).
 //!
-//! The user manages a list of named shell commands. Adding and deleting work
-//! and persist; Run is disabled with the reason because running needs the KDE
-//! Connect link (CR-19). No button pretends to work.
+//! The user manages a list of named commands and runs one on the connected
+//! phone through adb. Entries are phone shell lines, for example
+//! `input keyevent 26`; the command is split into arguments and never passed
+//! through a local shell. Destructive lines ask first, and the output streams
+//! into the dialog.
 //!
 //! The add form is a page inside this dialog rather than a second dialog:
 //! libadwaita hosts one dialog per window, so a nested dialog would replace
@@ -17,12 +19,20 @@ use adw::prelude::*;
 use gettextrs::gettext;
 
 use crate::core::commands::{CommandEntry, Commands};
+use crate::core::plugins::{Plugin, Plugins};
+use crate::core::terminal::{self, CommandSpec, Terminal, TerminalEvent};
+use crate::core::toolchain::Toolchain;
 
-pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) {
+pub fn present(
+    parent: &impl IsA<gtk::Widget>,
+    commands: Rc<RefCell<Commands>>,
+    plugins: Rc<RefCell<Plugins>>,
+    target: Rc<dyn Fn() -> Option<(Toolchain, String)>>,
+) {
     let dialog = adw::Dialog::builder()
         .title(gettext("Commands"))
         .content_width(620)
-        .content_height(680)
+        .content_height(720)
         .build();
 
     let header = adw::HeaderBar::new();
@@ -53,7 +63,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
     let group = adw::PreferencesGroup::builder()
         .title(gettext("Commands"))
         .description(gettext(
-            "Commands run silently. Running needs the companion link.",
+            "Each command runs as a shell line on the phone over adb. Destructive lines ask first.",
         ))
         .build();
 
@@ -63,9 +73,33 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
         .build();
     group.add(&empty);
 
-    for entry in commands.borrow().entries() {
-        append_row(&group, entry.clone(), &commands, &empty);
-    }
+    // Output of the last run. It stays hidden until a command starts so the
+    // list keeps its size until it is useful.
+    let output_group = adw::PreferencesGroup::builder()
+        .title(gettext("Output"))
+        .build();
+    let run_status = gtk::Label::builder()
+        .label(gettext("Nothing has run yet."))
+        .xalign(0.0)
+        .wrap(true)
+        .build();
+    run_status.add_css_class("dim-label");
+    output_group.add(&run_status);
+
+    let output = gtk::TextView::builder()
+        .editable(false)
+        .cursor_visible(false)
+        .monospace(true)
+        .wrap_mode(gtk::WrapMode::WordChar)
+        .build();
+    output.add_css_class("monospace");
+    let output_scroller = gtk::ScrolledWindow::builder()
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .min_content_height(140)
+        .child(&output)
+        .build();
+    output_group.add(&output_scroller);
+    output_group.set_visible(false);
 
     let page = adw::PreferencesPage::new();
     page.set_margin_top(12);
@@ -73,6 +107,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
     page.set_margin_start(12);
     page.set_margin_end(12);
     page.add(&group);
+    page.add(&output_group);
     stack.add_titled(&page, Some("list"), &gettext("Commands"));
 
     let name = adw::EntryRow::builder().title(gettext("Name")).build();
@@ -81,7 +116,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
     let fields = adw::PreferencesGroup::builder()
         .title(gettext("New command"))
         .description(gettext(
-            "Stored on this computer. Running commands from Tumbu is not available yet.",
+            "A phone shell line, for example input keyevent 26 or cmd flashlight toggle.",
         ))
         .build();
     fields.add(&name);
@@ -147,6 +182,102 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
         row.connect_changed(move |_| update());
     }
 
+    // The command runs on the phone, so a missing device is a normal answer
+    // from this closure rather than a disabled button.
+    let parent_widget: gtk::Widget = parent.upcast_ref::<gtk::Widget>().clone();
+    let (terminal, receiver) = Terminal::new();
+    let buffer = output.buffer();
+
+    let start: Rc<dyn Fn(Toolchain, CommandSpec, String)> = Rc::new({
+        let terminal = terminal.clone();
+        let output_group = output_group.clone();
+        let run_status = run_status.clone();
+        let buffer = buffer.clone();
+        move |toolchain, spec, name| {
+            output_group.set_visible(true);
+            run_status.set_label(&format!("{} {name}...", gettext("Running")));
+            let mut end = buffer.end_iter();
+            if buffer.char_count() > 0 {
+                buffer.insert(&mut end, "\n");
+            }
+            let mut end = buffer.end_iter();
+            buffer.insert(&mut end, &format!("$ {name}\n"));
+            match terminal.start(&toolchain, &spec.argv) {
+                Ok(()) => {}
+                Err(error) => run_status.set_label(&format!("! {error}")),
+            }
+        }
+    });
+
+    let run_entry: Rc<dyn Fn(CommandEntry)> = Rc::new({
+        let plugins = Rc::clone(&plugins);
+        let parent_widget = parent_widget.clone();
+        let start = Rc::clone(&start);
+        let run_status = run_status.clone();
+        let output_group = output_group.clone();
+        move |entry| {
+            output_group.set_visible(true);
+            if !plugins.borrow().is_enabled(Plugin::Commands) {
+                run_status.set_label(&gettext(
+                    "The Commands plugin is off. Turn it on in Plugins & Advanced.",
+                ));
+                return;
+            }
+            let Some((toolchain, serial)) = target() else {
+                run_status.set_label(&gettext(
+                    "Connect a phone first; commands run on the phone over adb.",
+                ));
+                return;
+            };
+
+            // parse() gives the same argv and destructive-command check the
+            // adb console uses. The stored line is a phone shell command, so
+            // it is prefixed with `shell` and split into arguments.
+            let spec = match terminal::parse(&format!("shell {}", entry.command), &serial) {
+                Ok(Some(spec)) => spec,
+                Ok(None) => return,
+                Err(error) => {
+                    run_status.set_label(&error);
+                    return;
+                }
+            };
+            let name = entry.name.clone();
+            if !spec.confirm {
+                start(toolchain, spec, name);
+                return;
+            }
+
+            let confirm = adw::AlertDialog::builder()
+                .heading(format!("{} {name}?", gettext("Run")))
+                .body(
+                    spec.reason
+                        .clone()
+                        .unwrap_or_else(|| gettext("This command changes the phone.")),
+                )
+                .build();
+            confirm.add_response("cancel", &gettext("Cancel"));
+            confirm.add_response("run", &gettext("Run"));
+            confirm.set_response_appearance("run", adw::ResponseAppearance::Destructive);
+            let start = Rc::clone(&start);
+            confirm.connect_response(None, move |_, response| {
+                if response == "run" {
+                    start(toolchain.clone(), spec.clone(), name.clone());
+                }
+            });
+            confirm.present(Some(&parent_widget));
+        }
+    });
+
+    for entry in commands.borrow().entries() {
+        append_row(
+            &group,
+            entry.clone(),
+            &commands,
+            &empty,
+            Rc::clone(&run_entry),
+        );
+    }
+
     confirm.connect_clicked({
         let stack = stack.clone();
         let commands = Rc::clone(&commands);
@@ -154,6 +285,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
         let empty = empty.clone();
         let name = name.clone();
         let line = line.clone();
+        let run_entry = Rc::clone(&run_entry);
         move |_| {
             let entry = CommandEntry {
                 name: name.text().trim().to_owned(),
@@ -166,9 +298,38 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
                 .borrow_mut()
                 .add(entry.name.clone(), entry.command.clone());
             commands.borrow().save();
-            append_row(&group, entry, &commands, &empty);
+            append_row(&group, entry, &commands, &empty, Rc::clone(&run_entry));
             stack.set_visible_child_name("list");
         }
+    });
+
+    // Stream the command output into the dialog. The receiver closes when
+    // this dialog (and its Terminal) goes away.
+    glib::spawn_future_local({
+        let buffer = buffer.clone();
+        let run_status = run_status.clone();
+        async move {
+            while let Ok(event) = receiver.recv().await {
+                match event {
+                    TerminalEvent::Line(line) => {
+                        let mut end = buffer.end_iter();
+                        buffer.insert(&mut end, &format!("{line}\n"));
+                    }
+                    TerminalEvent::Exited(code) => {
+                        run_status.set_label(&match code {
+                            Some(0) => gettext("Finished."),
+                            Some(code) => format!("{} {code}", gettext("Finished with exit code")),
+                            None => gettext("Stopped."),
+                        });
+                    }
+                }
+            }
+        }
+    });
+
+    dialog.connect_closed({
+        let terminal = terminal.clone();
+        move |_| terminal.cancel()
     });
 
     let toolbar = adw::ToolbarView::new();
@@ -183,6 +344,7 @@ fn append_row(
     entry: CommandEntry,
     commands: &Rc<RefCell<Commands>>,
     empty: &adw::ActionRow,
+    run_entry: Rc<dyn Fn(CommandEntry)>,
 ) {
     let row = adw::ActionRow::builder()
         .title(&entry.name)
@@ -191,10 +353,11 @@ fn append_row(
 
     let run = gtk::Button::with_label(&gettext("Run"));
     run.add_css_class("pill");
-    run.set_sensitive(false);
-    run.set_tooltip_text(Some(&gettext(
-        "Running commands from Tumbu is not available yet",
-    )));
+    run.set_tooltip_text(Some(&gettext("Run this command on the phone")));
+    run.connect_clicked({
+        let entry = entry.clone();
+        move |_| run_entry(entry.clone())
+    });
 
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")

@@ -51,9 +51,9 @@ pub fn present(
             .active(plugins.borrow().is_enabled(plugin))
             .build();
 
-        if matches!(plugin, Plugin::Commands | Plugin::RemoteInput) {
-            // The packet handlers for these two are not written yet; a switch
-            // that changes nothing would pretend otherwise.
+        if matches!(plugin, Plugin::RemoteInput) {
+            // Remote input is not implemented yet; a switch that changes
+            // nothing would pretend otherwise.
             row.set_sensitive(false);
             row.set_active(false);
             row.set_subtitle(&gettext("Not available yet"));

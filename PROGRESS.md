@@ -3,9 +3,9 @@
 ```
 STATE
 milestone:   M11 companion (CR-19 in progress); M9 CR-16 live check pending    updated: 2026-12-03 UTC    by: opencode
-done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); companion prototype approved; CR-17 real-time indicators verified live (battery 90→55→90, Wi-Fi RSSI, notifications 16→17, LTE)
-in flight:   CR-19 plugin slice: battery, connectivity, notifications, clipboard, telephony and SMS (conversations, threads, send) are wired through the link; commands and remote input are next
-next:        CR-19 remaining plugin packets (RunCommand commands, remote input); live pairing/notifications/clipboard/calls/SMS check needs the phone
+done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); companion prototype approved; CR-17 real-time indicators verified live (battery 90→55→90, Wi-Fi RSSI, notifications 16→17, LTE); CR-19 link lists a phone from the TCP connection it opens to Tumbu (verified live) and the Commands dialog runs phone shell lines over adb (no-device path verified; live run pending a connected phone)
+in flight:   none
+next:        live CR-19 check (pairing, notifications, clipboard, calls, SMS, a real command run) once the phone is free; Remote input needs a RemoteDesktop-portal design
 blocked by:  CR-16 and CR-19 live checks need the phone connected and on the same Wi-Fi
 ```
 

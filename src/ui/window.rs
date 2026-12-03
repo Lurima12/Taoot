@@ -278,7 +278,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let sidebar = Sidebar::new(
         switcher.widget(),
-        toolchain_for_ui,
+        toolchain_for_ui.clone(),
         state.clone(),
         SidebarCallbacks {
             on_info: Rc::clone(&on_info),
@@ -365,10 +365,21 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     {
         let window = window.downgrade();
         let commands = Rc::clone(&commands);
+        let plugins = Rc::clone(&plugins);
+        let toolchain = toolchain_for_ui.clone();
+        let current = Rc::clone(&current);
         commands_action.connect_activate(move |_, _| {
-            if let Some(window) = window.upgrade() {
-                commands_dialog::present(&window, Rc::clone(&commands));
-            }
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let toolchain = toolchain.clone();
+            let current = Rc::clone(&current);
+            let target: Rc<dyn Fn() -> Option<(Toolchain, String)>> = Rc::new(move || {
+                let toolchain = toolchain.clone()?;
+                let serial = current.borrow().as_ref()?.serial.clone();
+                Some((toolchain, serial))
+            });
+            commands_dialog::present(&window, Rc::clone(&commands), Rc::clone(&plugins), target);
         });
     }
     if app.lookup_action("commands").is_none() {
