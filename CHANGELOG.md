@@ -5,6 +5,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 
 ## [Unreleased]
 
+### Security
+- 2026-12-03: before publication, the git history was rewritten to replace the test phone's model, KDE Connect device ID, local IP addresses and the test APK package with documentation values; no device identifiers remain in any commit. A backup bundle stays outside the repository.
+
 ### Planned
 - 2026-12-01: CR-18 in progress: plugin switches persist and gate the sidebar/Phone data; the Phone tab overview (battery/connection/notifications from the live adb state), a shared LiveInfo, and Ring above Details in the sidebar (disabled until the KDE Connect link). Verified live (75%→55%→75%, Wi-Fi RSSI, 4G · 3/4, notification count); fmt, clippy -D warnings and 46 tests pass. The sub-pages and the Commands/Remote input/Plugins & Advanced dialogs remain.
 - 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).

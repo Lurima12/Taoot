@@ -3,10 +3,10 @@
 ```
 STATE
 milestone:   M11 companion (CR-19 in progress); M9 CR-16 live check pending    updated: 2026-12-03 UTC    by: opencode
-done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); CR-17 real-time indicators verified live; CR-19 link lists a phone from the TCP connection it opens to Tumbu and can pair over that connection (live listing verified); CR-20 RunCommand host built (phone -> laptop) with the Commands dialog's second list; adb commands run live on a USB phone; unicast discovery + Connect by IP verified without a phone (identity captured on a local UDP listener); 97 tests pass
+done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); CR-17 real-time indicators verified live; CR-19 link lists a phone from the TCP connection it opens to Tumbu and can pair over that connection (live listing verified); CR-20 RunCommand host built (phone -> laptop) with the Commands dialog's second list; adb commands run live on a USB phone; unicast discovery + Connect by IP verified without a phone (identity captured on a local UDP listener); git history scrubbed of device/IP identifiers (0 matches, 51 commits); 97 tests pass
 in flight:   none
-next:        with the phone: Connect by IP if the phone does not appear, accept pairing, then live-check notifications, clipboard, calls, SMS, the adb command and a phone-triggered laptop command (RunCommand); CR-16 transfers still pending; Remote input needs a RemoteDesktop-portal design
-blocked by:  CR-16 and CR-19 live checks need the phone connected and on the same Wi-Fi
+next:        when the phone and internet are back: Connect by IP if the phone does not appear, accept pairing, live-check notifications/clipboard/calls/SMS/adb command/RunCommand, then publish prep (README/metainfo, remote input design)
+blocked by:  CR-16 and CR-19 live checks need the phone; pushing the public repo needs internet (currently unreliable)
 ```
 
 ## Summary
@@ -90,6 +90,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-12-03 | Commands live over adb on a USB phone (`getprop ro.build.version.release` finished with exit code 0); the no-device path shows "Connect a phone first". | verified | Flatpak build13 + AT-SPI |
 | 2026-12-03 | fmt, `clippy --all-targets -- -D warnings` and 97 tests pass; Flatpak builds exit 0 (build16 = CR-20, build17 = unicast/Connect by IP). | verified | cargo + flatpak-builder |
 | 2026-12-03 | Connect by IP: with no phone, entering an address and pressing Connect made Tumbu send the identity unicast to that address (captured on a local UDP socket) on the immediate announce and the next interval; invalid input showed "Enter the phone's IPv4 address...". | verified | Flatpak build17 + AT-SPI + UDP capture |
+| 2026-12-03 | Public-release scrub: every commit was rewritten so the phone model, KDE device ID, local IPs and the test APK package no longer appear in file contents or commit messages; 51 commits remain and a backup bundle was kept outside the repo. | verified | git-filter-repo + grep (0 matches) |
 | 2026-11-29 | scrcpy v5.0 released 2026-10-05; hwdec default; adb 37.0.1 bundled; Apache-2.0 | verified | GitHub release page, news coverage |
 | 2026-11-29 | v4.0 / v4.1 features listed in DESIGN | verified | news coverage |
 | 2026-11-29 | Flatpak: no devices/network by default; `devices=usb` since 1.15.11 | verified | Flatpak docs / man page |
