@@ -3,9 +3,9 @@
 ```
 STATE
 milestone:   M11 companion (CR-19 in progress); M9 CR-16 live check pending    updated: 2026-12-03 UTC    by: opencode
-done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); CR-17 real-time indicators verified live; CR-19 link lists a phone from the TCP connection it opens to Tumbu and can pair over that connection (live listing verified); CR-20 RunCommand host built (phone -> laptop) with the Commands dialog's second list; adb commands run live on a USB phone; 97 tests pass
-in flight:   discovery unicast fallback + **Connect by IP** on the Link page (code done, not yet built or tested): broadcasts are blocked on this Wi-Fi, only a direct announcement gets an answer
-next:        rebuild, open the Link page, Connect by IP if needed, accept pairing on the phone, then live-check notifications, clipboard, calls, SMS, the adb command and a phone-triggered laptop command (RunCommand); CR-16 transfers still pending; Remote input needs a RemoteDesktop-portal design
+done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); CR-17 real-time indicators verified live; CR-19 link lists a phone from the TCP connection it opens to Tumbu and can pair over that connection (live listing verified); CR-20 RunCommand host built (phone -> laptop) with the Commands dialog's second list; adb commands run live on a USB phone; unicast discovery + Connect by IP verified without a phone (identity captured on a local UDP listener); 97 tests pass
+in flight:   none
+next:        with the phone: Connect by IP if the phone does not appear, accept pairing, then live-check notifications, clipboard, calls, SMS, the adb command and a phone-triggered laptop command (RunCommand); CR-16 transfers still pending; Remote input needs a RemoteDesktop-portal design
 blocked by:  CR-16 and CR-19 live checks need the phone connected and on the same Wi-Fi
 ```
 
@@ -88,7 +88,8 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-12-03 | KDE RunCommand wire format: `kdeconnect_runcommand.json` declares `X-KdeConnect-SupportedPacketType: kdeconnect.runcommand.request` and `X-KdeConnect-OutgoingPacketType: kdeconnect.runcommand, kdeconnect.runcommand.output`; `commandList` is a JSON string of `{key:{name,command}}`; output uses `commandStarted`/`commandOutput`(`stdout`,`stderr`)/`commandFinished`(`success`,`exitCode`) with an `id`. | verified | KDE desktop + Android sources |
 | 2026-12-03 | Tumbu identity advertises only enabled plugins; Android's `pluginsForCapabilities` uses the remote's outgoing capabilities against the phone plugin's supported types, so advertising the three RunCommand types is what enables the phone's Run command menu. | verified | `PluginFactory.kt` + `pluginloader.cpp` |
 | 2026-12-03 | Commands live over adb on a USB phone (`getprop ro.build.version.release` finished with exit code 0); the no-device path shows "Connect a phone first". | verified | Flatpak build13 + AT-SPI |
-| 2026-12-03 | fmt, `clippy --all-targets -- -D warnings` and 97 tests pass; Flatpak builds exit 0 (build16 = CR-20). | verified | cargo + flatpak-builder |
+| 2026-12-03 | fmt, `clippy --all-targets -- -D warnings` and 97 tests pass; Flatpak builds exit 0 (build16 = CR-20, build17 = unicast/Connect by IP). | verified | cargo + flatpak-builder |
+| 2026-12-03 | Connect by IP: with no phone, entering an address and pressing Connect made Tumbu send the identity unicast to that address (captured on a local UDP socket) on the immediate announce and the next interval; invalid input showed "Enter the phone's IPv4 address...". | verified | Flatpak build17 + AT-SPI + UDP capture |
 | 2026-11-29 | scrcpy v5.0 released 2026-10-05; hwdec default; adb 37.0.1 bundled; Apache-2.0 | verified | GitHub release page, news coverage |
 | 2026-11-29 | v4.0 / v4.1 features listed in DESIGN | verified | news coverage |
 | 2026-11-29 | Flatpak: no devices/network by default; `devices=usb` since 1.15.11 | verified | Flatpak docs / man page |
