@@ -9,7 +9,8 @@
 //! work: controls that need the link are disabled with the reason in their
 //! tooltip, and a plugin that is off explains itself on its own page.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -19,6 +20,7 @@ use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
 use crate::core::kdeconnect::identity::Peer;
 use crate::core::kdeconnect::link::{Link, LinkEvent};
+use crate::core::kdeconnect::plugins::{Notification, NotificationUpdate, SmsMessage};
 use crate::core::kdeconnect::trust::TrustedDevice;
 use crate::core::live_info::LiveInfo;
 use crate::core::plugins::{Plugin, Plugins};
@@ -174,7 +176,7 @@ impl PhonePage {
         page.append(&header);
 
         let banner = adw::Banner::new(&gettext(
-            "Companion link not set up. The notifications list, messages, clipboard and calls need it.",
+            "No phone paired yet. Pair one on the Link companion page to use notifications, messages, clipboard and calls.",
         ));
         banner.set_button_label(Some(&gettext("Link companion")));
         banner.connect_button_clicked({
@@ -219,7 +221,7 @@ impl PhonePage {
         notif_value.add_css_class("title-1");
         notifications_body.append(&notif_value);
         notifications_body.append(&status_label(&gettext(
-            "Active notifications; the inbox needs the companion link.",
+            "Active notifications from the phone; open the inbox to dismiss or reply.",
         )));
         notifications_body.append(&open_hint(&gettext("Open inbox")));
         let notifications_button = card_button(&notifications_card, &gettext("Open notifications"));
@@ -231,7 +233,7 @@ impl PhonePage {
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
         clipboard_body.append(&status_label(&gettext(
-            "Two-way text clipboard; needs the companion link.",
+            "Two-way text clipboard over the companion link.",
         )));
         clipboard_body.append(&open_hint(&gettext("Open manager")));
         let clipboard_button = card_button(&clipboard_card, &gettext("Open clipboard manager"));
@@ -243,7 +245,7 @@ impl PhonePage {
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
         messages_body.append(&status_label(&gettext(
-            "Read and send SMS; needs the companion link.",
+            "Read and send SMS over the companion link.",
         )));
         messages_body.append(&open_hint(&gettext("Open messages")));
         let messages_button = card_button(&messages_card, &gettext("Open messages"));
@@ -255,7 +257,7 @@ impl PhonePage {
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
         calls_body.append(&status_label(&gettext(
-            "Call state and ringer mute; needs the companion link.",
+            "Call state and ringer mute over the companion link.",
         )));
         calls_body.append(&open_hint(&gettext("Open telephony")));
         let calls_button = card_button(&calls_card, &gettext("Open telephony"));
@@ -284,36 +286,147 @@ impl PhonePage {
         notif_page_count.add_css_class("title-1");
         notif_page_body.append(&notif_page_count);
         notif_page_body.append(&status_label(&gettext(
-            "The inbox list needs the companion link. Until it is set up only the count is available.",
+            "Notifications the phone is showing. Dismiss one here to clear it on the phone.",
         )));
+        let notif_empty = status_label(&gettext("No notifications on the phone right now."));
+        let notif_list = gtk::ListBox::new();
+        notif_list.set_selection_mode(gtk::SelectionMode::None);
+        notif_list.add_css_class("boxed-list");
+        notif_page_body.append(&notif_empty);
+        notif_page_body.append(&notif_list);
+
+        let notif_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        notif_actions.set_halign(gtk::Align::Start);
         let clear = gtk::Button::with_label(&gettext("Clear all"));
         clear.add_css_class("pill");
         clear.set_sensitive(false);
         clear.set_tooltip_text(Some(&gettext("Companion link required")));
-        clear.set_halign(gtk::Align::Start);
-        notif_page_body.append(&clear);
+        let refresh = gtk::Button::builder()
+            .icon_name("view-refresh-symbolic")
+            .tooltip_text(gettext("Ask the phone for its current notifications"))
+            .build();
+        refresh.add_css_class("flat");
+        refresh.set_sensitive(false);
+        notif_actions.append(&clear);
+        notif_actions.append(&refresh);
+        notif_page_body.append(&notif_actions);
 
         let (clipboard_banner, clipboard_body) =
             sub_page(&views, "clipboard", &gettext("Clipboard Manager"));
-        clipboard_body.append(&status_label(&gettext(
-            "Copying text between the phone and this computer needs the companion link.",
-        )));
-        let sync = adw::SwitchRow::builder()
-            .title(gettext("Sync text"))
-            .subtitle(gettext("Companion link required"))
-            .sensitive(false)
+        let clipboard_status = status_label(&gettext(
+            "Text the phone copies is put on this computer's clipboard, and Send clipboard passes yours to the phone.",
+        ));
+        clipboard_body.append(&clipboard_status);
+
+        let (clipboard_card, clipboard_card_body) = card(&gettext("Last text from the phone"));
+        let clipboard_last = gtk::Label::builder()
+            .label(gettext("Nothing received yet."))
+            .xalign(0.0)
+            .wrap(true)
+            .selectable(true)
             .build();
-        clipboard_body.append(&sync);
+        clipboard_card_body.append(&clipboard_last);
+        clipboard_body.append(&clipboard_card);
+
+        let clipboard_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        clipboard_actions.set_halign(gtk::Align::Start);
+        let clipboard_send = gtk::Button::with_label(&gettext("Send clipboard"));
+        clipboard_send.add_css_class("pill");
+        clipboard_send.set_sensitive(false);
+        clipboard_send.set_tooltip_text(Some(&gettext("Companion link required")));
+        let clipboard_copy = gtk::Button::with_label(&gettext("Copy again"));
+        clipboard_copy.add_css_class("flat");
+        clipboard_copy.set_sensitive(false);
+        clipboard_copy.set_tooltip_text(Some(&gettext("Nothing received yet")));
+        clipboard_actions.append(&clipboard_send);
+        clipboard_actions.append(&clipboard_copy);
+        clipboard_body.append(&clipboard_actions);
 
         let (messages_banner, messages_body) = sub_page(&views, "messages", &gettext("Messages"));
-        messages_body.append(&status_label(&gettext(
-            "Reading threads and sending SMS needs the companion link.",
-        )));
+        let messages_stack = gtk::Stack::new();
+        messages_stack.set_vexpand(true);
+
+        let conversations_view = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        let conversations_status = status_label(&gettext(
+            "Conversations from the phone. Open one to read the thread and reply.",
+        ));
+        let conversations_empty = status_label(&gettext("No messages on the phone yet."));
+        let conversations_list = gtk::ListBox::new();
+        conversations_list.set_selection_mode(gtk::SelectionMode::None);
+        conversations_list.add_css_class("boxed-list");
+        let conversations_refresh = gtk::Button::with_label(&gettext("Refresh"));
+        conversations_refresh.add_css_class("pill");
+        conversations_refresh.set_halign(gtk::Align::Start);
+        conversations_refresh.set_sensitive(false);
+        conversations_refresh.set_tooltip_text(Some(&gettext("Companion link required")));
+        conversations_view.append(&conversations_status);
+        conversations_view.append(&conversations_empty);
+        conversations_view.append(&conversations_list);
+        conversations_view.append(&conversations_refresh);
+        messages_stack.add_named(&conversations_view, Some("conversations"));
+
+        let thread_view = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        let thread_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let thread_back = gtk::Button::builder()
+            .icon_name("go-previous-symbolic")
+            .tooltip_text(gettext("Back to conversations"))
+            .build();
+        thread_back.add_css_class("flat");
+        let thread_title = gtk::Label::builder()
+            .label(gettext("Conversation"))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .hexpand(true)
+            .build();
+        thread_title.add_css_class("title-3");
+        thread_header.append(&thread_back);
+        thread_header.append(&thread_title);
+        thread_view.append(&thread_header);
+
+        let thread_scroller = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .min_content_height(240)
+            .build();
+        let thread_messages = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        thread_scroller.set_child(Some(&thread_messages));
+        thread_view.append(&thread_scroller);
+
+        let compose = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let compose_entry = gtk::Entry::builder()
+            .placeholder_text(gettext("Message"))
+            .hexpand(true)
+            .build();
+        let compose_send = gtk::Button::with_label(&gettext("Send"));
+        compose_send.add_css_class("pill");
+        compose_send.set_sensitive(false);
+        compose_send.set_tooltip_text(Some(&gettext("Open a conversation first")));
+        compose.append(&compose_entry);
+        compose.append(&compose_send);
+        thread_view.append(&compose);
+        messages_stack.add_named(&thread_view, Some("thread"));
+
+        messages_body.append(&messages_stack);
 
         let (telephony_banner, telephony_body) =
             sub_page(&views, "telephony", &gettext("Telephony"));
+        let (call_card, call_body) = card(&gettext("Call"));
+        let call_state = gtk::Label::builder()
+            .label(gettext("No call in progress."))
+            .xalign(0.0)
+            .wrap(true)
+            .build();
+        call_state.add_css_class("title-3");
+        call_body.append(&call_state);
+        let call_mute = gtk::Button::with_label(&gettext("Mute ringer"));
+        call_mute.add_css_class("pill");
+        call_mute.set_halign(gtk::Align::Start);
+        call_mute.set_sensitive(false);
+        call_mute.set_tooltip_text(Some(&gettext("No call in progress")));
+        call_body.append(&call_mute);
+        telephony_body.append(&call_card);
         telephony_body.append(&status_label(&gettext(
-            "Incoming calls and ringer mute need the companion link.",
+            "Calls reported by the phone appear here, and Mute ringer silences an incoming call.",
         )));
 
         let (link_banner, link_body) = sub_page(&views, "link", &gettext("Link companion"));
@@ -378,6 +491,242 @@ impl PhonePage {
             Err(error) => (None, Some(error)),
         };
 
+        let notifications: Rc<RefCell<Vec<Notification>>> = Rc::new(RefCell::new(Vec::new()));
+        if link.is_some() {
+            refresh.set_sensitive(true);
+            clear.set_tooltip_text(Some(&gettext("Dismiss every notification on the phone")));
+            clipboard_send.set_sensitive(true);
+            clipboard_send
+                .set_tooltip_text(Some(&gettext("Put this computer's clipboard on the phone")));
+        }
+
+        let last_clipboard: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
+
+        let threads: Rc<RefCell<HashMap<i64, Vec<SmsMessage>>>> =
+            Rc::new(RefCell::new(HashMap::new()));
+        let current_thread: Rc<Cell<i64>> = Rc::new(Cell::new(-1));
+
+        if link.is_some() {
+            conversations_refresh.set_sensitive(true);
+            conversations_refresh
+                .set_tooltip_text(Some(&gettext("Ask the phone for its conversations")));
+        }
+
+        conversations_refresh.connect_clicked({
+            let link = link.clone();
+            let status = conversations_status.clone();
+            move |_| {
+                if let Some(link) = &link {
+                    link.request_conversations();
+                    status.set_label(&gettext("Asking the phone for conversations…"));
+                }
+            }
+        });
+
+        thread_back.connect_clicked({
+            let stack = messages_stack.clone();
+            let current_thread = Rc::clone(&current_thread);
+            let send = compose_send.clone();
+            let entry = compose_entry.clone();
+            move |_| {
+                current_thread.set(-1);
+                send.set_sensitive(false);
+                send.set_tooltip_text(Some(&gettext("Open a conversation first")));
+                entry.set_text("");
+                stack.set_visible_child_name("conversations");
+            }
+        });
+
+        compose_send.connect_clicked({
+            let link = link.clone();
+            let threads = Rc::clone(&threads);
+            let current_thread = Rc::clone(&current_thread);
+            let entry = compose_entry.clone();
+            let status = conversations_status.clone();
+            let list = conversations_list.clone();
+            let empty = conversations_empty.clone();
+            let thread_box = thread_messages.clone();
+            let thread_scroller = thread_scroller.clone();
+            let title = thread_title.clone();
+            let stack_for_rebuild = messages_stack.clone();
+            let send_for_rebuild = compose_send.clone();
+            let entry_for_rebuild = compose_entry.clone();
+            move |_| {
+                let body = entry.text().trim().to_owned();
+                let thread_id = current_thread.get();
+                if body.is_empty() || thread_id < 0 {
+                    return;
+                }
+                let Some(link) = &link else {
+                    return;
+                };
+                let Some(latest) = threads
+                    .borrow()
+                    .get(&thread_id)
+                    .and_then(|messages| messages.last())
+                    .cloned()
+                else {
+                    return;
+                };
+                let Some(address) = latest.address() else {
+                    status.set_label(&gettext("This conversation has no phone number."));
+                    return;
+                };
+
+                link.send_sms(&address, &body, latest.subscription_id);
+
+                if let Some(messages) = threads.borrow_mut().get_mut(&thread_id) {
+                    messages.push(SmsMessage {
+                        thread_id,
+                        body: body.clone(),
+                        addresses: latest.addresses.clone(),
+                        date: glib::real_time().saturating_mul(1000),
+                        kind: 2,
+                        read: true,
+                        subscription_id: latest.subscription_id,
+                    });
+                }
+                entry.set_text("");
+                rebuild_thread(
+                    &thread_box,
+                    &thread_scroller,
+                    &title,
+                    &threads.borrow(),
+                    thread_id,
+                );
+                rebuild_conversations(
+                    &list,
+                    &empty,
+                    &threads.borrow(),
+                    Some(link),
+                    &stack_for_rebuild,
+                    &current_thread,
+                    &send_for_rebuild,
+                    &entry_for_rebuild,
+                    &title,
+                    &thread_box,
+                    &thread_scroller,
+                    &status,
+                );
+            }
+        });
+
+        rebuild_conversations(
+            &conversations_list,
+            &conversations_empty,
+            &threads.borrow(),
+            link.as_ref(),
+            &messages_stack,
+            &current_thread,
+            &compose_send,
+            &compose_entry,
+            &thread_title,
+            &thread_messages,
+            &thread_scroller,
+            &conversations_status,
+        );
+
+        call_mute.connect_clicked({
+            let link = link.clone();
+            let state = call_state.clone();
+            let mute = call_mute.clone();
+            move |_| {
+                if let Some(link) = &link {
+                    link.mute_ringer();
+                    state.set_label(&gettext("Ringer muted."));
+                    mute.set_sensitive(false);
+                    mute.set_tooltip_text(Some(&gettext("Ringer muted")));
+                }
+            }
+        });
+
+        clipboard_send.connect_clicked({
+            let link = link.clone();
+            let status = clipboard_status.clone();
+            let root = root.clone();
+            move |_| {
+                let Some(link) = &link else {
+                    return;
+                };
+                let link = Rc::clone(link);
+                let status = status.clone();
+                root.clipboard()
+                    .read_text_async(None::<&gtk::gio::Cancellable>, move |result| match result {
+                        Ok(Some(text)) if !text.is_empty() => {
+                            link.send_clipboard(text.as_str());
+                            status.set_label(&gettext("Clipboard sent to the phone."));
+                        }
+                        Ok(_) => status
+                            .set_label(&gettext("There is no text on this computer's clipboard.")),
+                        Err(_) => status.set_label(&gettext("Could not read the clipboard.")),
+                    });
+            }
+        });
+
+        clipboard_copy.connect_clicked({
+            let last = Rc::clone(&last_clipboard);
+            let root = root.clone();
+            let status = clipboard_status.clone();
+            move |_| {
+                if let Some(text) = last.borrow().as_ref() {
+                    root.clipboard().set_text(text);
+                    status.set_label(&gettext("Copied the last text from the phone."));
+                }
+            }
+        });
+
+        clear.connect_clicked({
+            let link = link.clone();
+            let notifications = Rc::clone(&notifications);
+            let list = notif_list.clone();
+            let empty = notif_empty.clone();
+            let widgets = live_widgets.clone();
+            let live = Rc::clone(&live);
+            let info = Rc::clone(&info);
+            let plugins = Rc::clone(&plugins);
+            move |_| {
+                if !plugins.borrow().is_enabled(Plugin::Notifications) {
+                    return;
+                }
+                if let Some(link) = &link {
+                    for notification in notifications.borrow().iter() {
+                        link.dismiss_notification(&notification.id);
+                    }
+                }
+                notifications.borrow_mut().clear();
+                refresh_notifications(
+                    &list,
+                    &empty,
+                    &notifications,
+                    link.as_ref(),
+                    &widgets,
+                    &live,
+                    &info,
+                    &plugins,
+                );
+            }
+        });
+
+        refresh.connect_clicked({
+            let link = link.clone();
+            move |_| {
+                if let Some(link) = &link {
+                    link.request_notifications();
+                }
+            }
+        });
+
+        rebuild_notifications(
+            &notif_list,
+            &notif_empty,
+            &notifications,
+            link.as_ref(),
+            &live_widgets,
+            &live,
+            &info,
+            &plugins,
+        );
+
         let trusted: Rc<RefCell<Vec<TrustedDevice>>> = Rc::new(RefCell::new(
             link.as_ref().map(|link| link.trusted()).unwrap_or_default(),
         ));
@@ -433,6 +782,28 @@ impl PhonePage {
             let info = Rc::clone(&info);
             let shared_plugins = Rc::clone(&plugins);
             let link_connected = Rc::clone(&link_connected);
+            let notifications = Rc::clone(&notifications);
+            let notif_list = notif_list.clone();
+            let notif_empty = notif_empty.clone();
+            let notif_clear = clear.clone();
+            let clipboard_last = clipboard_last.clone();
+            let clipboard_copy = clipboard_copy.clone();
+            let clipboard_status = clipboard_status.clone();
+            let last_clipboard = Rc::clone(&last_clipboard);
+            let clipboard_root = root.clone();
+            let call_state = call_state.clone();
+            let call_mute = call_mute.clone();
+            let threads = Rc::clone(&threads);
+            let current_thread = Rc::clone(&current_thread);
+            let conversations_list = conversations_list.clone();
+            let conversations_empty = conversations_empty.clone();
+            let conversations_status = conversations_status.clone();
+            let messages_stack = messages_stack.clone();
+            let compose_send = compose_send.clone();
+            let compose_entry = compose_entry.clone();
+            let thread_title = thread_title.clone();
+            let thread_messages = thread_messages.clone();
+            let thread_scroller = thread_scroller.clone();
             let notice: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
             let open_requests: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
             let banner = banner.clone();
@@ -573,6 +944,178 @@ impl PhonePage {
                             if let Some(app) = gtk::gio::Application::default() {
                                 app.send_notification(Some("kdeconnect-ping"), &notification);
                             }
+                        }
+                        LinkEvent::Sms { messages, .. } => {
+                            for message in &messages {
+                                if !message.read && message.is_incoming() {
+                                    let notification =
+                                        gtk::gio::Notification::new(&gettext("New message"));
+                                    notification.set_body(Some(&format!(
+                                        "{}: {}",
+                                        message
+                                            .address()
+                                            .unwrap_or_else(|| gettext("Unknown number")),
+                                        message.body
+                                    )));
+                                    if let Some(app) = gtk::gio::Application::default() {
+                                        app.send_notification(
+                                            Some("kdeconnect-sms"),
+                                            &notification,
+                                        );
+                                    }
+                                }
+                            }
+                            {
+                                let mut known = threads.borrow_mut();
+                                for message in messages {
+                                    let entry = known.entry(message.thread_id).or_default();
+                                    if entry.iter().any(|other| {
+                                        other.date == message.date
+                                            && other.body == message.body
+                                            && other.kind == message.kind
+                                    }) {
+                                        continue;
+                                    }
+                                    entry.push(message);
+                                    entry.sort_by_key(|message| message.date);
+                                }
+                            }
+                            conversations_status.set_label(&gettext(
+                                "Conversations from the phone. Open one to read the thread and reply.",
+                            ));
+                            if current_thread.get() >= 0 {
+                                rebuild_thread(
+                                    &thread_messages,
+                                    &thread_scroller,
+                                    &thread_title,
+                                    &threads.borrow(),
+                                    current_thread.get(),
+                                );
+                            }
+                            rebuild_conversations(
+                                &conversations_list,
+                                &conversations_empty,
+                                &threads.borrow(),
+                                link.as_ref(),
+                                &messages_stack,
+                                &current_thread,
+                                &compose_send,
+                                &compose_entry,
+                                &thread_title,
+                                &thread_messages,
+                                &thread_scroller,
+                                &conversations_status,
+                            );
+                        }
+                        LinkEvent::Call { call, .. } => {
+                            let caller = call
+                                .caller()
+                                .map(str::to_owned)
+                                .unwrap_or_else(|| gettext("Unknown number"));
+                            if call.cancelled {
+                                call_state.set_label(&gettext("No call in progress."));
+                                call_mute.set_sensitive(false);
+                                call_mute.set_tooltip_text(Some(&gettext("No call in progress")));
+                            } else {
+                                match call.event {
+                                    Some(crate::core::kdeconnect::plugins::CallEvent::Ringing) => {
+                                        call_state.set_label(&format!(
+                                            "{} {caller}",
+                                            gettext("Incoming call from")
+                                        ));
+                                        call_mute.set_sensitive(link.is_some());
+                                        call_mute
+                                            .set_tooltip_text(Some(&gettext("Silence the ringer")));
+                                        let notification =
+                                            gtk::gio::Notification::new(&gettext("Incoming call"));
+                                        notification.set_body(Some(&caller));
+                                        if let Some(app) = gtk::gio::Application::default() {
+                                            app.send_notification(
+                                                Some("kdeconnect-call"),
+                                                &notification,
+                                            );
+                                        }
+                                    }
+                                    Some(crate::core::kdeconnect::plugins::CallEvent::Talking) => {
+                                        call_state.set_label(&format!(
+                                            "{} {caller}",
+                                            gettext("In call with")
+                                        ));
+                                        call_mute.set_sensitive(false);
+                                        call_mute.set_tooltip_text(Some(&gettext(
+                                            "The call is already answered",
+                                        )));
+                                    }
+                                    Some(
+                                        crate::core::kdeconnect::plugins::CallEvent::MissedCall,
+                                    ) => {
+                                        call_state.set_label(&format!(
+                                            "{} {caller}",
+                                            gettext("Missed call from")
+                                        ));
+                                        call_mute.set_sensitive(false);
+                                        call_mute.set_tooltip_text(Some(&gettext(
+                                            "No call in progress",
+                                        )));
+                                        let notification =
+                                            gtk::gio::Notification::new(&gettext("Missed call"));
+                                        notification.set_body(Some(&caller));
+                                        if let Some(app) = gtk::gio::Application::default() {
+                                            app.send_notification(
+                                                Some("kdeconnect-call"),
+                                                &notification,
+                                            );
+                                        }
+                                    }
+                                    None => {}
+                                }
+                            }
+                        }
+                        LinkEvent::Clipboard { content, .. } => {
+                            *last_clipboard.borrow_mut() = Some(content.clone());
+                            clipboard_last.set_label(&content);
+                            clipboard_copy.set_sensitive(true);
+                            clipboard_copy.set_tooltip_text(Some(&gettext(
+                                "Copy the last text from the phone again",
+                            )));
+                            clipboard_root.clipboard().set_text(&content);
+                            clipboard_status.set_label(&gettext(
+                                "Copied text from the phone to this computer.",
+                            ));
+                        }
+                        LinkEvent::Notification { update, .. } => {
+                            {
+                                let mut known = notifications.borrow_mut();
+                                match update {
+                                    NotificationUpdate::Posted(notification) => {
+                                        match known
+                                            .iter_mut()
+                                            .find(|other| other.id == notification.id)
+                                        {
+                                            Some(other) => *other = notification,
+                                            None => known.push(notification),
+                                        }
+                                        // Newest first, the way the phone shows them.
+                                        known.sort_by_key(|notification| {
+                                            std::cmp::Reverse(notification.time.unwrap_or(0))
+                                        });
+                                    }
+                                    NotificationUpdate::Cancelled { id } => {
+                                        known.retain(|notification| notification.id != id);
+                                    }
+                                }
+                            }
+                            refresh_notifications(
+                                &notif_list,
+                                &notif_empty,
+                                &notifications,
+                                link.as_ref(),
+                                &widgets,
+                                &live,
+                                &info,
+                                &shared_plugins,
+                            );
+                            notif_clear.set_sensitive(!notifications.borrow().is_empty());
                         }
                     }
 
@@ -757,6 +1300,401 @@ struct PairRequest {
     device_name: String,
     fingerprint: String,
     verification_key: String,
+}
+
+/// One row per SMS thread, newest first. Opening a row asks the phone for
+/// the thread and switches the page to the message view.
+#[allow(clippy::too_many_arguments)]
+fn rebuild_conversations(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    threads: &HashMap<i64, Vec<SmsMessage>>,
+    link: Option<&Rc<Link>>,
+    stack: &gtk::Stack,
+    current_thread: &Rc<Cell<i64>>,
+    send: &gtk::Button,
+    entry: &gtk::Entry,
+    thread_title: &gtk::Label,
+    thread_box: &gtk::Box,
+    thread_scroller: &gtk::ScrolledWindow,
+    status: &gtk::Label,
+) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
+
+    let mut latest: Vec<(i64, &SmsMessage)> = threads
+        .iter()
+        .filter_map(|(thread_id, messages)| messages.last().map(|message| (*thread_id, message)))
+        .collect();
+    latest.sort_by_key(|(_, message)| std::cmp::Reverse(message.date));
+    empty.set_visible(latest.is_empty());
+    list.set_visible(!latest.is_empty());
+
+    for (thread_id, message) in latest {
+        let address = message
+            .address()
+            .unwrap_or_else(|| gettext("Unknown number"));
+
+        let button = gtk::Button::new();
+        button.add_css_class("flat");
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        content.set_margin_top(8);
+        content.set_margin_bottom(8);
+        content.set_margin_start(12);
+        content.set_margin_end(12);
+
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text.set_hexpand(true);
+        let title = gtk::Label::builder()
+            .label(&address)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        title.add_css_class("heading");
+        let preview = gtk::Label::builder()
+            .label(sms_preview(message))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        preview.add_css_class("dim-label");
+        text.append(&title);
+        text.append(&preview);
+
+        let date = gtk::Label::builder()
+            .label(format_sms_date(message.date))
+            .xalign(1.0)
+            .build();
+        date.add_css_class("dim-label");
+        date.add_css_class("caption");
+
+        content.append(&text);
+        content.append(&date);
+        button.set_child(Some(&content));
+
+        button.connect_clicked({
+            let link = link.cloned();
+            let stack = stack.clone();
+            let current_thread = Rc::clone(current_thread);
+            let send = send.clone();
+            let entry = entry.clone();
+            let thread_title = thread_title.clone();
+            let thread_box = thread_box.clone();
+            let thread_scroller = thread_scroller.clone();
+            let status = status.clone();
+            let address = address.clone();
+            move |_| {
+                current_thread.set(thread_id);
+                thread_title.set_label(&address);
+                while let Some(child) = thread_box.first_child() {
+                    thread_box.remove(&child);
+                }
+                thread_box.append(&status_label(&gettext("Loading conversation…")));
+                let scroll = thread_scroller.clone();
+                glib::idle_add_local_once(move || {
+                    let adjustment = scroll.vadjustment();
+                    adjustment.set_value(adjustment.upper());
+                });
+                send.set_sensitive(true);
+                send.set_tooltip_text(Some(&format!("{} {address}", gettext("Send to"))));
+                entry.grab_focus();
+                if let Some(link) = &link {
+                    link.request_conversation(thread_id);
+                    status.set_label(&gettext("Conversation loaded from the phone."));
+                }
+                stack.set_visible_child_name("thread");
+            }
+        });
+
+        let row = gtk::ListBoxRow::new();
+        row.set_child(Some(&button));
+        list.append(&row);
+    }
+}
+
+/// Draw one thread. Incoming messages sit on the left, sent ones on the
+/// right, like the phone's own messaging app.
+fn rebuild_thread(
+    thread_box: &gtk::Box,
+    scroller: &gtk::ScrolledWindow,
+    title: &gtk::Label,
+    threads: &HashMap<i64, Vec<SmsMessage>>,
+    thread_id: i64,
+) {
+    while let Some(child) = thread_box.first_child() {
+        thread_box.remove(&child);
+    }
+
+    let Some(messages) = threads.get(&thread_id) else {
+        thread_box.append(&status_label(&gettext("No messages in this conversation.")));
+        return;
+    };
+    if let Some(address) = messages.first().and_then(SmsMessage::address) {
+        title.set_label(&address);
+    }
+
+    for message in messages {
+        let incoming = message.is_incoming();
+        let bubble = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        bubble.set_halign(if incoming {
+            gtk::Align::Start
+        } else {
+            gtk::Align::End
+        });
+        bubble.add_css_class("card");
+        bubble.set_margin_top(2);
+        bubble.set_margin_bottom(2);
+
+        let body = gtk::Label::builder()
+            .label(&message.body)
+            .xalign(0.0)
+            .wrap(true)
+            .selectable(true)
+            .max_width_chars(60)
+            .build();
+        let meta = gtk::Label::builder()
+            .label(format!(
+                "{} · {}",
+                if incoming {
+                    gettext("Received")
+                } else {
+                    gettext("Sent")
+                },
+                format_sms_date(message.date)
+            ))
+            .xalign(0.0)
+            .build();
+        meta.add_css_class("dim-label");
+        meta.add_css_class("caption");
+        bubble.append(&body);
+        bubble.append(&meta);
+        thread_box.append(&bubble);
+    }
+
+    let scroll = scroller.clone();
+    glib::idle_add_local_once(move || {
+        let adjustment = scroll.vadjustment();
+        adjustment.set_value(adjustment.upper());
+    });
+}
+
+fn sms_preview(message: &SmsMessage) -> String {
+    if message.body.trim().is_empty() {
+        gettext("No text")
+    } else {
+        message.body.replace('\n', " ")
+    }
+}
+
+fn format_sms_date(milliseconds: i64) -> String {
+    glib::DateTime::from_unix_local(milliseconds / 1000)
+        .ok()
+        .and_then(|date| date.format("%b %e, %H:%M").ok())
+        .map(|date| date.to_string())
+        .unwrap_or_default()
+}
+
+/// Rebuild the inbox and copy the new count into the shared live state so the
+/// overview and the sidebar show it without waiting for the next adb poll.
+#[allow(clippy::too_many_arguments)]
+fn refresh_notifications(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    notifications: &Rc<RefCell<Vec<Notification>>>,
+    link: Option<&Rc<Link>>,
+    widgets: &LiveWidgets,
+    live: &Rc<RefCell<Option<LiveInfo>>>,
+    info: &Rc<RefCell<Option<DeviceInfo>>>,
+    plugins: &Rc<RefCell<Plugins>>,
+) {
+    {
+        let mut slot = live.borrow_mut();
+        let entry = slot.get_or_insert_with(LiveInfo::default);
+        entry.notification_count = Some(notifications.borrow().len() as u32);
+    }
+    widgets.apply(
+        live.borrow().as_ref(),
+        info.borrow().as_ref(),
+        &plugins.borrow(),
+    );
+    rebuild_notifications(
+        list,
+        empty,
+        notifications,
+        link,
+        widgets,
+        live,
+        info,
+        plugins,
+    );
+}
+
+/// Replace every row. Each row's Dismiss/Reply button calls back into
+/// `refresh_notifications` after it changes the list.
+#[allow(clippy::too_many_arguments)]
+fn rebuild_notifications(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    notifications: &Rc<RefCell<Vec<Notification>>>,
+    link: Option<&Rc<Link>>,
+    widgets: &LiveWidgets,
+    live: &Rc<RefCell<Option<LiveInfo>>>,
+    info: &Rc<RefCell<Option<DeviceInfo>>>,
+    plugins: &Rc<RefCell<Plugins>>,
+) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
+    let snapshot = notifications.borrow().clone();
+    empty.set_visible(snapshot.is_empty());
+    list.set_visible(!snapshot.is_empty());
+
+    for notification in &snapshot {
+        let row = gtk::ListBoxRow::new();
+        row.set_activatable(false);
+
+        let outer = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+        outer.set_margin_top(8);
+        outer.set_margin_bottom(8);
+        outer.set_margin_start(12);
+        outer.set_margin_end(12);
+
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        text.set_hexpand(true);
+
+        let heading = notification.title.trim();
+        let heading = if heading.is_empty() {
+            notification.app_name.trim()
+        } else {
+            heading
+        };
+        let heading = if heading.is_empty() {
+            gettext("Notification")
+        } else {
+            heading.to_owned()
+        };
+        let title = gtk::Label::builder()
+            .label(&heading)
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build();
+        title.add_css_class("heading");
+        text.append(&title);
+
+        let body_text = if notification.text.trim().is_empty() {
+            notification.app_name.clone()
+        } else {
+            notification.text.clone()
+        };
+        if !body_text.trim().is_empty() {
+            let body = gtk::Label::builder()
+                .label(body_text)
+                .xalign(0.0)
+                .wrap(true)
+                .lines(2)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .build();
+            body.add_css_class("dim-label");
+            text.append(&body);
+        }
+        outer.append(&text);
+
+        if notification.request_reply_id.is_some() {
+            let reply = gtk::Button::with_label(&gettext("Reply"));
+            reply.add_css_class("flat");
+            reply.set_valign(gtk::Align::Center);
+            reply.set_sensitive(link.is_some());
+            reply.connect_clicked({
+                let link = link.cloned();
+                let request_reply_id = notification.request_reply_id.clone().unwrap_or_default();
+                let heading = heading.chars().take(80).collect::<String>();
+                let list = list.clone();
+                move |_| {
+                    let parent = list
+                        .root()
+                        .and_then(|root| root.downcast::<gtk::Window>().ok());
+                    show_reply_dialog(
+                        parent.as_ref(),
+                        link.clone(),
+                        request_reply_id.clone(),
+                        heading.clone(),
+                    );
+                }
+            });
+            outer.append(&reply);
+        }
+
+        let dismiss = gtk::Button::builder()
+            .icon_name("window-close-symbolic")
+            .tooltip_text(gettext("Dismiss on the phone"))
+            .valign(gtk::Align::Center)
+            .build();
+        dismiss.add_css_class("flat");
+        dismiss.set_sensitive(notification.clearable && link.is_some());
+        if !notification.clearable {
+            dismiss.set_tooltip_text(Some(&gettext("The phone keeps this notification")));
+        }
+        dismiss.connect_clicked({
+            let link = link.cloned();
+            let id = notification.id.clone();
+            let notifications = Rc::clone(notifications);
+            let list = list.clone();
+            let empty = empty.clone();
+            let widgets = widgets.clone();
+            let live = Rc::clone(live);
+            let info = Rc::clone(info);
+            let plugins = Rc::clone(plugins);
+            move |_| {
+                if let Some(link) = &link {
+                    link.dismiss_notification(&id);
+                }
+                notifications.borrow_mut().retain(|other| other.id != id);
+                refresh_notifications(
+                    &list,
+                    &empty,
+                    &notifications,
+                    link.as_ref(),
+                    &widgets,
+                    &live,
+                    &info,
+                    &plugins,
+                );
+            }
+        });
+        outer.append(&dismiss);
+
+        row.set_child(Some(&outer));
+        list.append(&row);
+    }
+}
+
+fn show_reply_dialog(
+    parent: Option<&gtk::Window>,
+    link: Option<Rc<Link>>,
+    request_reply_id: String,
+    heading: String,
+) {
+    let entry = gtk::Entry::builder()
+        .placeholder_text(gettext("Message"))
+        .activates_default(true)
+        .build();
+    let dialog = adw::AlertDialog::builder()
+        .heading(gettext("Reply"))
+        .body(heading)
+        .extra_child(&entry)
+        .build();
+    dialog.add_response("cancel", &gettext("Cancel"));
+    dialog.add_response("send", &gettext("Send"));
+    dialog.set_response_appearance("send", adw::ResponseAppearance::Suggested);
+    dialog.set_default_response(Some("send"));
+    dialog.set_close_response("cancel");
+    dialog.connect_response(Some("send"), move |_, _| {
+        let message = entry.text();
+        if let Some(link) = &link {
+            link.reply_notification(&request_reply_id, message.trim());
+        }
+    });
+    dialog.present(parent);
 }
 
 /// Show KDE Connect's confirmation: the short key must match the phone's.

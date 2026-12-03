@@ -378,20 +378,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let remote_action = gio::SimpleAction::new("remote-input", None);
     {
         let window = window.downgrade();
-        let plugins = Rc::clone(&plugins);
-        let sidebar = sidebar.clone();
-        let phone = phone.clone();
         remote_action.connect_activate(move |_, _| {
             let Some(window) = window.upgrade() else {
                 return;
             };
-            let sidebar = sidebar.clone();
-            let phone = phone.clone();
-            let on_changed: Rc<dyn Fn()> = Rc::new(move || {
-                sidebar.refresh_plugins();
-                phone.refresh();
-            });
-            remote_input::present(&window, Rc::clone(&plugins), on_changed);
+            remote_input::present(&window);
         });
     }
     if app.lookup_action("remote-input").is_none() {

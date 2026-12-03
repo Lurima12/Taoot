@@ -2,23 +2,13 @@
 
 //! Remote input dialog (M11, CR-18).
 //!
-//! The switch is real: it persists the plugin choice. Turning it on does not
-//! start anything until the KDE Connect link exists (CR-19), and the dialog
-//! says so instead of offering a control that cannot work yet.
-
-use std::cell::RefCell;
-use std::rc::Rc;
+//! Remote input is not implemented yet. The switch stays disabled and the
+//! dialog says so instead of offering a control that cannot work.
 
 use adw::prelude::*;
 use gettextrs::gettext;
 
-use crate::core::plugins::{Plugin, Plugins};
-
-pub fn present(
-    parent: &impl IsA<gtk::Widget>,
-    plugins: Rc<RefCell<Plugins>>,
-    on_changed: Rc<dyn Fn()>,
-) {
+pub fn present(parent: &impl IsA<gtk::Widget>) {
     let dialog = adw::Dialog::builder()
         .title(gettext("Remote input"))
         .content_width(560)
@@ -40,29 +30,17 @@ pub fn present(
 
     let enable = adw::SwitchRow::builder()
         .title(gettext("Enable remote input"))
-        .subtitle(gettext("Off by default; needs the companion link"))
-        .active(plugins.borrow().is_enabled(Plugin::RemoteInput))
+        .subtitle(gettext("Not available yet"))
+        .active(false)
+        .sensitive(false)
         .build();
-    enable.connect_active_notify({
-        let plugins = Rc::clone(&plugins);
-        let on_changed = Rc::clone(&on_changed);
-        move |row| {
-            let enabled = row.is_active();
-            let mut model = plugins.borrow_mut();
-            if model.is_enabled(Plugin::RemoteInput) == enabled {
-                return;
-            }
-            model.set_enabled(Plugin::RemoteInput, enabled);
-            model.save();
-            drop(model);
-            on_changed();
-        }
-    });
     group.add(&enable);
 
     let link = adw::ActionRow::builder()
         .title(gettext("Companion link"))
-        .subtitle(gettext("Not set up yet; remote input starts with it"))
+        .subtitle(gettext(
+            "Remote input is planned; the phone controls this computer later",
+        ))
         .build();
     link.add_css_class("property");
     group.add(&link);

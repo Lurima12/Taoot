@@ -12,7 +12,25 @@
 //! * `plugins/connectivity-report/connectivity_reportplugin.cpp` —
 //!   `signalStrengths` keyed by subscription, each with `networkType` and
 //!   `signalStrength` 0-4;
-//! * `plugins/ping/pingplugin.cpp` — an optional `message`.
+//! * `plugins/ping/pingplugin.cpp` — an optional `message`;
+//! * `plugins/notifications/notification.cpp` in KDE and
+//!   `NotificationsPlugin.kt` on Android — `id`, `isCancel`, `appName`,
+//!   `title`, `text`, `time`, `isClearable`, `requestReplyId`, `silent`.
+//!   The phone requests that we ask for current notifications with
+//!   `kdeconnect.notification.request` and a `request` flag, dismisses with
+//!   `cancel`, and answers a reply with `kdeconnect.notification.reply`;
+//! * `plugins/clipboard/clipboardplugin.cpp` — `kdeconnect.clipboard` with a
+//!   `content` string;
+//! * `plugins/telephony/telephonyplugin.h` and Android's `TelephonyPlugin.kt`
+//!   — `kdeconnect.telephony` with `event` (`ringing`, `talking`,
+//!   `missedCall`), `phoneNumber`, `contactName` and `isCancel`; the ringer
+//!   is muted with `kdeconnect.telephony.request_mute`;
+//! * `plugins/sms/smsplugin.h` and Android's `SMSPlugin.kt`/`SMSHelper.kt` —
+//!   `kdeconnect.sms.messages` carries a `messages` array with `body`,
+//!   `addresses`, `date`, `type`, `thread_id`, `sub_id` and `read`; Tumbu
+//!   asks with `kdeconnect.sms.request_conversations` or
+//!   `kdeconnect.sms.request_conversation` and sends with
+//!   `kdeconnect.sms.request` (version 2, `addresses`, `messageBody`, `subID`).
 //!
 //! Core stays free of GTK imports.
 
@@ -22,6 +40,19 @@ use crate::core::plugins::{Plugin, Plugins};
 pub const PACKET_TYPE_BATTERY: &str = "kdeconnect.battery";
 pub const PACKET_TYPE_CONNECTIVITY: &str = "kdeconnect.connectivity_report";
 pub const PACKET_TYPE_PING: &str = "kdeconnect.ping";
+pub const PACKET_TYPE_NOTIFICATION: &str = "kdeconnect.notification";
+pub const PACKET_TYPE_NOTIFICATION_REQUEST: &str = "kdeconnect.notification.request";
+pub const PACKET_TYPE_NOTIFICATION_REPLY: &str = "kdeconnect.notification.reply";
+pub const PACKET_TYPE_CLIPBOARD: &str = "kdeconnect.clipboard";
+pub const PACKET_TYPE_TELEPHONY: &str = "kdeconnect.telephony";
+pub const PACKET_TYPE_TELEPHONY_MUTE: &str = "kdeconnect.telephony.request_mute";
+pub const PACKET_TYPE_SMS_MESSAGES: &str = "kdeconnect.sms.messages";
+pub const PACKET_TYPE_SMS_REQUEST: &str = "kdeconnect.sms.request";
+pub const PACKET_TYPE_SMS_REQUEST_CONVERSATIONS: &str = "kdeconnect.sms.request_conversations";
+pub const PACKET_TYPE_SMS_REQUEST_CONVERSATION: &str = "kdeconnect.sms.request_conversation";
+
+/// KDE's SMS packet version; both sides send this one.
+pub const SMS_PACKET_VERSION: i64 = 2;
 
 /// The packet types Tumbu can accept and send for the enabled plugins. The
 /// phone sends a plugin's packets only when the type is in our incoming
@@ -39,6 +70,25 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
     if plugins.is_enabled(Plugin::FindPhone) {
         incoming.push(PACKET_TYPE_PING.to_owned());
         outgoing.push(PACKET_TYPE_PING.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Notifications) {
+        incoming.push(PACKET_TYPE_NOTIFICATION.to_owned());
+        outgoing.push(PACKET_TYPE_NOTIFICATION_REQUEST.to_owned());
+        outgoing.push(PACKET_TYPE_NOTIFICATION_REPLY.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Clipboard) {
+        incoming.push(PACKET_TYPE_CLIPBOARD.to_owned());
+        outgoing.push(PACKET_TYPE_CLIPBOARD.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Telephony) {
+        incoming.push(PACKET_TYPE_TELEPHONY.to_owned());
+        outgoing.push(PACKET_TYPE_TELEPHONY_MUTE.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Messages) {
+        incoming.push(PACKET_TYPE_SMS_MESSAGES.to_owned());
+        outgoing.push(PACKET_TYPE_SMS_REQUEST.to_owned());
+        outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATIONS.to_owned());
+        outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATION.to_owned());
     }
 
     (incoming, outgoing)
@@ -118,6 +168,231 @@ impl Connectivity {
 
         best.map(|(_, connectivity)| connectivity)
     }
+}
+
+/// One notification the phone currently shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Notification {
+    pub id: String,
+    pub app_name: String,
+    pub title: String,
+    pub text: String,
+    /// Milliseconds since the Unix epoch, when the phone posted it.
+    pub time: Option<i64>,
+    pub clearable: bool,
+    pub silent: bool,
+    /// Present when the phone accepts a text reply for this notification.
+    pub request_reply_id: Option<String>,
+}
+
+/// A notification packet either posts/updates one notification or removes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotificationUpdate {
+    Posted(Notification),
+    Cancelled { id: String },
+}
+
+impl NotificationUpdate {
+    pub fn parse(packet: &Packet) -> Option<Self> {
+        if packet.kind != PACKET_TYPE_NOTIFICATION {
+            return None;
+        }
+
+        let id = packet.body_str("id")?.to_owned();
+        if packet
+            .body
+            .get("isCancel")
+            .and_then(|value| value.as_bool())
+            .unwrap_or(false)
+        {
+            return Some(Self::Cancelled { id });
+        }
+
+        // Android sends `time` as a decimal string; accept a number too.
+        let time = packet
+            .body_i64("time")
+            .or_else(|| packet.body_str("time")?.parse().ok());
+
+        Some(Self::Posted(Notification {
+            id,
+            app_name: packet.body_str("appName").unwrap_or_default().to_owned(),
+            title: packet.body_str("title").unwrap_or_default().to_owned(),
+            text: packet.body_str("text").unwrap_or_default().to_owned(),
+            time,
+            clearable: packet
+                .body
+                .get("isClearable")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false),
+            silent: packet
+                .body
+                .get("silent")
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false),
+            request_reply_id: packet
+                .body_str("requestReplyId")
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned),
+        }))
+    }
+}
+
+/// A `kdeconnect.clipboard` packet carries the text to put on the clipboard.
+pub fn clipboard_text(packet: &Packet) -> Option<String> {
+    if packet.kind != PACKET_TYPE_CLIPBOARD {
+        return None;
+    }
+    packet
+        .body_str("content")
+        .filter(|content| !content.is_empty())
+        .map(str::to_owned)
+}
+
+/// The kind of telephony event the phone reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CallEvent {
+    Ringing,
+    Talking,
+    MissedCall,
+}
+
+/// One `kdeconnect.telephony` packet. A cancel says the previous ringing or
+/// talking call ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Call {
+    pub event: Option<CallEvent>,
+    pub phone_number: Option<String>,
+    pub contact_name: Option<String>,
+    pub cancelled: bool,
+}
+
+impl Call {
+    pub fn parse(packet: &Packet) -> Option<Self> {
+        if packet.kind != PACKET_TYPE_TELEPHONY {
+            return None;
+        }
+
+        // Android sends `isCancel` as the string "true" in older releases and
+        // as a boolean in newer ones.
+        let cancelled = match packet.body.get("isCancel") {
+            Some(serde_json::Value::Bool(value)) => *value,
+            Some(serde_json::Value::String(value)) => value == "true",
+            _ => false,
+        };
+        let event = match packet.body_str("event") {
+            Some("ringing") => Some(CallEvent::Ringing),
+            Some("talking") => Some(CallEvent::Talking),
+            Some("missedCall") => Some(CallEvent::MissedCall),
+            _ => None,
+        };
+
+        if event.is_none() && !cancelled {
+            return None;
+        }
+
+        Some(Self {
+            event,
+            phone_number: packet
+                .body_str("phoneNumber")
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned),
+            contact_name: packet
+                .body_str("contactName")
+                .filter(|value| !value.is_empty())
+                .map(str::to_owned),
+            cancelled,
+        })
+    }
+
+    /// The name to show: the contact if the phone knows it, else the number.
+    pub fn caller(&self) -> Option<&str> {
+        self.contact_name
+            .as_deref()
+            .or(self.phone_number.as_deref())
+    }
+}
+
+/// One SMS/MMS message from `kdeconnect.sms.messages`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SmsMessage {
+    pub thread_id: i64,
+    pub body: String,
+    /// Phone numbers taking part; the phone leaves the user's own out.
+    pub addresses: Vec<String>,
+    /// Milliseconds since the Unix epoch.
+    pub date: i64,
+    /// Android's `Telephony.TextBasedSmsColumns.MESSAGE_TYPE_*`.
+    pub kind: i64,
+    pub read: bool,
+    pub subscription_id: i64,
+}
+
+impl SmsMessage {
+    /// Android's `MESSAGE_TYPE_INBOX`.
+    pub fn is_incoming(&self) -> bool {
+        self.kind == 1
+    }
+
+    pub fn address(&self) -> Option<String> {
+        (!self.addresses.is_empty()).then(|| self.addresses.join(", "))
+    }
+}
+
+fn json_number(value: &serde_json::Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
+}
+
+/// Every message in a `kdeconnect.sms.messages` batch.
+pub fn sms_messages(packet: &Packet) -> Option<Vec<SmsMessage>> {
+    if packet.kind != PACKET_TYPE_SMS_MESSAGES {
+        return None;
+    }
+    let messages = packet.body.get("messages")?.as_array()?;
+
+    Some(
+        messages
+            .iter()
+            .filter_map(|message| {
+                let body = message
+                    .get("body")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .to_owned();
+                let addresses = message
+                    .get("addresses")
+                    .and_then(|value| value.as_array())
+                    .map(|addresses| {
+                        addresses
+                            .iter()
+                            .filter_map(|address| {
+                                address
+                                    .get("address")
+                                    .and_then(|value| value.as_str())
+                                    .filter(|value| !value.is_empty())
+                                    .map(str::to_owned)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let thread_id = message.get("thread_id").and_then(json_number)?;
+
+                Some(SmsMessage {
+                    thread_id,
+                    body,
+                    addresses,
+                    date: message.get("date").and_then(json_number).unwrap_or(0),
+                    kind: message.get("type").and_then(json_number).unwrap_or(0),
+                    read: message
+                        .get("read")
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(true),
+                    subscription_id: message.get("sub_id").and_then(json_number).unwrap_or(-1),
+                })
+            })
+            .collect(),
+    )
 }
 
 #[cfg(test)]
@@ -203,13 +478,145 @@ mod tests {
         let (incoming, outgoing) = capabilities(&plugins);
         assert!(incoming.contains(&PACKET_TYPE_BATTERY.to_owned()));
         assert!(incoming.contains(&PACKET_TYPE_CONNECTIVITY.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_NOTIFICATION.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_CLIPBOARD.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_TELEPHONY.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_SMS_MESSAGES.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_PING.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_NOTIFICATION_REQUEST.to_owned()));
 
         plugins.set_enabled(Plugin::Battery, false);
         plugins.set_enabled(Plugin::Connectivity, false);
         plugins.set_enabled(Plugin::FindPhone, false);
+        plugins.set_enabled(Plugin::Notifications, false);
+        plugins.set_enabled(Plugin::Clipboard, false);
+        plugins.set_enabled(Plugin::Telephony, false);
+        plugins.set_enabled(Plugin::Messages, false);
         let (incoming, outgoing) = capabilities(&plugins);
         assert!(incoming.is_empty());
         assert!(outgoing.is_empty());
+    }
+
+    #[test]
+    fn notification_posts_with_a_reply_id() {
+        let update = NotificationUpdate::parse(&packet(
+            PACKET_TYPE_NOTIFICATION,
+            json!({
+                "id": "0|com.example|1|null|10",
+                "appName": "Messages",
+                "title": "Ada",
+                "text": "See you at six",
+                "time": "1764770000000",
+                "isClearable": true,
+                "silent": false,
+                "requestReplyId": "reply-1"
+            }),
+        ))
+        .expect("notification");
+
+        let NotificationUpdate::Posted(notification) = update else {
+            panic!("expected a posted notification");
+        };
+        assert_eq!(notification.app_name, "Messages");
+        assert_eq!(notification.time, Some(1_764_770_000_000));
+        assert!(notification.clearable);
+        assert_eq!(notification.request_reply_id.as_deref(), Some("reply-1"));
+    }
+
+    #[test]
+    fn notification_cancel_removes_by_id() {
+        let update = NotificationUpdate::parse(&packet(
+            PACKET_TYPE_NOTIFICATION,
+            json!({"id": "abc", "isCancel": true}),
+        ))
+        .expect("cancel");
+
+        assert_eq!(
+            update,
+            NotificationUpdate::Cancelled {
+                id: "abc".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn clipboard_reads_text_and_ignores_other_packets() {
+        assert_eq!(
+            clipboard_text(&packet(PACKET_TYPE_CLIPBOARD, json!({"content": "hello"}))),
+            Some("hello".to_owned())
+        );
+        assert!(clipboard_text(&packet(PACKET_TYPE_CLIPBOARD, json!({"content": ""}))).is_none());
+        assert!(clipboard_text(&packet(PACKET_TYPE_PING, json!({"content": "x"}))).is_none());
+    }
+
+    #[test]
+    fn telephony_reads_a_ringing_call() {
+        let call = Call::parse(&packet(
+            PACKET_TYPE_TELEPHONY,
+            json!({"event": "ringing", "phoneNumber": "+15550100", "contactName": "Ada"}),
+        ))
+        .expect("call");
+        assert_eq!(call.event, Some(CallEvent::Ringing));
+        assert_eq!(call.caller(), Some("Ada"));
+        assert!(!call.cancelled);
+    }
+
+    #[test]
+    fn telephony_accepts_an_android_string_cancel() {
+        let call = Call::parse(&packet(
+            PACKET_TYPE_TELEPHONY,
+            json!({"event": "ringing", "isCancel": "true"}),
+        ))
+        .expect("cancel");
+        assert!(call.cancelled);
+        assert!(Call::parse(&packet(PACKET_TYPE_TELEPHONY, json!({}))).is_none());
+    }
+
+    #[test]
+    fn sms_reads_a_batch_of_messages() {
+        let messages = sms_messages(&packet(
+            PACKET_TYPE_SMS_MESSAGES,
+            json!({
+                "version": 2,
+                "messages": [
+                    {
+                        "body": "See you at six",
+                        "addresses": [{"address": "+15550100"}],
+                        "date": 1764770000000_i64,
+                        "type": 1,
+                        "thread_id": 12,
+                        "sub_id": 2,
+                        "read": false
+                    },
+                    {
+                        "body": "On my way",
+                        "addresses": [],
+                        "date": 1764770100000_i64,
+                        "type": 2,
+                        "thread_id": 12,
+                        "read": true
+                    }
+                ]
+            }),
+        ))
+        .expect("messages");
+
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].address().as_deref(), Some("+15550100"));
+        assert!(messages[0].is_incoming());
+        assert!(!messages[0].read);
+        assert_eq!(messages[0].subscription_id, 2);
+        assert!(messages[1].address().is_none());
+        assert!(!messages[1].is_incoming());
+        assert!(sms_messages(&packet(PACKET_TYPE_PING, json!({}))).is_none());
+    }
+
+    #[test]
+    fn notification_needs_an_id() {
+        assert!(
+            NotificationUpdate::parse(&packet(PACKET_TYPE_NOTIFICATION, json!({"title": "x"})))
+                .is_none()
+        );
+        assert!(NotificationUpdate::parse(&packet(PACKET_TYPE_PING, json!({}))).is_none());
     }
 }

@@ -81,7 +81,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, commands: Rc<RefCell<Commands>>) 
     let fields = adw::PreferencesGroup::builder()
         .title(gettext("New command"))
         .description(gettext(
-            "The command runs on the phone once the companion link is set up.",
+            "Stored on this computer. Running commands from Tumbu is not available yet.",
         ))
         .build();
     fields.add(&name);
@@ -192,7 +192,9 @@ fn append_row(
     let run = gtk::Button::with_label(&gettext("Run"));
     run.add_css_class("pill");
     run.set_sensitive(false);
-    run.set_tooltip_text(Some(&gettext("Companion link required")));
+    run.set_tooltip_text(Some(&gettext(
+        "Running commands from Tumbu is not available yet",
+    )));
 
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")

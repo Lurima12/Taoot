@@ -33,7 +33,9 @@ use crate::core::kdeconnect::discovery::{Discovery, DiscoveryEvent};
 use crate::core::kdeconnect::identity::{
     Identity, PROTOCOL_VERSION, Packet, Peer, TCP_PORT_MAX, TCP_PORT_MIN,
 };
-use crate::core::kdeconnect::plugins::{self, Battery, Connectivity};
+use crate::core::kdeconnect::plugins::{
+    self, Battery, Call, Connectivity, NotificationUpdate, SmsMessage,
+};
 use crate::core::kdeconnect::store::LinkSettings;
 use crate::core::kdeconnect::transport::{self, Connection, Received};
 use crate::core::kdeconnect::trust::{TrustedDevice, TrustedDevices};
@@ -97,6 +99,26 @@ pub enum LinkEvent {
     Ping {
         device_id: String,
         message: Option<String>,
+    },
+    /// The phone posted, updated or removed one of its notifications.
+    Notification {
+        device_id: String,
+        update: NotificationUpdate,
+    },
+    /// The phone put text on its clipboard.
+    Clipboard {
+        device_id: String,
+        content: String,
+    },
+    /// The phone reports a call event or that the last one ended.
+    Call {
+        device_id: String,
+        call: Call,
+    },
+    /// A batch of SMS/MMS messages.
+    Sms {
+        device_id: String,
+        messages: Vec<SmsMessage>,
     },
     /// Discovery or the TCP listener cannot run.
     Unavailable(String),
@@ -258,7 +280,87 @@ impl Link {
     /// Ring every connected phone. KDE's Find my phone plugin reacts to a
     /// `kdeconnect.ping` packet.
     pub fn ping(&self) {
-        let packet = Packet::new(plugins::PACKET_TYPE_PING, json!({}));
+        self.broadcast(Packet::new(plugins::PACKET_TYPE_PING, json!({})));
+    }
+
+    /// Ask a phone for the notifications it currently shows. Sent right after
+    /// a link comes up and from the refresh button.
+    pub fn request_notifications(&self) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_NOTIFICATION_REQUEST,
+            json!({"request": true}),
+        ));
+    }
+
+    /// Dismiss a notification on the phone. KDE sends the id in a
+    /// `kdeconnect.notification.request` packet.
+    pub fn dismiss_notification(&self, id: &str) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_NOTIFICATION_REQUEST,
+            json!({"cancel": id}),
+        ));
+    }
+
+    /// Answer a repliable notification. KDE sends
+    /// `kdeconnect.notification.reply` with the request id and the text.
+    pub fn reply_notification(&self, request_reply_id: &str, message: &str) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_NOTIFICATION_REPLY,
+            json!({"requestReplyId": request_reply_id, "message": message}),
+        ));
+    }
+
+    /// Put text on the phone's clipboard.
+    pub fn send_clipboard(&self, content: &str) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_CLIPBOARD,
+            json!({"content": content}),
+        ));
+    }
+
+    /// Mute the phone's ringer while a call is coming in.
+    pub fn mute_ringer(&self) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_TELEPHONY_MUTE,
+            json!({"action": "mute"}),
+        ));
+    }
+
+    /// Ask for the newest message in every SMS thread.
+    pub fn request_conversations(&self) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_SMS_REQUEST_CONVERSATIONS,
+            json!({}),
+        ));
+    }
+
+    /// Ask for the messages in one thread, newest first.
+    pub fn request_conversation(&self, thread_id: i64) {
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_SMS_REQUEST_CONVERSATION,
+            json!({
+                "threadID": thread_id,
+                "rangeStartTimestamp": -1,
+                "numberToRequest": 200
+            }),
+        ));
+    }
+
+    /// Send a text message to one number. `subscription_id` picks the SIM;
+    /// pass -1 to let the phone use its default.
+    pub fn send_sms(&self, address: &str, body: &str, subscription_id: i64) {
+        let mut packet = json!({
+            "version": plugins::SMS_PACKET_VERSION,
+            "addresses": [{"address": address}],
+            "messageBody": body
+        });
+        if subscription_id >= 0 {
+            packet["subID"] = json!(subscription_id);
+        }
+        self.broadcast(Packet::new(plugins::PACKET_TYPE_SMS_REQUEST, packet));
+    }
+
+    fn broadcast(&self, packet: Packet) {
         if let Ok(links) = self.shared.links.lock() {
             for link in links.values() {
                 let _ = link.send(packet.clone());
@@ -608,6 +710,22 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
 
     connection.set_read_timeout(LINK_READ_TIMEOUT);
 
+    if shared.plugin_enabled(crate::core::plugins::Plugin::Notifications) {
+        // The phone pushes new notifications but only sends the ones that
+        // were already showing when we ask for them.
+        let _ = connection.send(&Packet::new(
+            plugins::PACKET_TYPE_NOTIFICATION_REQUEST,
+            json!({"request": true}),
+        ));
+    }
+    if shared.plugin_enabled(crate::core::plugins::Plugin::Messages) {
+        // One packet per conversation with its newest message.
+        let _ = connection.send(&Packet::new(
+            plugins::PACKET_TYPE_SMS_REQUEST_CONVERSATIONS,
+            json!({}),
+        ));
+    }
+
     loop {
         while let Ok(packet) = receiver.try_recv() {
             if connection.send(&packet).is_err() {
@@ -730,6 +848,50 @@ fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet) {
                 device_id: device_id.to_owned(),
                 message: packet.body_str("message").map(str::to_owned),
             });
+        }
+        plugins::PACKET_TYPE_NOTIFICATION => {
+            if !shared.plugin_enabled(Plugin::Notifications) {
+                return;
+            }
+            if let Some(update) = NotificationUpdate::parse(&packet) {
+                shared.emit(LinkEvent::Notification {
+                    device_id: device_id.to_owned(),
+                    update,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_CLIPBOARD => {
+            if !shared.plugin_enabled(Plugin::Clipboard) {
+                return;
+            }
+            if let Some(content) = plugins::clipboard_text(&packet) {
+                shared.emit(LinkEvent::Clipboard {
+                    device_id: device_id.to_owned(),
+                    content,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_TELEPHONY => {
+            if !shared.plugin_enabled(Plugin::Telephony) {
+                return;
+            }
+            if let Some(call) = Call::parse(&packet) {
+                shared.emit(LinkEvent::Call {
+                    device_id: device_id.to_owned(),
+                    call,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_SMS_MESSAGES => {
+            if !shared.plugin_enabled(Plugin::Messages) {
+                return;
+            }
+            if let Some(messages) = plugins::sms_messages(&packet) {
+                shared.emit(LinkEvent::Sms {
+                    device_id: device_id.to_owned(),
+                    messages,
+                });
+            }
         }
         _ => {}
     }
