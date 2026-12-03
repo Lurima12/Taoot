@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   M11 companion (CR-18 complete); M9 CR-16 live check pending    updated: 2026-12-01 UTC    by: opencode
+milestone:   M11 companion (CR-19 in progress); M9 CR-16 live check pending    updated: 2026-12-03 UTC    by: opencode
 done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); companion prototype approved; CR-17 real-time indicators verified live (battery 90→55→90, Wi-Fi RSSI, notifications 16→17, LTE)
-in flight:   none - CR-18 complete: overview, sub-pages, plugin switches, Commands and Remote input verified
-next:        CR-19 KDE Connect link (mDNS, TLS pairing, plugin packets, Ring); CR-16 live check still pending
-blocked by:  CR-16 and companion live checks need a connected phone
+in flight:   CR-19 discovery slice: UDP identity/discovery in core/kdeconnect and the Link companion page; TLS pairing is next; live check deferred until the phone is free
+next:        CR-19 TLS pairing (self-signed certificate, pinning, kdeconnect.pair), then plugin packets and Ring; CR-16 live check still pending
+blocked by:  CR-16 and CR-19 live checks need the phone connected and on the same Wi-Fi
 ```
 
 ## Summary
@@ -191,7 +191,7 @@ D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The pla
 | CR-16 | Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, install APK, working/loading, success or failure, finished); a status control reopens the queue | `ui/dialogs/transfers.rs`, mockup widget/`ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/drag-drop, ARCHITECTURE if needed, CHANGELOG; part of M9 | accepted; implementation + build + 44 tests pass; live UI check pending a connected phone |
 | CR-17 | Real-time sidebar indicators: battery level/charging, Wi-Fi RSSI, cellular level/dBm, notification count, refreshed by adb polling while a device is ready; pause when unfocused | `core/live_info.rs` (new), `ui/device_card.rs`, `ui/sidebar.rs`, parsers + tests, DESIGN S2, CHANGELOG; part of M11 | verified live (battery 90→55→90; Wi-Fi RSSI -49/-47/-48 dBm; notifications 16→17; LTE 4G; Bluetooth Off) |
 | CR-18 | Companion UI from the approved prototype: Phone tab (overview cards), Notifications, Messages, Clipboard Manager, Telephony, Commands, Remote input, Plugins & Advanced dialogs, Ring in the sidebar, hamburger entries; plugin off stops the feature | `ui/pages/phone.rs` + dialogs (new), `ui/window.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, DESIGN S2/S8-S16/W1-W3, CHANGELOG; part of M11 | done and verified live: overview + four sub-pages, persisted plugin switches that stop polling, Commands add/delete, Remote input dialog; Ring stays disabled until CR-19 |
-| CR-19 | KDE Connect companion link: mDNS discovery, TLS pairing, capability negotiation, plugin packets (battery, connectivity, notifications, clipboard, telephony, commands, ping, SMS, remote input); GSConnect not required | `core/kdeconnect/` (new), `ui/dialogs/link.rs` (new), Flatpak network/D-Bus permissions, DESIGN S16, ARCHITECTURE D8, CHANGELOG; part of M11 | approved (prototype); not started |
+| CR-19 | KDE Connect companion link: mDNS discovery, TLS pairing, capability negotiation, plugin packets (battery, connectivity, notifications, clipboard, telephony, commands, ping, SMS, remote input); GSConnect not required | `core/kdeconnect/` (new), `ui/dialogs/link.rs` (new), Flatpak network/D-Bus permissions, DESIGN S16, ARCHITECTURE D8, CHANGELOG; part of M11 | in progress: UDP discovery + Link companion page; TLS pairing next |
 
 ## Known issues
 

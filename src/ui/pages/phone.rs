@@ -17,6 +17,9 @@ use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
+use crate::core::kdeconnect::discovery::{Discovery, DiscoveryEvent};
+use crate::core::kdeconnect::identity::{Peer, UDP_PORT};
+use crate::core::kdeconnect::store::LinkSettings;
 use crate::core::live_info::LiveInfo;
 use crate::core::plugins::{Plugin, Plugins};
 use crate::ui::state::SharedState;
@@ -37,6 +40,8 @@ pub struct PhonePage {
     cell_value: gtk::Label,
     notif_value: gtk::Label,
     notif_page_count: gtk::Label,
+    /// Kept for the lifetime of the page: dropping it stops discovery.
+    _discovery: Rc<Discovery>,
     pages: Rc<Vec<SubPage>>,
 }
 
@@ -96,6 +101,11 @@ impl PhonePage {
         let banner = adw::Banner::new(&gettext(
             "Companion link not set up. The notifications list, messages, clipboard and calls need it.",
         ));
+        banner.set_button_label(Some(&gettext("Link companion")));
+        banner.connect_button_clicked({
+            let views = views.clone();
+            move |_| views.set_visible_child_name("link")
+        });
         banner.set_revealed(true);
         page.append(&banner);
 
@@ -231,6 +241,87 @@ impl PhonePage {
             "Incoming calls and ringer mute need the companion link.",
         )));
 
+        let (link_banner, link_body) = sub_page(&views, "link", &gettext("Link companion"));
+        link_banner.set_revealed(false);
+        link_body.append(&status_label(&gettext(
+            "The companion link gives real-time battery, signal, notifications and messages without the GSConnect extension. adb still handles mirroring and file transfer.",
+        )));
+
+        let (devices_card, devices_body) = card(&gettext("Devices on your network"));
+        let link_empty = status_label(&gettext(
+            "No phones found yet. Open KDE Connect on the phone and keep both devices on the same Wi-Fi.",
+        ));
+        let link_list = gtk::ListBox::new();
+        link_list.set_selection_mode(gtk::SelectionMode::None);
+        link_list.add_css_class("boxed-list");
+        devices_body.append(&link_empty);
+        devices_body.append(&link_list);
+
+        let link_scan = gtk::Button::with_label(&gettext("Scan now"));
+        link_scan.add_css_class("pill");
+        link_scan.set_halign(gtk::Align::Start);
+        link_scan.set_margin_top(6);
+        devices_body.append(&link_scan);
+        link_body.append(&devices_card);
+
+        let link_page_status = status_label(&gettext("Searching…"));
+        link_body.append(&link_page_status);
+        link_body.append(&status_label(&gettext(
+            "Pairing uses the phone's KDE Connect app over an encrypted connection; it is separate from adb wireless debugging.",
+        )));
+
+        let link_peers: Rc<RefCell<Vec<Peer>>> = Rc::new(RefCell::new(Vec::new()));
+        let (link_sender, link_receiver) = async_channel::unbounded::<DiscoveryEvent>();
+        let settings = LinkSettings::load();
+        // Until the TLS server binds its own port, announcements carry KDE's
+        // default; the phone only needs it to call back for pairing.
+        let discovery = Rc::new(Discovery::start(settings.identity(), UDP_PORT, link_sender));
+        link_scan.connect_clicked({
+            let discovery = Rc::clone(&discovery);
+            let status = link_page_status.clone();
+            move |_| {
+                discovery.scan_now();
+                status.set_label(&gettext("Scanning…"));
+            }
+        });
+
+        {
+            let peers = Rc::clone(&link_peers);
+            let list = link_list.clone();
+            let empty = link_empty.clone();
+            let status = link_page_status.clone();
+            let host_name = settings.device_name.clone();
+            glib::spawn_future_local(async move {
+                while let Ok(event) = link_receiver.recv().await {
+                    match event {
+                        DiscoveryEvent::Peer(peer) => {
+                            // GSConnect announces this computer with the same
+                            // host name; a phone is what the page lists.
+                            if peer.identity.device_name == host_name {
+                                continue;
+                            }
+
+                            let mut peers = peers.borrow_mut();
+                            match peers
+                                .iter_mut()
+                                .find(|known| known.identity.device_id == peer.identity.device_id)
+                            {
+                                Some(known) => *known = peer,
+                                None => peers.push(peer),
+                            }
+                            rebuild_link_list(&list, &empty, &status, &peers);
+                        }
+                        DiscoveryEvent::Unavailable(error) => {
+                            status.set_label(&format!(
+                                "{}: {error}",
+                                gettext("Discovery unavailable")
+                            ));
+                        }
+                    }
+                }
+            });
+        }
+
         let pages = Rc::new(vec![
             SubPage {
                 plugin: Plugin::Notifications,
@@ -276,6 +367,7 @@ impl PhonePage {
             cell_value,
             notif_value,
             notif_page_count,
+            _discovery: discovery,
             pages,
         }
     }
@@ -436,6 +528,26 @@ fn sub_page(views: &gtk::Stack, name: &str, title: &str) -> (adw::Banner, gtk::B
     views.add_named(&scrolled, Some(name));
 
     (banner, body)
+}
+
+/// Replace the discovered devices; rows are plain, because pairing comes
+/// later and a button that cannot pair yet would be a lie.
+fn rebuild_link_list(list: &gtk::ListBox, empty: &gtk::Label, status: &gtk::Label, peers: &[Peer]) {
+    while let Some(row) = list.row_at_index(0) {
+        list.remove(&row);
+    }
+
+    empty.set_visible(peers.is_empty());
+    status.set_label(&format!("{}: {}", gettext("Devices found"), peers.len()));
+
+    for peer in peers {
+        let row = adw::ActionRow::builder()
+            .title(peer.identity.device_name.as_str())
+            .subtitle(format!("{} · {}", peer.address, gettext("Not paired")))
+            .build();
+        row.add_prefix(&gtk::Image::from_icon_name("phone-symbolic"));
+        list.append(&row);
+    }
 }
 
 fn card(title: &str) -> (gtk::Box, gtk::Box) {

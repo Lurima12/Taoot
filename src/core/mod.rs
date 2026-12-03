@@ -3,6 +3,7 @@
 pub mod adb;
 pub mod commands;
 pub mod device_info;
+pub mod kdeconnect;
 pub mod live_info;
 pub mod options;
 pub mod plugins;
