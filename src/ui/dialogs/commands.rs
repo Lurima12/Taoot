@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Commands dialog (M11, CR-18).
+//! Commands dialog (M11, CR-18/CR-19/CR-20).
 //!
-//! The user manages a list of named commands and runs one on the connected
-//! phone through adb. Entries are phone shell lines, for example
-//! `input keyevent 26`; the command is split into arguments and never passed
-//! through a local shell. Destructive lines ask first, and the output streams
-//! into the dialog.
+//! Two lists:
+//! * **On the phone** — a line sent to the phone with `adb shell`. Destructive
+//!   lines ask first and the output streams into this dialog.
+//! * **On this computer** — offered to the paired phone through KDE Connect's
+//!   RunCommand plugin. When the phone runs one it executes here, without a
+//!   shell (C3), so pipes and redirection do not work.
 //!
 //! The add form is a page inside this dialog rather than a second dialog:
 //! libadwaita hosts one dialog per window, so a nested dialog would replace
-//! this one.
+//! this one. Commands stay in `core`; this file only drives the widgets.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -28,17 +29,18 @@ pub fn present(
     commands: Rc<RefCell<Commands>>,
     plugins: Rc<RefCell<Plugins>>,
     target: Rc<dyn Fn() -> Option<(Toolchain, String)>>,
+    on_offered_changed: Rc<dyn Fn()>,
 ) {
     let dialog = adw::Dialog::builder()
         .title(gettext("Commands"))
-        .content_width(620)
-        .content_height(720)
+        .content_width(640)
+        .content_height(760)
         .build();
 
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&adw::WindowTitle::new(
         &gettext("Commands"),
-        &gettext("Run predefined commands on the phone"),
+        &gettext("Run commands on the phone, or offer some to it"),
     )));
 
     let back = gtk::Button::builder()
@@ -60,21 +62,33 @@ pub fn present(
         .transition_type(gtk::StackTransitionType::SlideLeftRight)
         .build();
 
-    let group = adw::PreferencesGroup::builder()
-        .title(gettext("Commands"))
+    // --- On the phone -----------------------------------------------------
+    let phone_group = adw::PreferencesGroup::builder()
+        .title(gettext("On the phone"))
         .description(gettext(
-            "Each command runs as a shell line on the phone over adb. Destructive lines ask first.",
+            "Each line runs as a shell command on the phone over adb. Destructive lines ask first.",
         ))
         .build();
-
-    let empty = adw::ActionRow::builder()
+    let phone_empty = adw::ActionRow::builder()
         .title(gettext("No commands yet"))
         .subtitle(gettext("Add one with the + button."))
         .build();
-    group.add(&empty);
+    phone_group.add(&phone_empty);
 
-    // Output of the last run. It stays hidden until a command starts so the
-    // list keeps its size until it is useful.
+    // --- On this computer -------------------------------------------------
+    let offered_group = adw::PreferencesGroup::builder()
+        .title(gettext("On this computer"))
+        .description(gettext(
+            "The phone's KDE Connect app lists these under Run command and they run here. They are split into arguments and started without a shell, so pipes and redirection do not work.",
+        ))
+        .build();
+    let offered_empty = adw::ActionRow::builder()
+        .title(gettext("Nothing offered to the phone yet"))
+        .subtitle(gettext("Add one with the + button."))
+        .build();
+    offered_group.add(&offered_empty);
+
+    // --- Output of the phone commands ------------------------------------
     let output_group = adw::PreferencesGroup::builder()
         .title(gettext("Output"))
         .build();
@@ -106,21 +120,50 @@ pub fn present(
     page.set_margin_bottom(12);
     page.set_margin_start(12);
     page.set_margin_end(12);
-    page.add(&group);
+    page.add(&phone_group);
+    page.add(&offered_group);
     page.add(&output_group);
     stack.add_titled(&page, Some("list"), &gettext("Commands"));
 
+    // --- Add form ---------------------------------------------------------
     let name = adw::EntryRow::builder().title(gettext("Name")).build();
     let line = adw::EntryRow::builder().title(gettext("Command")).build();
 
+    let places = gtk::StringList::new(&[&gettext("On the phone"), &gettext("On this computer")]);
+    let where_row = adw::ComboRow::builder()
+        .title(gettext("Runs on"))
+        .model(&places)
+        .build();
+
     let fields = adw::PreferencesGroup::builder()
         .title(gettext("New command"))
-        .description(gettext(
-            "A phone shell line, for example input keyevent 26 or cmd flashlight toggle.",
-        ))
         .build();
+    fields.add(&where_row);
     fields.add(&name);
     fields.add(&line);
+    let hint = gtk::Label::builder()
+        .label(gettext(
+            "On the phone: a shell line for adb, for example input keyevent 26.",
+        ))
+        .xalign(0.0)
+        .wrap(true)
+        .build();
+    hint.add_css_class("dim-label");
+    hint.add_css_class("caption");
+    fields.add(&hint);
+
+    where_row.connect_selected_notify({
+        let hint = hint.clone();
+        move |row| {
+            hint.set_label(&if row.selected() == 0 {
+                gettext("On the phone: a shell line for adb, for example input keyevent 26.")
+            } else {
+                gettext(
+                    "On this computer: a command offered to the phone, for example loginctl lock-session.",
+                )
+            });
+        }
+    });
 
     let form_page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     form_page.set_margin_top(12);
@@ -182,8 +225,7 @@ pub fn present(
         row.connect_changed(move |_| update());
     }
 
-    // The command runs on the phone, so a missing device is a normal answer
-    // from this closure rather than a disabled button.
+    // --- Running a phone command -----------------------------------------
     let parent_widget: gtk::Widget = parent.upcast_ref::<gtk::Widget>().clone();
     let (terminal, receiver) = Terminal::new();
     let buffer = output.buffer();
@@ -209,7 +251,7 @@ pub fn present(
         }
     });
 
-    let run_entry: Rc<dyn Fn(CommandEntry)> = Rc::new({
+    let run_phone_entry: Rc<dyn Fn(CommandEntry)> = Rc::new({
         let plugins = Rc::clone(&plugins);
         let parent_widget = parent_widget.clone();
         let start = Rc::clone(&start);
@@ -241,6 +283,7 @@ pub fn present(
                     return;
                 }
             };
+
             let name = entry.name.clone();
             if !spec.confirm {
                 start(toolchain, spec, name);
@@ -269,23 +312,36 @@ pub fn present(
     });
 
     for entry in commands.borrow().entries() {
-        append_row(
-            &group,
+        append_phone_row(
+            &phone_group,
             entry.clone(),
             &commands,
-            &empty,
-            Rc::clone(&run_entry),
+            &phone_empty,
+            Rc::clone(&run_phone_entry),
+        );
+    }
+    for entry in commands.borrow().offered() {
+        append_offered_row(
+            &offered_group,
+            entry.clone(),
+            &commands,
+            &offered_empty,
+            Rc::clone(&on_offered_changed),
         );
     }
 
     confirm.connect_clicked({
         let stack = stack.clone();
         let commands = Rc::clone(&commands);
-        let group = group.clone();
-        let empty = empty.clone();
+        let phone_group = phone_group.clone();
+        let phone_empty = phone_empty.clone();
+        let offered_group = offered_group.clone();
+        let offered_empty = offered_empty.clone();
         let name = name.clone();
         let line = line.clone();
-        let run_entry = Rc::clone(&run_entry);
+        let run_phone_entry = Rc::clone(&run_phone_entry);
+        let on_offered_changed = Rc::clone(&on_offered_changed);
+        let where_row = where_row.clone();
         move |_| {
             let entry = CommandEntry {
                 name: name.text().trim().to_owned(),
@@ -294,11 +350,33 @@ pub fn present(
             if entry.name.is_empty() || entry.command.is_empty() {
                 return;
             }
-            commands
-                .borrow_mut()
-                .add(entry.name.clone(), entry.command.clone());
-            commands.borrow().save();
-            append_row(&group, entry, &commands, &empty, Rc::clone(&run_entry));
+
+            if where_row.selected() == 0 {
+                commands
+                    .borrow_mut()
+                    .add(entry.name.clone(), entry.command.clone());
+                commands.borrow().save();
+                append_phone_row(
+                    &phone_group,
+                    entry,
+                    &commands,
+                    &phone_empty,
+                    Rc::clone(&run_phone_entry),
+                );
+            } else {
+                commands
+                    .borrow_mut()
+                    .add_offered(entry.name.clone(), entry.command.clone());
+                commands.borrow().save();
+                append_offered_row(
+                    &offered_group,
+                    entry,
+                    &commands,
+                    &offered_empty,
+                    Rc::clone(&on_offered_changed),
+                );
+                on_offered_changed();
+            }
             stack.set_visible_child_name("list");
         }
     });
@@ -339,7 +417,9 @@ pub fn present(
     dialog.present(Some(parent));
 }
 
-fn append_row(
+/// A command that runs on the phone: Run is enabled and destructive lines ask
+/// first (in `run_phone_entry`).
+fn append_phone_row(
     group: &adw::PreferencesGroup,
     entry: CommandEntry,
     commands: &Rc<RefCell<Commands>>,
@@ -359,30 +439,77 @@ fn append_row(
         move |_| run_entry(entry.clone())
     });
 
+    row.add_suffix(&run);
+    row.add_suffix(&delete_button(group, &row, empty, commands, &entry, false));
+
+    group.add(&row);
+    empty.set_visible(false);
+}
+
+/// A command offered to the phone; it runs on this computer, so the row has
+/// no Run button. Deleting it removes it from the phone on the next connect.
+fn append_offered_row(
+    group: &adw::PreferencesGroup,
+    entry: CommandEntry,
+    commands: &Rc<RefCell<Commands>>,
+    empty: &adw::ActionRow,
+    on_changed: Rc<dyn Fn()>,
+) {
+    let row = adw::ActionRow::builder()
+        .title(&entry.name)
+        .subtitle(&entry.command)
+        .build();
+
+    let delete = delete_button(group, &row, empty, commands, &entry, true);
+    delete.connect_clicked({
+        let on_changed = Rc::clone(&on_changed);
+        move |_| on_changed()
+    });
+    row.add_suffix(&delete);
+
+    group.add(&row);
+    empty.set_visible(false);
+}
+
+fn delete_button(
+    group: &adw::PreferencesGroup,
+    row: &adw::ActionRow,
+    empty: &adw::ActionRow,
+    commands: &Rc<RefCell<Commands>>,
+    entry: &CommandEntry,
+    offered: bool,
+) -> gtk::Button {
     let delete = gtk::Button::builder()
         .icon_name("user-trash-symbolic")
         .tooltip_text(gettext("Delete"))
         .build();
     delete.add_css_class("flat");
 
-    row.add_suffix(&run);
-    row.add_suffix(&delete);
-
     delete.connect_clicked({
         let group = group.clone();
         let row = row.clone();
         let empty = empty.clone();
         let commands = Rc::clone(commands);
+        let entry = entry.clone();
         move |_| {
-            commands
-                .borrow_mut()
-                .remove_matching(&entry.name, &entry.command);
+            if offered {
+                commands
+                    .borrow_mut()
+                    .remove_offered_matching(&entry.name, &entry.command);
+            } else {
+                commands
+                    .borrow_mut()
+                    .remove_matching(&entry.name, &entry.command);
+            }
             commands.borrow().save();
             group.remove(&row);
-            empty.set_visible(commands.borrow().entries().is_empty());
+            empty.set_visible(if offered {
+                commands.borrow().offered().is_empty()
+            } else {
+                commands.borrow().entries().is_empty()
+            });
         }
     });
 
-    group.add(&row);
-    empty.set_visible(false);
+    delete
 }

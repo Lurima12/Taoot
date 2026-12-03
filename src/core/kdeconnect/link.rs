@@ -17,7 +17,7 @@
 //!
 //! Core stays free of GTK imports; the UI owns the event receiver.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender as CommandSender};
@@ -28,6 +28,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use async_channel::Sender;
 use serde_json::json;
 
+use crate::core::commands::Commands;
 use crate::core::kdeconnect::cert::{self, Certificate};
 use crate::core::kdeconnect::discovery::{Discovery, DiscoveryEvent};
 use crate::core::kdeconnect::identity::{
@@ -36,10 +37,11 @@ use crate::core::kdeconnect::identity::{
 use crate::core::kdeconnect::plugins::{
     self, Battery, Call, Connectivity, NotificationUpdate, SmsMessage,
 };
+use crate::core::kdeconnect::runcommand::{self, RunCommandHost};
 use crate::core::kdeconnect::store::LinkSettings;
 use crate::core::kdeconnect::transport::{self, Connection, Received};
 use crate::core::kdeconnect::trust::{TrustedDevice, TrustedDevices};
-use crate::core::plugins::Plugins;
+use crate::core::plugins::{Plugin, Plugins};
 
 pub const PACKET_TYPE_PAIR: &str = "kdeconnect.pair";
 
@@ -49,6 +51,9 @@ const PAIRING_TIMESTAMP_SLACK: i64 = 1800;
 const PAIRING_TIMEOUT: Duration = Duration::from_secs(60);
 /// How long the user has to accept a request that came from the phone.
 const INCOMING_DECISION_TIMEOUT: Duration = Duration::from_secs(120);
+/// How many unpaired phones may hold a connection open at once
+/// (`LanLinkProvider.MAX_UNPAIRED_CONNECTIONS`).
+const MAX_UNPAIRED_CONNECTIONS: usize = 8;
 /// Read timeout on a connected link, so stop flags and commands are serviced.
 const LINK_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -56,9 +61,12 @@ const LINK_READ_TIMEOUT: Duration = Duration::from_secs(1);
 pub enum LinkEvent {
     /// A device announced itself on the network.
     Peer(Peer),
-    /// Tumbu asked the phone to pair and is waiting for the answer.
+    /// Tumbu asked the phone to pair and is waiting for the answer. The
+    /// verification key is the same eight hex digits the phone shows; the
+    /// user compares them before accepting.
     Pairing {
         device_name: String,
+        verification_key: String,
     },
     /// The phone asks whether Tumbu may pair with it.
     PairRequest {
@@ -120,12 +128,32 @@ pub enum LinkEvent {
         device_id: String,
         messages: Vec<SmsMessage>,
     },
+    /// The phone asked to configure the commands offered to it (KDE's
+    /// RunCommand `setup` packet); the UI opens the Commands dialog.
+    CommandSetup {
+        device_id: String,
+    },
     /// Discovery or the TCP listener cannot run.
     Unavailable(String),
 }
 
 struct Pending {
     decision: mpsc::Sender<bool>,
+}
+
+/// Keeps the map of phones waiting on a connection they opened clean, however
+/// the connection ends.
+struct IncomingGuard {
+    shared: Arc<Shared>,
+    device_id: String,
+}
+
+impl Drop for IncomingGuard {
+    fn drop(&mut self) {
+        if let Ok(mut incoming) = self.shared.incoming.lock() {
+            incoming.remove(&self.device_id);
+        }
+    }
 }
 
 struct Shared {
@@ -138,6 +166,12 @@ struct Shared {
     trust: Mutex<TrustedDevices>,
     events: Sender<LinkEvent>,
     pending: Mutex<HashMap<String, Pending>>,
+    /// Phones whose connection is open but that are not paired yet; the UI
+    /// asks to pair by sending on the matching channel.
+    incoming: Mutex<HashMap<String, CommandSender<()>>>,
+    /// Addresses that already answered; the announcement is repeated to them
+    /// directly, because broadcasts are dropped on some networks.
+    known_addresses: Arc<Mutex<HashSet<Ipv4Addr>>>,
     /// Packet senders for established links, used to unpair politely.
     links: Mutex<HashMap<String, CommandSender<Packet>>>,
 }
@@ -193,6 +227,7 @@ impl Link {
         identity.outgoing_capabilities = capabilities.1.clone();
         let certificate = Certificate::load_or_create(&settings.device_id)?;
         let (listener, port) = bind_listener()?;
+        let known_addresses = Arc::new(Mutex::new(HashSet::new()));
 
         let shared = Arc::new(Shared {
             identity,
@@ -202,6 +237,8 @@ impl Link {
             trust: Mutex::new(TrustedDevices::load()),
             events,
             pending: Mutex::new(HashMap::new()),
+            incoming: Mutex::new(HashMap::new()),
+            known_addresses: Arc::clone(&known_addresses),
             links: Mutex::new(HashMap::new()),
         });
 
@@ -209,7 +246,8 @@ impl Link {
         let accept_thread = start_accepting(Arc::clone(&shared), listener, Arc::clone(&stop));
 
         let (discovery_sender, discovery_receiver) = async_channel::unbounded();
-        let discovery = Discovery::start(shared.identity(), port, discovery_sender);
+        let discovery =
+            Discovery::start(shared.identity(), port, discovery_sender, known_addresses);
         let discovery_forwarder = {
             let shared = Arc::clone(&shared);
             thread::spawn(move || {
@@ -239,6 +277,15 @@ impl Link {
             discovery_forwarder: Some(discovery_forwarder),
             accept_thread: Some(accept_thread),
         })
+    }
+
+    /// Send the announcement straight to one address (the Link page's
+    /// Connect by IP), and keep doing it on every interval.
+    pub fn announce_to(&self, address: Ipv4Addr) {
+        if let Ok(mut known) = self.shared.known_addresses.lock() {
+            known.insert(address);
+        }
+        self.scan_now();
     }
 
     /// Announce right away instead of waiting for the next interval.
@@ -314,6 +361,12 @@ impl Link {
         ));
     }
 
+    /// Tell every connected phone which commands it may run on this computer.
+    pub fn publish_commands(&self) {
+        let commands = Commands::load();
+        self.broadcast(runcommand::command_list_packet(&commands));
+    }
+
     /// Mute the phone's ringer while a call is coming in.
     pub fn mute_ringer(&self) {
         self.broadcast(Packet::new(
@@ -373,9 +426,32 @@ impl Link {
     }
 
     /// Ask the phone to pair. Runs on its own thread so the UI stays live.
+    /// Android answers a discovery announcement by opening the connection, so
+    /// when there is no port to dial the request goes over that connection.
     pub fn pair(&self, peer: Peer) {
-        let shared = Arc::clone(&self.shared);
-        thread::spawn(move || pair_with(&shared, peer));
+        if peer.tcp_port != 0 {
+            let shared = Arc::clone(&self.shared);
+            thread::spawn(move || pair_with(&shared, peer));
+            return;
+        }
+
+        let requested = self
+            .shared
+            .incoming
+            .lock()
+            .ok()
+            .and_then(|incoming| {
+                incoming
+                    .get(&peer.identity.device_id)
+                    .map(|sender| sender.send(()).is_ok())
+            })
+            .unwrap_or(false);
+        if !requested {
+            self.shared.emit(LinkEvent::PairFailed {
+                message: "The phone is not connected to Tumbu right now; open KDE Connect on it and try again."
+                    .to_owned(),
+            });
+        }
     }
 
     pub fn accept(&self, device_id: &str) {
@@ -483,18 +559,42 @@ fn pair_with(shared: &Arc<Shared>, peer: Peer) {
         }
     };
 
+    if perform_pairing(
+        shared,
+        &mut connection,
+        &target_id,
+        &peer.identity.device_name,
+    ) {
+        monitor(shared, connection, target_id);
+    }
+}
+
+/// Ask the phone to pair over an open link and wait for its answer. Both
+/// sides call [`finish_pairing`] after accepting, so the same exchange works
+/// whether Tumbu or the phone opened the connection.
+fn perform_pairing(
+    shared: &Arc<Shared>,
+    connection: &mut Connection,
+    target_id: &str,
+    device_name: &str,
+) -> bool {
+    let timestamp = unix_now();
     shared.emit(LinkEvent::Pairing {
-        device_name: peer.identity.device_name.clone(),
+        device_name: device_name.to_owned(),
+        verification_key: cert::verification_key(
+            shared.certificate.x509(),
+            connection.peer_certificate(),
+            timestamp,
+        ),
     });
 
-    let timestamp = unix_now();
     let request = Packet::new(
         PACKET_TYPE_PAIR,
         json!({"pair": true, "timestamp": timestamp}),
     );
     if let Err(error) = connection.send(&request) {
         shared.emit(LinkEvent::PairFailed { message: error });
-        return;
+        return false;
     }
 
     let deadline = SystemTime::now() + PAIRING_TIMEOUT;
@@ -504,7 +604,7 @@ fn pair_with(shared: &Arc<Shared>, peer: Peer) {
             shared.emit(LinkEvent::PairFailed {
                 message: "The phone did not answer the pairing request.".to_owned(),
             });
-            return;
+            return false;
         }
 
         match connection.receive() {
@@ -515,29 +615,29 @@ fn pair_with(shared: &Arc<Shared>, peer: Peer) {
                     .and_then(serde_json::Value::as_bool)
                     .unwrap_or(false);
                 if wants_pair {
-                    if finish_pairing(shared, &connection, peer.identity.device_name.clone()) {
+                    if finish_pairing(shared, connection, device_name.to_owned()) {
                         shared.emit(LinkEvent::Connected {
-                            device_id: target_id.clone(),
+                            device_id: target_id.to_owned(),
                         });
-                        monitor(shared, connection, target_id);
+                        return true;
                     }
-                } else {
-                    shared.emit(LinkEvent::PairFailed {
-                        message: "The phone rejected the pairing request.".to_owned(),
-                    });
+                    return false;
                 }
-                return;
+                shared.emit(LinkEvent::PairFailed {
+                    message: "The phone rejected the pairing request.".to_owned(),
+                });
+                return false;
             }
             Ok(Received::Packet(_)) | Ok(Received::Timeout) => continue,
             Ok(Received::Closed) => {
                 shared.emit(LinkEvent::PairFailed {
                     message: "The phone closed the connection before pairing finished.".to_owned(),
                 });
-                return;
+                return false;
             }
             Err(error) => {
                 shared.emit(LinkEvent::PairFailed { message: error });
-                return;
+                return false;
             }
         }
     }
@@ -593,9 +693,36 @@ fn incoming(shared: &Arc<Shared>, tcp: TcpStream) {
         return;
     }
 
-    let deadline = SystemTime::now() + PAIRING_TIMEOUT;
+    // Cap the phones held open at once, like Android's MAX_UNPAIRED_CONNECTIONS.
+    if shared
+        .incoming
+        .lock()
+        .map(|incoming| incoming.len() >= MAX_UNPAIRED_CONNECTIONS)
+        .unwrap_or(false)
+    {
+        return;
+    }
+
+    // The Link page pairs through this channel while the phone waits.
+    let (request_sender, request_receiver) = mpsc::channel::<()>();
+    if let Ok(mut incoming) = shared.incoming.lock() {
+        incoming.insert(device_id.clone(), request_sender);
+    }
+    let _guard = IncomingGuard {
+        shared: Arc::clone(shared),
+        device_id: device_id.clone(),
+    };
+
+    let deadline = SystemTime::now() + INCOMING_DECISION_TIMEOUT;
     loop {
         if SystemTime::now() > deadline {
+            return;
+        }
+
+        if request_receiver.try_recv().is_ok() {
+            if perform_pairing(shared, &mut connection, &device_id, &device_name) {
+                monitor(shared, connection, device_id);
+            }
             return;
         }
 
@@ -718,8 +845,17 @@ fn finish_pairing(shared: &Arc<Shared>, connection: &Connection, name: String) -
 fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) {
     let (sender, receiver) = mpsc::channel();
     if let Ok(mut links) = shared.links.lock() {
-        links.insert(device_id.clone(), sender);
+        links.insert(device_id.clone(), sender.clone());
     }
+
+    // Commands the phone may run here; the phone also asks for the list when
+    // its plugin starts, which is handled below.
+    let runcommand_host = {
+        let sender = sender.clone();
+        RunCommandHost::new(Arc::new(move |packet| {
+            let _ = sender.send(packet);
+        }))
+    };
 
     connection.set_read_timeout(LINK_READ_TIMEOUT);
 
@@ -737,6 +873,10 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
             plugins::PACKET_TYPE_SMS_REQUEST_CONVERSATIONS,
             json!({}),
         ));
+    }
+    if shared.plugin_enabled(crate::core::plugins::Plugin::Commands) {
+        // KDE's RunCommandPlugin::connected() sends the list right away.
+        let _ = connection.send(&runcommand::command_list_packet(&Commands::load()));
     }
 
     loop {
@@ -763,6 +903,11 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
                     });
                     break;
                 }
+            }
+            Ok(Received::Packet(packet))
+                if packet.kind == plugins::PACKET_TYPE_RUNCOMMAND_REQUEST =>
+            {
+                handle_runcommand(shared, &runcommand_host, &device_id, &packet);
             }
             Ok(Received::Packet(packet)) => dispatch(shared, &device_id, packet),
             Ok(Received::Timeout) => {}
@@ -826,10 +971,41 @@ fn connect_trusted(shared: &Arc<Shared>, peer: Peer) {
     monitor(shared, connection, device_id);
 }
 
+/// Answer the phone's RunCommand requests: send the list, run an offered
+/// command here, open the Commands dialog, or stop running commands.
+fn handle_runcommand(
+    shared: &Arc<Shared>,
+    host: &RunCommandHost,
+    device_id: &str,
+    packet: &Packet,
+) {
+    if !shared.plugin_enabled(Plugin::Commands) {
+        return;
+    }
+
+    let flag = |name: &str| {
+        packet
+            .body
+            .get(name)
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false)
+    };
+
+    if flag("requestCommandList") {
+        host.send_command_list();
+    } else if let Some(key) = packet.body_str("key") {
+        host.run(key);
+    } else if flag("setup") {
+        shared.emit(LinkEvent::CommandSetup {
+            device_id: device_id.to_owned(),
+        });
+    } else if flag("stop") {
+        host.stop_all();
+    }
+}
+
 /// Turn a plugin packet into a link event, honouring the plugin switches.
 fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet) {
-    use crate::core::plugins::Plugin;
-
     match packet.kind.as_str() {
         plugins::PACKET_TYPE_BATTERY => {
             if !shared.plugin_enabled(Plugin::Battery) {

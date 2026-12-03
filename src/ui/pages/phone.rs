@@ -465,6 +465,45 @@ impl PhonePage {
         link_scan.set_halign(gtk::Align::Start);
         link_scan.set_margin_top(6);
         devices_body.append(&link_scan);
+
+        // Some access points drop the discovery broadcast. A phone's address
+        // typed once is then enough: Tumbu keeps announcing to it directly
+        // and remembers it for the rest of the session.
+        let connect_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        connect_row.set_margin_top(6);
+        let connect_address = gtk::Entry::builder()
+            .placeholder_text(gettext("Phone IP address"))
+            .hexpand(true)
+            .build();
+        let connect_button = gtk::Button::with_label(&gettext("Connect"));
+        connect_button.add_css_class("pill");
+        connect_row.append(&connect_address);
+        connect_row.append(&connect_button);
+        devices_body.append(&connect_row);
+        devices_body.append(&status_label(&gettext(
+            "If the phone never appears, type its Wi-Fi address: some networks block discovery broadcasts.",
+        )));
+
+        connect_button.connect_clicked({
+            let shared_link = Rc::clone(&shared_link);
+            let status = link_page_status.clone();
+            let entry = connect_address.clone();
+            move |_| {
+                let Some(link) = shared_link.borrow().clone() else {
+                    status.set_label(&gettext("The companion link is unavailable."));
+                    return;
+                };
+                match entry.text().trim().parse::<std::net::Ipv4Addr>() {
+                    Ok(address) => {
+                        link.announce_to(address);
+                        status.set_label(&format!("{} {address} ...", gettext("Asking")));
+                    }
+                    Err(_) => status.set_label(&gettext(
+                        "Enter the phone's IPv4 address, for example 192.0.2.23.",
+                    )),
+                }
+            }
+        });
         link_body.append(&devices_card);
 
         link_body.append(&status_label(&gettext(
@@ -833,9 +872,15 @@ impl PhonePage {
                             }
                             drop(known);
                         }
-                        LinkEvent::Pairing { device_name } => {
-                            *notice.borrow_mut() =
-                                Some(format!("{} {device_name}", gettext("Waiting for")));
+                        LinkEvent::Pairing {
+                            device_name,
+                            verification_key,
+                        } => {
+                            *notice.borrow_mut() = Some(format!(
+                                "{} {device_name} · {} {verification_key}",
+                                gettext("Waiting for"),
+                                gettext("verification key")
+                            ));
                         }
                         LinkEvent::PairRequest {
                             device_id,
@@ -896,6 +941,13 @@ impl PhonePage {
                         LinkEvent::Unavailable(error) => {
                             *notice.borrow_mut() =
                                 Some(format!("{}: {error}", gettext("Link unavailable")));
+                        }
+                        LinkEvent::CommandSetup { .. } => {
+                            // The phone asked to configure the commands it
+                            // may run here (KDE's RunCommand `setup`).
+                            if let Some(app) = gtk::gio::Application::default() {
+                                app.activate_action("commands", None);
+                            }
                         }
                         LinkEvent::Battery { battery, .. } => {
                             {
@@ -1189,6 +1241,14 @@ impl PhonePage {
     pub fn show_link(&self) {
         self.root.set_visible_child_name("content");
         self.views.set_visible_child_name("link");
+    }
+
+    /// Push the offered commands to every connected phone after the Commands
+    /// dialog changed them.
+    pub fn publish_commands(&self) {
+        if let Some(link) = &self._link {
+            link.publish_commands();
+        }
     }
 
     /// Re-read the shared live state; called on selection, on every poll and
@@ -1888,10 +1948,9 @@ fn rebuild_link_lists(
     empty.set_visible(unpaired.is_empty());
     for peer in unpaired {
         // The phone's own listening port is only known from its UDP
-        // announcement. When it connected to Tumbu first that port is still
-        // unknown, so only the phone can start that pairing.
-        let pairable = peer.tcp_port != 0;
-        let subtitle = if pairable {
+        // announcement. When it connected to Tumbu first, Pair goes over that
+        // open connection instead of dialing the phone.
+        let subtitle = if peer.tcp_port != 0 {
             format!(
                 "{} · {}",
                 std::net::SocketAddr::new(peer.address, peer.tcp_port),
@@ -1910,12 +1969,11 @@ fn rebuild_link_lists(
         pair.add_css_class("suggested-action");
         pair.add_css_class("pill");
         pair.set_valign(gtk::Align::Center);
-        if !pairable {
-            pair.set_sensitive(false);
-            pair.set_tooltip_text(Some(&gettext(
-                "Open KDE Connect on the phone and pair with Tumbu there",
-            )));
-        }
+        pair.set_tooltip_text(Some(&if peer.tcp_port != 0 {
+            gettext("Ask the phone to pair")
+        } else {
+            gettext("Pair over the connection the phone opened")
+        }));
         pair.connect_clicked({
             let link = link.cloned();
             let peer = (*peer).clone();

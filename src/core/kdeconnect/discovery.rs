@@ -9,11 +9,13 @@
 //!
 //! Other KDE Connect implementations, including GSConnect, already hold the
 //! port, so the sockets are bound with `SO_REUSEADDR` and `SO_REUSEPORT`.
-//! Broadcasts reach every wildcard socket, and a socket bound to this
-//! machine's own address on 1716 catches the *unicast* identity that a KDE
-//! Connect desktop sends back in reply; the kernel hands such a unicast
-//! datagram to only one of the sockets sharing the port, so without that
-//! second socket the reply could disappear into GSConnect.
+//! The announcement is sent from a socket bound to each local address, like
+//! `LanLinkProvider::sendUdpDiscoveryPacket`: on a machine that also has
+//! docker or a VPN, a broadcast sent from the wildcard socket can leave
+//! through the wrong interface and never reach the phone. Those same sockets
+//! receive a KDE Connect desktop's unicast reply, which is handed to only one
+//! of the sockets sharing the port; without them the reply could disappear
+//! into GSConnect.
 //!
 //! Android does not reply this way: it opens a TCP connection to the
 //! `tcpPort` in our announcement, and [`crate::core::kdeconnect::link`]
@@ -22,6 +24,7 @@
 //! Core stays free of GTK imports; the UI owns the receiver and renders the
 //! [`Peer`] values.
 
+use std::collections::HashSet;
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -65,7 +68,15 @@ impl Discovery {
     ///
     /// `tcp_port` is the port the phone should connect to for TLS; it is part
     /// of every announcement.
-    pub fn start(identity: Identity, tcp_port: u16, sender: Sender<DiscoveryEvent>) -> Self {
+    /// `targets` holds addresses Tumbu has already heard from or connected
+    /// to; they get the announcement directly, because some access points and
+    /// phones drop broadcasts.
+    pub fn start(
+        identity: Identity,
+        tcp_port: u16,
+        sender: Sender<DiscoveryEvent>,
+        targets: Arc<Mutex<HashSet<Ipv4Addr>>>,
+    ) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let announce = Arc::new(AtomicBool::new(true));
         let announcement = Arc::new(Mutex::new(identity.discovery_packet(tcp_port).to_bytes()));
@@ -74,7 +85,7 @@ impl Discovery {
             let stop = Arc::clone(&stop);
             let announce = Arc::clone(&announce);
             let announcement = Arc::clone(&announcement);
-            thread::spawn(move || run(announcement, own_id, sender, stop, announce))
+            thread::spawn(move || run(announcement, own_id, sender, stop, announce, targets))
         };
 
         Self {
@@ -117,8 +128,9 @@ fn run(
     sender: Sender<DiscoveryEvent>,
     stop: Arc<AtomicBool>,
     announce: Arc<AtomicBool>,
+    targets: Arc<Mutex<HashSet<Ipv4Addr>>>,
 ) {
-    let (announce_socket, listeners) = match bind_sockets() {
+    let (wildcard, locals) = match bind_sockets() {
         Ok(sockets) => sockets,
         Err(error) => {
             let _ = sender.send_blocking(DiscoveryEvent::Unavailable(error));
@@ -133,11 +145,21 @@ fn run(
         let requested = announce.swap(false, Ordering::Relaxed);
         if requested || last_broadcast.is_none_or(|sent| sent.elapsed() >= BROADCAST_INTERVAL) {
             let announcement = current_announcement(&announcement);
-            broadcast(&announce_socket, &announcement);
+            broadcast(&wildcard, &locals, &announcement);
+            // Some networks drop broadcasts; repeat it directly to every
+            // address we have already heard from.
+            if let Ok(targets) = targets.lock() {
+                for address in targets.iter() {
+                    let _ = wildcard.send_to(
+                        &announcement,
+                        SocketAddr::new(std::net::IpAddr::V4(*address), UDP_PORT),
+                    );
+                }
+            }
             last_broadcast = Some(Instant::now());
         }
 
-        for socket in &listeners {
+        for socket in locals.iter().chain(std::iter::once(&wildcard)) {
             loop {
                 match socket.recv_from(&mut buffer) {
                     Ok((length, peer)) => {
@@ -147,8 +169,13 @@ fn run(
                         };
 
                         // Answer directly so the phone learns about Tumbu as well.
+                        if let std::net::IpAddr::V4(address) = peer.address
+                            && let Ok(mut targets) = targets.lock()
+                        {
+                            targets.insert(address);
+                        }
                         let announcement = current_announcement(&announcement);
-                        let _ = announce_socket
+                        let _ = wildcard
                             .send_to(&announcement, SocketAddr::new(peer.address, UDP_PORT));
                         let _ = sender.send_blocking(DiscoveryEvent::Peer(peer));
                     }
@@ -169,19 +196,19 @@ fn current_announcement(announcement: &Mutex<Vec<u8>>) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-/// Bind the wildcard socket that broadcasts, plus one socket per local
-/// address that captures the phone's unicast replies.
+/// Bind the wildcard socket (broadcast receive, unicast replies) and one
+/// socket per local address. The local sockets receive unicast replies and
+/// send the announcement bound to their interface, which is the only way a
+/// broadcast reliably leaves on the Wi-Fi interface when the machine also has
+/// docker or a VPN (`LanLinkProvider::sendUdpDiscoveryPacket`).
 fn bind_sockets() -> Result<(UdpSocket, Vec<UdpSocket>), String> {
-    let announce = bind_socket(Ipv4Addr::UNSPECIFIED)?;
-    let mut listeners = vec![announce.try_clone().map_err(|error| error.to_string())?];
+    let wildcard = bind_socket(Ipv4Addr::UNSPECIFIED)?;
+    let locals = local_ipv4_addresses()
+        .into_iter()
+        .filter_map(|address| bind_socket(address).ok())
+        .collect();
 
-    for address in local_ipv4_addresses() {
-        if let Ok(socket) = bind_socket(address) {
-            listeners.push(socket);
-        }
-    }
-
-    Ok((announce, listeners))
+    Ok((wildcard, locals))
 }
 
 fn bind_socket(address: Ipv4Addr) -> Result<UdpSocket, String> {
@@ -242,11 +269,14 @@ fn local_ipv4_addresses() -> Vec<Ipv4Addr> {
     addresses
 }
 
-fn broadcast(socket: &UdpSocket, announcement: &[u8]) {
-    // The limited broadcast address reaches the local network on every
-    // interface without having to enumerate them.
-    let _ = socket.send_to(
-        announcement,
-        SocketAddr::from((Ipv4Addr::BROADCAST, UDP_PORT)),
-    );
+fn broadcast(wildcard: &UdpSocket, locals: &[UdpSocket], announcement: &[u8]) {
+    let target = SocketAddr::from((Ipv4Addr::BROADCAST, UDP_PORT));
+    if locals.is_empty() {
+        let _ = wildcard.send_to(announcement, target);
+        return;
+    }
+
+    for socket in locals {
+        let _ = socket.send_to(announcement, target);
+    }
 }

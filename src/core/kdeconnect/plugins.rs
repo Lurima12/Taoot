@@ -50,6 +50,12 @@ pub const PACKET_TYPE_SMS_MESSAGES: &str = "kdeconnect.sms.messages";
 pub const PACKET_TYPE_SMS_REQUEST: &str = "kdeconnect.sms.request";
 pub const PACKET_TYPE_SMS_REQUEST_CONVERSATIONS: &str = "kdeconnect.sms.request_conversations";
 pub const PACKET_TYPE_SMS_REQUEST_CONVERSATION: &str = "kdeconnect.sms.request_conversation";
+pub const PACKET_TYPE_RUNCOMMAND: &str = "kdeconnect.runcommand";
+pub const PACKET_TYPE_RUNCOMMAND_OUTPUT: &str = "kdeconnect.runcommand.output";
+/// What the phone sends; `kdeconnect_runcommand.json` declares it as the
+/// plugin's supported (incoming) packet type while the desktop sends
+/// `kdeconnect.runcommand` and `.output`.
+pub const PACKET_TYPE_RUNCOMMAND_REQUEST: &str = "kdeconnect.runcommand.request";
 
 /// KDE's SMS packet version; both sides send this one.
 pub const SMS_PACKET_VERSION: i64 = 2;
@@ -89,6 +95,13 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
         outgoing.push(PACKET_TYPE_SMS_REQUEST.to_owned());
         outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATIONS.to_owned());
         outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATION.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Commands) {
+        // KDE's run-command plugin: the phone sends `.request`, the host
+        // answers with the command list and the output.
+        incoming.push(PACKET_TYPE_RUNCOMMAND_REQUEST.to_owned());
+        outgoing.push(PACKET_TYPE_RUNCOMMAND.to_owned());
+        outgoing.push(PACKET_TYPE_RUNCOMMAND_OUTPUT.to_owned());
     }
 
     (incoming, outgoing)
@@ -482,8 +495,11 @@ mod tests {
         assert!(incoming.contains(&PACKET_TYPE_CLIPBOARD.to_owned()));
         assert!(incoming.contains(&PACKET_TYPE_TELEPHONY.to_owned()));
         assert!(incoming.contains(&PACKET_TYPE_SMS_MESSAGES.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_RUNCOMMAND_REQUEST.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_PING.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_NOTIFICATION_REQUEST.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND_OUTPUT.to_owned()));
 
         plugins.set_enabled(Plugin::Battery, false);
         plugins.set_enabled(Plugin::Connectivity, false);
@@ -492,6 +508,7 @@ mod tests {
         plugins.set_enabled(Plugin::Clipboard, false);
         plugins.set_enabled(Plugin::Telephony, false);
         plugins.set_enabled(Plugin::Messages, false);
+        plugins.set_enabled(Plugin::Commands, false);
         let (incoming, outgoing) = capabilities(&plugins);
         assert!(incoming.is_empty());
         assert!(outgoing.is_empty());

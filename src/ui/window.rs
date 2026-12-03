@@ -368,6 +368,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         let plugins = Rc::clone(&plugins);
         let toolchain = toolchain_for_ui.clone();
         let current = Rc::clone(&current);
+        let phone = phone.clone();
         commands_action.connect_activate(move |_, _| {
             let Some(window) = window.upgrade() else {
                 return;
@@ -379,7 +380,15 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
                 let serial = current.borrow().as_ref()?.serial.clone();
                 Some((toolchain, serial))
             });
-            commands_dialog::present(&window, Rc::clone(&commands), Rc::clone(&plugins), target);
+            let phone = phone.clone();
+            let on_offered_changed: Rc<dyn Fn()> = Rc::new(move || phone.publish_commands());
+            commands_dialog::present(
+                &window,
+                Rc::clone(&commands),
+                Rc::clone(&plugins),
+                target,
+                on_offered_changed,
+            );
         });
     }
     if app.lookup_action("commands").is_none() {

@@ -9,15 +9,19 @@
 //! phone's KDE Connect app (identity packet on UDP 1716, protocol 8).
 //!
 //! The module has no GTK imports. It is split into small pieces so each one
-//! can be tested: [`identity`] (packets and device identity),
-//! [`store`] (device ID/name persistence) and [`discovery`] (UDP announce and
-//! listen).
+//! can be tested: [`identity`] (packets and device identity), [`store`]
+//! (device ID/name persistence), [`discovery`] (UDP announce/listen plus the
+//! direct unicast fallback), [`transport`] (TLS with pinned certificates),
+//! [`trust`] (paired devices), [`plugins`] (packet types and parsers),
+//! [`runcommand`] (the phone may run an offered command here) and [`link`]
+//! (the manager the UI talks to).
 
 pub mod cert;
 pub mod discovery;
 pub mod identity;
 pub mod link;
 pub mod plugins;
+pub mod runcommand;
 pub mod store;
 pub mod transport;
 pub mod trust;
