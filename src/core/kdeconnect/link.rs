@@ -33,9 +33,11 @@ use crate::core::kdeconnect::discovery::{Discovery, DiscoveryEvent};
 use crate::core::kdeconnect::identity::{
     Identity, PROTOCOL_VERSION, Packet, Peer, TCP_PORT_MAX, TCP_PORT_MIN,
 };
+use crate::core::kdeconnect::plugins::{self, Battery, Connectivity};
 use crate::core::kdeconnect::store::LinkSettings;
 use crate::core::kdeconnect::transport::{self, Connection, Received};
 use crate::core::kdeconnect::trust::{TrustedDevice, TrustedDevices};
+use crate::core::plugins::Plugins;
 
 pub const PACKET_TYPE_PAIR: &str = "kdeconnect.pair";
 
@@ -81,6 +83,21 @@ pub enum LinkEvent {
     Disconnected {
         device_id: String,
     },
+    /// The phone sent its battery state.
+    Battery {
+        device_id: String,
+        battery: Battery,
+    },
+    /// The phone sent its cellular connectivity.
+    Connectivity {
+        device_id: String,
+        connectivity: Connectivity,
+    },
+    /// The phone asked us to ring.
+    Ping {
+        device_id: String,
+        message: Option<String>,
+    },
     /// Discovery or the TCP listener cannot run.
     Unavailable(String),
 }
@@ -91,6 +108,10 @@ struct Pending {
 
 struct Shared {
     identity: Identity,
+    /// Packet types advertised in the identity, rebuilt when a plugin switch
+    /// changes. The base identity stays immutable.
+    capabilities: Mutex<(Vec<String>, Vec<String>)>,
+    plugins: Mutex<Plugins>,
     certificate: Certificate,
     trust: Mutex<TrustedDevices>,
     events: Sender<LinkEvent>,
@@ -102,6 +123,23 @@ struct Shared {
 impl Shared {
     fn emit(&self, event: LinkEvent) {
         let _ = self.events.send_blocking(event);
+    }
+
+    /// The identity to put on the wire, with the current capabilities.
+    fn identity(&self) -> Identity {
+        let mut identity = self.identity.clone();
+        if let Ok(capabilities) = self.capabilities.lock() {
+            identity.incoming_capabilities = capabilities.0.clone();
+            identity.outgoing_capabilities = capabilities.1.clone();
+        }
+        identity
+    }
+
+    fn plugin_enabled(&self, plugin: crate::core::plugins::Plugin) -> bool {
+        self.plugins
+            .lock()
+            .map(|plugins| plugins.is_enabled(plugin))
+            .unwrap_or(false)
     }
 
     fn trusted(&self, device_id: &str) -> Option<TrustedDevice> {
@@ -125,14 +163,19 @@ impl Link {
     /// Bind the TCP port, load the identity and certificate, and start
     /// announcing on the network. Errors are also sent as
     /// [`LinkEvent::Unavailable`] when the UI is already listening.
-    pub fn start(events: Sender<LinkEvent>) -> Result<Self, String> {
+    pub fn start(events: Sender<LinkEvent>, plugins: Plugins) -> Result<Self, String> {
         let settings = LinkSettings::load();
-        let identity = settings.identity();
+        let capabilities = plugins::capabilities(&plugins);
+        let mut identity = settings.identity();
+        identity.incoming_capabilities = capabilities.0.clone();
+        identity.outgoing_capabilities = capabilities.1.clone();
         let certificate = Certificate::load_or_create(&settings.device_id)?;
         let (listener, port) = bind_listener()?;
 
         let shared = Arc::new(Shared {
-            identity: identity.clone(),
+            identity,
+            capabilities: Mutex::new(capabilities),
+            plugins: Mutex::new(plugins),
             certificate,
             trust: Mutex::new(TrustedDevices::load()),
             events,
@@ -144,7 +187,7 @@ impl Link {
         let accept_thread = start_accepting(Arc::clone(&shared), listener, Arc::clone(&stop));
 
         let (discovery_sender, discovery_receiver) = async_channel::unbounded();
-        let discovery = Discovery::start(identity, port, discovery_sender);
+        let discovery = Discovery::start(shared.identity(), port, discovery_sender);
         let discovery_forwarder = {
             let shared = Arc::clone(&shared);
             thread::spawn(move || {
@@ -183,8 +226,44 @@ impl Link {
         }
     }
 
-    pub fn device_name(&self) -> &str {
-        &self.shared.identity.device_name
+    pub fn device_name(&self) -> String {
+        self.shared.identity.device_name.clone()
+    }
+
+    /// Follow the plugin switches: advertise only the packet types Tumbu
+    /// really handles, and stop handling the others immediately.
+    pub fn set_plugins(&self, plugins: Plugins) {
+        let unchanged = self
+            .shared
+            .plugins
+            .lock()
+            .map(|current| *current == plugins)
+            .unwrap_or(false);
+        if unchanged {
+            return;
+        }
+
+        let capabilities = plugins::capabilities(&plugins);
+        if let Ok(mut current) = self.shared.capabilities.lock() {
+            *current = capabilities;
+        }
+        if let Ok(mut current) = self.shared.plugins.lock() {
+            *current = plugins;
+        }
+        if let Some(discovery) = &self.discovery {
+            discovery.set_identity(self.shared.identity());
+        }
+    }
+
+    /// Ring every connected phone. KDE's Find my phone plugin reacts to a
+    /// `kdeconnect.ping` packet.
+    pub fn ping(&self) {
+        let packet = Packet::new(plugins::PACKET_TYPE_PING, json!({}));
+        if let Ok(links) = self.shared.links.lock() {
+            for link in links.values() {
+                let _ = link.send(packet.clone());
+            }
+        }
     }
 
     pub fn trusted(&self) -> Vec<TrustedDevice> {
@@ -287,10 +366,11 @@ fn start_accepting(
 fn pair_with(shared: &Arc<Shared>, peer: Peer) {
     let address = SocketAddr::new(peer.address, peer.tcp_port);
     let target_id = peer.identity.device_id.clone();
+    let identity = shared.identity();
 
     let mut connection = match transport::connect_as_initiator(
         address,
-        &shared.identity,
+        &identity,
         &target_id,
         PROTOCOL_VERSION,
         &shared.certificate,
@@ -377,8 +457,9 @@ fn incoming(shared: &Arc<Shared>, tcp: TcpStream) {
         }
     };
 
+    let identity = shared.identity();
     let mut connection =
-        match transport::accept_as_responder(tcp, &shared.identity, &shared.certificate, lookup) {
+        match transport::accept_as_responder(tcp, &identity, &shared.certificate, lookup) {
             Ok(connection) => connection,
             Err(_) => return,
         };
@@ -552,7 +633,8 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
                     break;
                 }
             }
-            Ok(Received::Packet(_)) | Ok(Received::Timeout) => {}
+            Ok(Received::Packet(packet)) => dispatch(shared, &device_id, packet),
+            Ok(Received::Timeout) => {}
             Ok(Received::Closed) | Err(_) => {
                 shared.emit(LinkEvent::Disconnected {
                     device_id: device_id.clone(),
@@ -589,9 +671,10 @@ fn connect_trusted(shared: &Arc<Shared>, peer: Peer) {
     };
 
     let address = SocketAddr::new(peer.address, peer.tcp_port);
+    let identity = shared.identity();
     let connection = match transport::connect_as_initiator(
         address,
-        &shared.identity,
+        &identity,
         &device_id,
         PROTOCOL_VERSION,
         &shared.certificate,
@@ -610,6 +693,46 @@ fn connect_trusted(shared: &Arc<Shared>, peer: Peer) {
         device_id: device_id.clone(),
     });
     monitor(shared, connection, device_id);
+}
+
+/// Turn a plugin packet into a link event, honouring the plugin switches.
+fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet) {
+    use crate::core::plugins::Plugin;
+
+    match packet.kind.as_str() {
+        plugins::PACKET_TYPE_BATTERY => {
+            if !shared.plugin_enabled(Plugin::Battery) {
+                return;
+            }
+            if let Some(battery) = Battery::parse(&packet) {
+                shared.emit(LinkEvent::Battery {
+                    device_id: device_id.to_owned(),
+                    battery,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_CONNECTIVITY => {
+            if !shared.plugin_enabled(Plugin::Connectivity) {
+                return;
+            }
+            if let Some(connectivity) = Connectivity::parse(&packet) {
+                shared.emit(LinkEvent::Connectivity {
+                    device_id: device_id.to_owned(),
+                    connectivity,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_PING => {
+            if !shared.plugin_enabled(Plugin::FindPhone) {
+                return;
+            }
+            shared.emit(LinkEvent::Ping {
+                device_id: device_id.to_owned(),
+                message: packet.body_str("message").map(str::to_owned),
+            });
+        }
+        _ => {}
+    }
 }
 
 fn bind_listener() -> Result<(TcpListener, u16), String> {

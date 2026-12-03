@@ -4,8 +4,8 @@
 STATE
 milestone:   M11 companion (CR-19 in progress); M9 CR-16 live check pending    updated: 2026-12-03 UTC    by: opencode
 done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); companion prototype approved; CR-17 real-time indicators verified live (battery 90→55→90, Wi-Fi RSSI, notifications 16→17, LTE)
-in flight:   CR-19 pairing slice: TLS certificate + pinning, TCP listener 1716-1764, KDE pairing exchange and the Pair/Unpair Link page are built; live pairing check deferred until the phone is free
-next:        CR-19 plugin packets (battery, connectivity, notifications, clipboard, telephony, commands, ping, SMS, remote input) and Ring; CR-16 and CR-19 live checks still pending
+in flight:   CR-19 plugin slice: link advertises only the enabled plugins, parses battery/connectivity, rings on ping and enables the sidebar Ring; notifications, clipboard, telephony, SMS and remote input are next
+next:        CR-19 remaining plugin packets (notifications, clipboard, telephony, commands, SMS, remote input) with their pages; live pairing/battery check needs the phone
 blocked by:  CR-16 and CR-19 live checks need the phone connected and on the same Wi-Fi
 ```
 

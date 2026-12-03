@@ -33,6 +33,17 @@ pub struct PhonePage {
     info: Rc<RefCell<Option<DeviceInfo>>>,
     plugins: Rc<RefCell<Plugins>>,
     link_status: gtk::Label,
+    live_widgets: LiveWidgets,
+    /// Kept for the lifetime of the page: dropping it stops discovery and the
+    /// TCP listener.
+    _link: Option<Rc<Link>>,
+    pages: Rc<Vec<SubPage>>,
+}
+
+/// The overview labels fed by `LiveInfo`; shared with the link event loop so
+/// a battery packet updates them immediately instead of waiting for a poll.
+#[derive(Clone)]
+struct LiveWidgets {
     battery_value: gtk::Label,
     battery_state: gtk::Label,
     battery_bar: gtk::ProgressBar,
@@ -40,10 +51,71 @@ pub struct PhonePage {
     cell_value: gtk::Label,
     notif_value: gtk::Label,
     notif_page_count: gtk::Label,
-    /// Kept for the lifetime of the page: dropping it stops discovery and the
-    /// TCP listener.
-    _link: Option<Rc<Link>>,
-    pages: Rc<Vec<SubPage>>,
+}
+
+impl LiveWidgets {
+    fn apply(&self, live: Option<&LiveInfo>, info: Option<&DeviceInfo>, plugins: &Plugins) {
+        let off = gettext("Off");
+
+        let level = live
+            .and_then(|live| live.battery_level)
+            .or_else(|| info.and_then(|info| info.battery_level));
+        let status = live
+            .and_then(|live| live.battery_status)
+            .or_else(|| info.and_then(|info| info.battery_status));
+        if plugins.is_enabled(Plugin::Battery) {
+            self.battery_value.set_label(
+                &level
+                    .map(|level| format!("{level}%"))
+                    .unwrap_or_else(|| "—".to_owned()),
+            );
+            self.battery_state.set_label(&battery_state(status));
+            self.battery_bar
+                .set_fraction(level.map(|level| f64::from(level) / 100.0).unwrap_or(0.0));
+        } else {
+            self.battery_value.set_label(&off);
+            self.battery_state.set_label("");
+            self.battery_bar.set_fraction(0.0);
+        }
+
+        let wifi_on = live
+            .and_then(|live| live.wifi_on)
+            .or_else(|| info.and_then(|info| info.wifi_on));
+        let rssi = live
+            .and_then(|live| live.wifi_rssi)
+            .or_else(|| info.and_then(|info| info.wifi_rssi));
+        if plugins.is_enabled(Plugin::Connectivity) {
+            self.wifi_value.set_label(&wifi_text(wifi_on, rssi));
+        } else {
+            self.wifi_value.set_label(&off);
+        }
+
+        let network = live
+            .and_then(|live| live.network_type.clone())
+            .or_else(|| info.and_then(|info| info.network_type.clone()));
+        let signal = live
+            .and_then(|live| live.signal_level)
+            .or_else(|| info.and_then(|info| info.signal_level));
+        if plugins.is_enabled(Plugin::Connectivity) {
+            self.cell_value.set_label(&cell_text(network, signal));
+        } else {
+            self.cell_value.set_label(&off);
+        }
+
+        let count = live
+            .and_then(|live| live.notification_count)
+            .or_else(|| info.and_then(|info| info.notification_count));
+        let count_text = count
+            .map(|count| count.to_string())
+            .unwrap_or_else(|| "—".to_owned());
+        if plugins.is_enabled(Plugin::Notifications) {
+            self.notif_value.set_label(&count_text);
+            self.notif_page_count.set_label(&count_text);
+        } else {
+            self.notif_value.set_label(&off);
+            self.notif_page_count.set_label(&off);
+        }
+    }
 }
 
 /// The parts of a sub-page that follow the plugin switches.
@@ -61,6 +133,8 @@ impl PhonePage {
             info,
             live,
             plugins,
+            link: shared_link,
+            link_connected,
         } = state;
 
         let root = gtk::Stack::builder()
@@ -284,9 +358,23 @@ impl PhonePage {
             "Pairing uses the phone's KDE Connect app over an encrypted connection; it is separate from adb wireless debugging.",
         )));
 
+        let live_widgets = LiveWidgets {
+            battery_value: battery_value.clone(),
+            battery_state: battery_state.clone(),
+            battery_bar: battery_bar.clone(),
+            wifi_value: wifi_value.clone(),
+            cell_value: cell_value.clone(),
+            notif_value: notif_value.clone(),
+            notif_page_count: notif_page_count.clone(),
+        };
+
         let (link_sender, link_receiver) = async_channel::unbounded::<LinkEvent>();
-        let (link, start_error) = match Link::start(link_sender) {
-            Ok(link) => (Some(Rc::new(link)), None),
+        let (link, start_error) = match Link::start(link_sender, plugins.borrow().clone()) {
+            Ok(link) => {
+                let link = Rc::new(link);
+                *shared_link.borrow_mut() = Some(Rc::clone(&link));
+                (Some(link), None)
+            }
             Err(error) => (None, Some(error)),
         };
 
@@ -340,6 +428,11 @@ impl PhonePage {
             let paired_list = paired_list.clone();
             let paired_empty = paired_empty.clone();
             let status = link_page_status.clone();
+            let widgets = live_widgets.clone();
+            let live = Rc::clone(&live);
+            let info = Rc::clone(&info);
+            let shared_plugins = Rc::clone(&plugins);
+            let link_connected = Rc::clone(&link_connected);
             let notice: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
             let open_requests: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
             let banner = banner.clone();
@@ -410,14 +503,19 @@ impl PhonePage {
                                 ids.push(device_id);
                             }
                             drop(ids);
+                            link_connected.set(true);
                             *notice.borrow_mut() = None;
                         }
                         LinkEvent::Disconnected { device_id } => {
                             connected.borrow_mut().retain(|id| *id != device_id);
+                            if connected.borrow().is_empty() {
+                                link_connected.set(false);
+                            }
                         }
                         LinkEvent::Unpaired { device_id } => {
                             trusted.borrow_mut().retain(|device| device.id != device_id);
                             connected.borrow_mut().retain(|id| *id != device_id);
+                            link_connected.set(false);
                             *notice.borrow_mut() = None;
                             banner.set_revealed(trusted.borrow().is_empty());
                         }
@@ -428,6 +526,53 @@ impl PhonePage {
                         LinkEvent::Unavailable(error) => {
                             *notice.borrow_mut() =
                                 Some(format!("{}: {error}", gettext("Link unavailable")));
+                        }
+                        LinkEvent::Battery { battery, .. } => {
+                            {
+                                let mut slot = live.borrow_mut();
+                                let entry = slot.get_or_insert_with(LiveInfo::default);
+                                if let Some(level) = battery.level {
+                                    entry.battery_level = Some(level);
+                                }
+                                if let Some(charging) = battery.charging {
+                                    entry.battery_status = Some(if charging {
+                                        BatteryStatus::Charging
+                                    } else {
+                                        BatteryStatus::Discharging
+                                    });
+                                }
+                            }
+                            widgets.apply(
+                                live.borrow().as_ref(),
+                                info.borrow().as_ref(),
+                                &shared_plugins.borrow(),
+                            );
+                        }
+                        LinkEvent::Connectivity { connectivity, .. } => {
+                            {
+                                let mut slot = live.borrow_mut();
+                                let entry = slot.get_or_insert_with(LiveInfo::default);
+                                if connectivity.network_type.is_some() {
+                                    entry.network_type = connectivity.network_type;
+                                }
+                                if connectivity.signal_level.is_some() {
+                                    entry.signal_level = connectivity.signal_level;
+                                }
+                            }
+                            widgets.apply(
+                                live.borrow().as_ref(),
+                                info.borrow().as_ref(),
+                                &shared_plugins.borrow(),
+                            );
+                        }
+                        LinkEvent::Ping { message, .. } => {
+                            let text = message.unwrap_or_else(|| gettext("Ping from the phone"));
+                            let notification =
+                                gtk::gio::Notification::new(&gettext("Find my phone"));
+                            notification.set_body(Some(&text));
+                            if let Some(app) = gtk::gio::Application::default() {
+                                app.send_notification(Some("kdeconnect-ping"), &notification);
+                            }
                         }
                     }
 
@@ -486,13 +631,7 @@ impl PhonePage {
             info,
             plugins,
             link_status,
-            battery_value,
-            battery_state,
-            battery_bar,
-            wifi_value,
-            cell_value,
-            notif_value,
-            notif_page_count,
+            live_widgets,
             _link: link,
             pages,
         }
@@ -547,73 +686,13 @@ impl PhonePage {
         let info = self.info.borrow().clone();
 
         let plugins = self.plugins.borrow();
-        let off = gettext("Off");
-
-        let level = live
-            .as_ref()
-            .and_then(|live| live.battery_level)
-            .or_else(|| info.as_ref().and_then(|info| info.battery_level));
-        let status = live
-            .as_ref()
-            .and_then(|live| live.battery_status)
-            .or_else(|| info.as_ref().and_then(|info| info.battery_status));
-        if plugins.is_enabled(Plugin::Battery) {
-            self.battery_value.set_label(
-                &level
-                    .map(|level| format!("{level}%"))
-                    .unwrap_or_else(|| "—".to_owned()),
-            );
-            self.battery_state.set_label(&battery_state(status));
-            self.battery_bar
-                .set_fraction(level.map(|level| f64::from(level) / 100.0).unwrap_or(0.0));
-        } else {
-            self.battery_value.set_label(&off);
-            self.battery_state.set_label("");
-            self.battery_bar.set_fraction(0.0);
+        if let Some(link) = &self._link {
+            // The phone should stop sending data for a plugin the user just
+            // switched off, not merely hide it.
+            link.set_plugins(plugins.clone());
         }
-
-        let wifi_on = live
-            .as_ref()
-            .and_then(|live| live.wifi_on)
-            .or_else(|| info.as_ref().and_then(|info| info.wifi_on));
-        let rssi = live
-            .as_ref()
-            .and_then(|live| live.wifi_rssi)
-            .or_else(|| info.as_ref().and_then(|info| info.wifi_rssi));
-        if plugins.is_enabled(Plugin::Connectivity) {
-            self.wifi_value.set_label(&wifi_text(wifi_on, rssi));
-        } else {
-            self.wifi_value.set_label(&off);
-        }
-
-        let network = live
-            .as_ref()
-            .and_then(|live| live.network_type.clone())
-            .or_else(|| info.as_ref().and_then(|info| info.network_type.clone()));
-        let signal = live
-            .as_ref()
-            .and_then(|live| live.signal_level)
-            .or_else(|| info.as_ref().and_then(|info| info.signal_level));
-        if plugins.is_enabled(Plugin::Connectivity) {
-            self.cell_value.set_label(&cell_text(network, signal));
-        } else {
-            self.cell_value.set_label(&off);
-        }
-
-        let count = live
-            .as_ref()
-            .and_then(|live| live.notification_count)
-            .or_else(|| info.as_ref().and_then(|info| info.notification_count));
-        let count_text = count
-            .map(|count| count.to_string())
-            .unwrap_or_else(|| "—".to_owned());
-        if plugins.is_enabled(Plugin::Notifications) {
-            self.notif_value.set_label(&count_text);
-            self.notif_page_count.set_label(&count_text);
-        } else {
-            self.notif_value.set_label(&off);
-            self.notif_page_count.set_label(&off);
-        }
+        self.live_widgets
+            .apply(live.as_ref(), info.as_ref(), &plugins);
 
         for page in self.pages.iter() {
             let enabled = plugins.is_enabled(page.plugin);

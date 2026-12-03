@@ -32,6 +32,7 @@ pub struct DeviceCard {
     network_icon: gtk::Image,
     network_label: gtk::Label,
     notification_label: gtk::Label,
+    ring: gtk::Button,
     signal_icon: gtk::Image,
     signal_label: gtk::Label,
     bluetooth_icon: gtk::Image,
@@ -42,6 +43,7 @@ pub struct DeviceCard {
     info: Rc<RefCell<Option<DeviceInfo>>>,
     live: Rc<RefCell<Option<LiveInfo>>>,
     plugins: Rc<RefCell<Plugins>>,
+    link_connected: Rc<Cell<bool>>,
     on_info: Rc<dyn Fn()>,
     on_live: Rc<dyn Fn()>,
     on_details: Rc<dyn Fn()>,
@@ -63,6 +65,8 @@ impl DeviceCard {
             info,
             live,
             plugins,
+            link,
+            link_connected,
         } = state;
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -144,6 +148,18 @@ impl DeviceCard {
         ring.add_css_class("flat");
         ring.set_sensitive(false);
         ring.set_tooltip_text(Some(&gettext("Companion link required")));
+        ring.connect_clicked({
+            let link = Rc::clone(&link);
+            let plugins = Rc::clone(&plugins);
+            move |_| {
+                if !plugins.borrow().is_enabled(Plugin::FindPhone) {
+                    return;
+                }
+                if let Some(link) = link.borrow().as_ref() {
+                    link.ping();
+                }
+            }
+        });
         content.append(&ring);
 
         let details = gtk::Button::with_label(&gettext("Details"));
@@ -184,6 +200,8 @@ impl DeviceCard {
             info,
             live,
             plugins,
+            link_connected,
+            ring,
             on_info,
             on_live,
             on_details,
@@ -440,6 +458,7 @@ impl DeviceCard {
     fn apply_plugin_off(&self) {
         let plugins = self.plugins.borrow();
         let off = gettext("Off");
+        self.refresh_link_controls();
         if !plugins.is_enabled(Plugin::Battery) {
             self.battery_label.set_label(&off);
         }
@@ -450,6 +469,21 @@ impl DeviceCard {
         if !plugins.is_enabled(Plugin::Notifications) {
             self.notification_label.set_label(&off);
         }
+    }
+
+    /// Ring needs both an established link and the Find phone plugin.
+    fn refresh_link_controls(&self) {
+        let connected = self.link_connected.get();
+        let enabled = connected && self.plugins.borrow().is_enabled(Plugin::FindPhone);
+        self.ring.set_sensitive(enabled);
+        let tooltip = if enabled {
+            gettext("Ring the phone")
+        } else if connected {
+            gettext("Find phone plugin is off")
+        } else {
+            gettext("Companion link required")
+        };
+        self.ring.set_tooltip_text(Some(&tooltip));
     }
 
     fn set_placeholder(&self, text: &str) {

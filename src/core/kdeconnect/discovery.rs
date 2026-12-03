@@ -15,8 +15,8 @@
 //! [`Peer`] values.
 
 use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,9 @@ pub enum DiscoveryEvent {
 pub struct Discovery {
     stop: Arc<AtomicBool>,
     announce: Arc<AtomicBool>,
+    /// The current announcement, replaced when the plugin switches change.
+    announcement: Arc<Mutex<Vec<u8>>>,
+    tcp_port: u16,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -57,17 +60,31 @@ impl Discovery {
     pub fn start(identity: Identity, tcp_port: u16, sender: Sender<DiscoveryEvent>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let announce = Arc::new(AtomicBool::new(true));
+        let announcement = Arc::new(Mutex::new(identity.discovery_packet(tcp_port).to_bytes()));
+        let own_id = identity.device_id.clone();
         let thread = {
             let stop = Arc::clone(&stop);
             let announce = Arc::clone(&announce);
-            thread::spawn(move || run(identity, tcp_port, sender, stop, announce))
+            let announcement = Arc::clone(&announcement);
+            thread::spawn(move || run(announcement, own_id, sender, stop, announce))
         };
 
         Self {
             stop,
             announce,
+            announcement,
+            tcp_port,
             thread: Some(thread),
         }
+    }
+
+    /// Replace the announcement after a plugin switch changed the
+    /// capabilities, and broadcast it immediately.
+    pub fn set_identity(&self, identity: Identity) {
+        if let Ok(mut announcement) = self.announcement.lock() {
+            *announcement = identity.discovery_packet(self.tcp_port).to_bytes();
+        }
+        self.announce.store(true, Ordering::Relaxed);
     }
 
     /// Ask the thread to announce right away instead of waiting for the next
@@ -87,8 +104,8 @@ impl Drop for Discovery {
 }
 
 fn run(
-    identity: Identity,
-    tcp_port: u16,
+    announcement: Arc<Mutex<Vec<u8>>>,
+    own_id: String,
     sender: Sender<DiscoveryEvent>,
     stop: Arc<AtomicBool>,
     announce: Arc<AtomicBool>,
@@ -101,26 +118,31 @@ fn run(
         }
     };
 
-    let announcement = identity.discovery_packet(tcp_port).to_bytes();
     let mut last_broadcast: Option<Instant> = None;
     let mut buffer = [0u8; BUFFER_SIZE];
 
     while !stop.load(Ordering::Relaxed) {
         let requested = announce.swap(false, Ordering::Relaxed);
         if requested || last_broadcast.is_none_or(|sent| sent.elapsed() >= BROADCAST_INTERVAL) {
+            let announcement = announcement
+                .lock()
+                .map(|announcement| announcement.clone())
+                .unwrap_or_default();
             broadcast(&socket, &announcement);
             last_broadcast = Some(Instant::now());
         }
 
         match socket.recv_from(&mut buffer) {
             Ok((length, peer)) => {
-                let Some(peer) =
-                    peer_from_discovery(&buffer[..length], peer.ip(), &identity.device_id)
-                else {
+                let Some(peer) = peer_from_discovery(&buffer[..length], peer.ip(), &own_id) else {
                     continue;
                 };
 
                 // Answer directly so the phone learns about Tumbu as well.
+                let announcement = announcement
+                    .lock()
+                    .map(|announcement| announcement.clone())
+                    .unwrap_or_default();
                 let _ = socket.send_to(&announcement, SocketAddr::new(peer.address, UDP_PORT));
                 let _ = sender.send_blocking(DiscoveryEvent::Peer(peer));
             }
