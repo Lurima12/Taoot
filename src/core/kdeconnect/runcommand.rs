@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
-use crate::core::commands::Commands;
+use crate::core::commands::{CommandEntry, Commands};
 use crate::core::kdeconnect::identity::Packet;
 use crate::core::kdeconnect::plugins;
 use crate::core::options::split_raw_args;
@@ -67,7 +67,12 @@ impl RunCommandHost {
         let Some(entry) = commands.find_offered(key) else {
             return;
         };
+        self.run_entry(entry);
+    }
 
+    /// Run one offered command and report it. Split out from [`Self::run`] so
+    /// a test can exercise the real execution path without a phone.
+    fn run_entry(&self, entry: CommandEntry) {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let argv = match split_raw_args(&entry.command) {
             Ok(argv) if !argv.is_empty() => argv,
@@ -234,6 +239,52 @@ mod tests {
         let list = packet.body["commandList"].as_str().expect("json string");
         let parsed: serde_json::Value = serde_json::from_str(list).expect("valid json");
         assert_eq!(parsed.as_object().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn running_a_command_reports_start_and_finish() {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&sent);
+        let host = RunCommandHost::new(Arc::new(move |packet| {
+            sink.lock().unwrap().push(packet);
+        }));
+
+        host.run_entry(CommandEntry {
+            name: "Noop".to_owned(),
+            command: "/bin/true".to_owned(),
+        });
+
+        let sent = sent.lock().unwrap();
+        assert_eq!(
+            sent.first()
+                .and_then(|packet| packet.body["commandStarted"].as_bool()),
+            Some(true)
+        );
+        let finished = sent.last().expect("a finished packet");
+        assert_eq!(finished.body["commandFinished"].as_bool(), Some(true));
+        assert_eq!(finished.body["success"].as_bool(), Some(true));
+        assert_eq!(finished.body["exitCode"].as_i64(), Some(0));
+    }
+
+    #[test]
+    fn command_output_is_forwarded() {
+        let sent = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&sent);
+        let host = RunCommandHost::new(Arc::new(move |packet| {
+            sink.lock().unwrap().push(packet);
+        }));
+
+        host.run_entry(CommandEntry {
+            name: "Greet".to_owned(),
+            command: "/bin/echo hello".to_owned(),
+        });
+
+        let sent = sent.lock().unwrap();
+        assert!(sent.iter().any(|packet| {
+            packet.body["stdout"]
+                .as_array()
+                .is_some_and(|lines| lines.iter().any(|line| line == "hello"))
+        }));
     }
 
     #[test]
