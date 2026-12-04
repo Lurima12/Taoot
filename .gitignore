@@ -14,3 +14,7 @@ settings
 
 # Logs / crash dumps
 *.log
+
+# Python caches
+__pycache__/
+*.py[cod]

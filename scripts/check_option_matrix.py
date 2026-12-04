@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """C2 gate: every long option in the bundled scrcpy help must have a matrix row.
 
 Usage:

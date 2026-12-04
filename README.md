@@ -71,6 +71,15 @@ The first install downloads the pinned scrcpy release tarball (sha256 verified)
 and unpacks it into `/app/extra`. The application build itself runs offline from
 `build-aux/cargo-sources.json`.
 
+`scripts/build-flatpak.sh` runs the same build and writes a `Tumbu.flatpak`
+bundle you can copy to another machine (which still needs
+`org.gnome.Platform//50`):
+
+```sh
+scripts/build-flatpak.sh
+flatpak install --user ./Tumbu.flatpak
+```
+
 Uninstall with `flatpak uninstall --user io.github.Lurima12.Tumbu`.
 
 ## Companion link
