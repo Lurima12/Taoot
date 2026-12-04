@@ -1055,11 +1055,13 @@ impl PhonePage {
                             let due = last_sms_rebuild.get().is_none_or(|last| {
                                 now.duration_since(last) >= std::time::Duration::from_millis(400)
                             });
+                            // Any response means the request finished, even if
+                            // it added nothing new.
+                            conversations_status.set_label(&gettext(
+                                "Conversations from the phone. Open one to read the thread and reply.",
+                            ));
                             if added && due {
                                 last_sms_rebuild.set(Some(now));
-                                conversations_status.set_label(&gettext(
-                                    "Conversations from the phone. Open one to read the thread and reply.",
-                                ));
                                 if current_thread.get() >= 0 {
                                     rebuild_thread(
                                         &thread_messages,
