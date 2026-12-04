@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
 
 ### Fixed
+- 2026-12-04: the Messages page kept saying "Asking the phone for conversations..." after the list arrived; the status now clears as soon as messages are added, independent of the rebuild coalescing.
 - 2026-12-04: **Ring** sent `kdeconnect.ping` (the phone-to-computer notification) instead of `kdeconnect.findmyphone.request`, so the phone never rang; the packet type and the advertised capability are fixed and verified live.
 - 2026-12-04: the phone swaps its TCP socket on every discovery announcement, and Tumbu asked for the SMS conversations and the notification list again each time; on a phone with many threads that produced hundreds of repeated packets and an unresponsive UI. The bulk requests now run once per real connection, and the SMS view coalesces its rebuild into 400 ms with a desktop notification only for a new, unread, recent message.
 - 2026-12-04: the "No phone paired yet" banner on the Phone tab now follows the link state on every refresh instead of only on pairing events.
