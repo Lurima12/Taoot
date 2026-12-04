@@ -19,7 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender as CommandSender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -146,12 +146,20 @@ struct Pending {
 struct IncomingGuard {
     shared: Arc<Shared>,
     device_id: String,
+    generation: u64,
 }
 
 impl Drop for IncomingGuard {
     fn drop(&mut self) {
         if let Ok(mut incoming) = self.shared.incoming.lock() {
-            incoming.remove(&self.device_id);
+            // A newer connection for the same phone may have replaced this
+            // entry; only remove our own.
+            let current = incoming
+                .get(&self.device_id)
+                .map(|(generation, _)| *generation);
+            if current == Some(self.generation) {
+                incoming.remove(&self.device_id);
+            }
         }
     }
 }
@@ -167,13 +175,17 @@ struct Shared {
     events: Sender<LinkEvent>,
     pending: Mutex<HashMap<String, Pending>>,
     /// Phones whose connection is open but that are not paired yet; the UI
-    /// asks to pair by sending on the matching channel.
-    incoming: Mutex<HashMap<String, CommandSender<()>>>,
+    /// asks to pair by sending on the matching channel. The generation tells
+    /// a replaced connection from the current one.
+    incoming: Mutex<HashMap<String, (u64, CommandSender<()>)>>,
     /// Addresses that already answered; the announcement is repeated to them
     /// directly, because broadcasts are dropped on some networks.
     known_addresses: Arc<Mutex<HashSet<Ipv4Addr>>>,
-    /// Packet senders for established links, used to unpair politely.
-    links: Mutex<HashMap<String, CommandSender<Packet>>>,
+    /// Packet senders for established links, used to unpair politely. A phone
+    /// may replace its link, so the generation guards against an old
+    /// connection removing the new one.
+    links: Mutex<HashMap<String, (u64, CommandSender<Packet>)>>,
+    next_generation: AtomicU64,
 }
 
 impl Shared {
@@ -242,6 +254,7 @@ impl Link {
             incoming: Mutex::new(HashMap::new()),
             known_addresses: Arc::clone(&known_addresses),
             links: Mutex::new(HashMap::new()),
+            next_generation: AtomicU64::new(1),
         });
 
         let stop = Arc::new(AtomicBool::new(false));
@@ -418,7 +431,7 @@ impl Link {
 
     fn broadcast(&self, packet: Packet) {
         if let Ok(links) = self.shared.links.lock() {
-            for link in links.values() {
+            for (_, link) in links.values() {
                 let _ = link.send(packet.clone());
             }
         }
@@ -450,7 +463,7 @@ impl Link {
             .and_then(|incoming| {
                 incoming
                     .get(&peer.identity.device_id)
-                    .map(|sender| sender.send(()).is_ok())
+                    .map(|(_, sender)| sender.send(()).is_ok())
             })
             .unwrap_or(false);
         if !requested {
@@ -498,7 +511,7 @@ impl Link {
 
         if removed {
             if let Ok(links) = self.shared.links.lock()
-                && let Some(link) = links.get(device_id)
+                && let Some((_, link)) = links.get(device_id)
             {
                 let _ = link.send(Packet::new(PACKET_TYPE_PAIR, json!({"pair": false})));
             }
@@ -711,13 +724,15 @@ fn incoming(shared: &Arc<Shared>, tcp: TcpStream) {
     }
 
     // The Link page pairs through this channel while the phone waits.
+    let generation = shared.next_generation.fetch_add(1, Ordering::Relaxed);
     let (request_sender, request_receiver) = mpsc::channel::<()>();
     if let Ok(mut incoming) = shared.incoming.lock() {
-        incoming.insert(device_id.clone(), request_sender);
+        incoming.insert(device_id.clone(), (generation, request_sender));
     }
     let _guard = IncomingGuard {
         shared: Arc::clone(shared),
         device_id: device_id.clone(),
+        generation,
     };
 
     let deadline = SystemTime::now() + INCOMING_DECISION_TIMEOUT;
@@ -850,9 +865,10 @@ fn finish_pairing(shared: &Arc<Shared>, connection: &Connection, name: String) -
 
 /// Keep an established link open and watch for the phone closing or unpairing.
 fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) {
+    let generation = shared.next_generation.fetch_add(1, Ordering::Relaxed);
     let (sender, receiver) = mpsc::channel();
     if let Ok(mut links) = shared.links.lock() {
-        links.insert(device_id.clone(), sender.clone());
+        links.insert(device_id.clone(), (generation, sender.clone()));
     }
 
     // Commands the phone may run here; the phone also asks for the list when
@@ -918,17 +934,24 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
             }
             Ok(Received::Packet(packet)) => dispatch(shared, &device_id, packet),
             Ok(Received::Timeout) => {}
-            Ok(Received::Closed) | Err(_) => {
-                shared.emit(LinkEvent::Disconnected {
-                    device_id: device_id.clone(),
-                });
-                break;
-            }
+            Ok(Received::Closed) | Err(_) => break,
         }
     }
 
-    if let Ok(mut links) = shared.links.lock() {
-        links.remove(&device_id);
+    // Only report the link as gone when no newer connection replaced it.
+    let replaced = if let Ok(mut links) = shared.links.lock() {
+        let current = links.get(&device_id).map(|(generation, _)| *generation);
+        if current == Some(generation) {
+            links.remove(&device_id);
+        }
+        current != Some(generation)
+    } else {
+        false
+    };
+    if !replaced {
+        shared.emit(LinkEvent::Disconnected {
+            device_id: device_id.clone(),
+        });
     }
 }
 

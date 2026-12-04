@@ -13,6 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
 
 ### Fixed
+- 2026-12-04: the companion link dropped to "waiting for the phone" after pairing because Android opens a new TCP link on every announcement and closes the old one: the closing connection removed the new sender and reported Disconnected. Links are now tracked with a per-device generation, so an old connection can neither remove the new sender nor report the phone offline. Verified live (14/15 samples Connected over 30 s; the phone closes only the replaced socket).
 - 2026-12-01: the adb RSA key is kept under the app's data directory (`adb-home`) instead of the unwritable sandbox home, so the phone is authorised once and stays authorised after adb server restarts.
 - 2026-12-01: after `adb track-devices` restarted, an unchanged device list was not delivered again and the window stayed on “Device discovery failed”; the monitor now resends the first frame.
 
