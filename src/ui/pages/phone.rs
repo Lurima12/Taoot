@@ -399,6 +399,7 @@ impl PhonePage {
             .placeholder_text(gettext("Message"))
             .hexpand(true)
             .build();
+        compose_entry.update_property(&[gtk::accessible::Property::Label(&gettext("Message"))]);
         let compose_send = gtk::Button::with_label(&gettext("Send"));
         compose_send.add_css_class("pill");
         compose_send.set_sensitive(false);
@@ -477,6 +478,9 @@ impl PhonePage {
             .placeholder_text(gettext("Phone IP address"))
             .hexpand(true)
             .build();
+        connect_address.update_property(&[gtk::accessible::Property::Label(&gettext(
+            "Phone IP address",
+        ))]);
         let connect_button = gtk::Button::with_label(&gettext("Connect"));
         connect_button.add_css_class("pill");
         connect_row.append(&connect_address);
@@ -1775,6 +1779,7 @@ fn show_reply_dialog(
         .placeholder_text(gettext("Message"))
         .activates_default(true)
         .build();
+    entry.update_property(&[gtk::accessible::Property::Label(&gettext("Reply message"))]);
     let dialog = adw::AlertDialog::builder()
         .heading(gettext("Reply"))
         .body(heading)

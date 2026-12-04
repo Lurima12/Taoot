@@ -71,6 +71,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-12-04: accessibility pass (M9): the Link page IP entry, the message box and the notification reply box now carry an accessible label; the terminal command entry already had one. An AT-SPI audit of the pages reachable without a phone finds no unnamed interactive control.
 - 2026-12-04: release tooling: `scripts/build-flatpak.sh` builds, installs and bundles the app into a local `Tumbu.flatpak` (731 KB; scrcpy and adb still arrive through `extra-data` at install); the option-matrix helper script gained its SPDX header.
 - 2026-12-04: the README was rewritten for the 0.1.0 preview (feature list, companion-link notes, sandbox permissions, offline development checks); the AppStream metadata gained a developer entry, homepage/bugtracker links, a category and a 0.1.0 release. `appstreamcli validate` and `desktop-file-validate` pass.
 
