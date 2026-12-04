@@ -452,7 +452,7 @@ impl PhonePage {
 
         let (devices_card, devices_body) = card(&gettext("Devices on your network"));
         let link_empty = status_label(&gettext(
-            "No phones found yet. Open KDE Connect on the phone and keep both devices on the same Wi-Fi.",
+            "No phones found yet. Open KDE Connect on the phone and keep both devices on the same Wi-Fi. If GSConnect or KDE Connect is running on this computer, disable it while pairing: the phone keeps one companion link busy.",
         ));
         let link_list = gtk::ListBox::new();
         link_list.set_selection_mode(gtk::SelectionMode::None);

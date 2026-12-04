@@ -159,7 +159,7 @@ R15, F13, F14. GSConnect is not required: Tumbu implements the KDE Connect proto
 - Telephony reports call state and mutes the ringer; it does not answer or hang up.
 
 ### Companion link (Phone tab)
-- The **Link companion** page lists paired phones and phones heard on the network. Discovery sends the identity on UDP 1716 from every local interface, and repeats it directly to every address already heard from; **Connect by IP** covers networks that drop broadcasts. Android answers by opening its TCP connection to the announced port, and the phone is listed from that first identity.
+- The **Link companion** page lists paired phones and phones heard on the network. Discovery sends the identity on UDP 1716 from every local interface, repeats it directly to every address already heard from, and remembers up to four phone addresses in `link.conf` so a restart does not need **Connect by IP** again. If no phone is found, the empty state reminds the user that GSConnect or KDE Connect on this computer keeps the phone's single companion link busy, so it should be disabled while pairing. Android answers by opening its TCP connection to the announced port, and the phone is listed from that first identity.
 - Pairing works from either side. The requester shows the 8-hex verification key that both sides compute from the two certificates and the timestamp; the phone must accept it. The peer certificate is pinned, and **Unpair** forgets it.
 - The identity advertises only the packet types of enabled plugins. Connected/Offline and the protocol version stay visible.
 - Remote input is still disabled with **Not available yet**; everything else on the page is real.

@@ -30,7 +30,7 @@ use serde_json::json;
 
 use crate::core::commands::Commands;
 use crate::core::kdeconnect::cert::{self, Certificate};
-use crate::core::kdeconnect::discovery::{Discovery, DiscoveryEvent};
+use crate::core::kdeconnect::discovery::{self, Discovery, DiscoveryEvent};
 use crate::core::kdeconnect::identity::{
     Identity, PROTOCOL_VERSION, Packet, Peer, TCP_PORT_MAX, TCP_PORT_MIN,
 };
@@ -227,7 +227,9 @@ impl Link {
         identity.outgoing_capabilities = capabilities.1.clone();
         let certificate = Certificate::load_or_create(&settings.device_id)?;
         let (listener, port) = bind_listener()?;
-        let known_addresses = Arc::new(Mutex::new(HashSet::new()));
+        // Persisted addresses make a paired phone reachable after a restart
+        // even on a network that drops discovery broadcasts.
+        let known_addresses = Arc::new(Mutex::new(settings.peers.iter().copied().collect()));
 
         let shared = Arc::new(Shared {
             identity,
@@ -254,6 +256,11 @@ impl Link {
                 while let Ok(event) = discovery_receiver.recv_blocking() {
                     match event {
                         DiscoveryEvent::Peer(peer) => {
+                            if let std::net::IpAddr::V4(address) = peer.address
+                                && !discovery::is_local_ipv4(address)
+                            {
+                                LinkSettings::remember(address);
+                            }
                             shared.emit(LinkEvent::Peer(peer.clone()));
                             if shared.trusted(&peer.identity.device_id).is_some()
                                 && !is_connected(&shared, &peer.identity.device_id)

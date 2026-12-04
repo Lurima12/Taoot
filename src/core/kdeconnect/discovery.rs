@@ -170,6 +170,7 @@ fn run(
 
                         // Answer directly so the phone learns about Tumbu as well.
                         if let std::net::IpAddr::V4(address) = peer.address
+                            && !is_local_ipv4(address)
                             && let Ok(mut targets) = targets.lock()
                         {
                             targets.insert(address);
@@ -229,6 +230,12 @@ fn bind_socket(address: Ipv4Addr) -> Result<UdpSocket, String> {
         .map_err(|error| format!("UDP mode: {error}"))?;
 
     Ok(socket.into())
+}
+
+/// Whether an address belongs to this machine. A peer on the same host (for
+/// example GSConnect) must not be remembered as a phone address.
+pub fn is_local_ipv4(address: Ipv4Addr) -> bool {
+    local_ipv4_addresses().contains(&address)
 }
 
 /// Every non-loopback IPv4 address of this machine, so unicast discovery
