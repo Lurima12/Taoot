@@ -60,6 +60,7 @@ When code and spec disagree, fix one and update the other in the same change.
 
 ## Safety
 - Secrets stay out of files: never store or log Wi-Fi pairing codes; keep adb keys out of the repo.
+- Tracked files, commit messages and the changelog must never contain the real phone model/serial, a KDE device ID, a local IP address or the machine host name: write "the phone" or a documentation address (`192.0.2.x`). Live-verification notes are the usual leak; check `git diff` for these before every commit.
 - adb gives full control of a phone: confirm destructive commands (see DESIGN S4); never auto-run commands on a device the user did not pick.
 - Licences: Tumbu is GPL-3.0 (LICENSE file + SPDX header per source file); scrcpy is Apache-2.0 (verified), run as a separate process; ship its notice. Android platform-tools terms are `unverified` (see D3). Do not use Genymobile/Google logos or imply endorsement.
 - Parallel workers: one owner per file, one branch per milestone.
