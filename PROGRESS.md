@@ -5,7 +5,7 @@ STATE
 milestone:   M11 companion (CR-19 in progress); M9 CR-16 live check pending    updated: 2026-12-03 UTC    by: opencode
 done:        M0-M8; M9 CR-15 verified; CR-16 implemented (live check pending); CR-17 real-time indicators verified live; CR-19 link lists a phone from the TCP connection it opens to Tumbu and can pair over that connection (live listing verified); CR-20 RunCommand host built (phone -> laptop) with the Commands dialog's second list; adb commands run live on a USB phone; unicast discovery + Connect by IP verified without a phone; known phone addresses persist across restarts; GSConnect coexistence hint in the Link empty state; git history scrubbed of device/IP identifiers (0 matches, 60 commits); README and metainfo prepared for the public preview; `scripts/build-flatpak.sh` writes a local Tumbu.flatpak; CR-19 link **live-verified end to end** with the phone: stable trusted link (generation-guarded replacement), Ring, clipboard both ways, the notification inbox and the SMS conversation list; the RunCommand host is unit-tested; 100 tests pass
 in flight:   none
-next:        with the phone: make sure the offered command list appears under Run command on the phone and run one (needs a tap there); live-check CR-16 transfers; then push the public repo and design remote input
+next:        with the phone: run an offered command from the phone (RunCommand live), live-check CR-16 transfers; then implement remote input from the documented portal design and push the public repo
 blocked by:  the trusted-link bug and the remaining live checks need the phone with KDE Connect active; pushing the public repo needs internet (currently unreliable)
 ```
 
