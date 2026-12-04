@@ -39,6 +39,8 @@ pub struct PhonePage {
     /// Kept for the lifetime of the page: dropping it stops discovery and the
     /// TCP listener.
     _link: Option<Rc<Link>>,
+    /// Shown only while no phone is paired; its state follows the link.
+    banner: adw::Banner,
     pages: Rc<Vec<SubPage>>,
 }
 
@@ -530,6 +532,12 @@ impl PhonePage {
             Err(error) => (None, Some(error)),
         };
 
+        // An already-paired phone does not need the "pair one" banner; the
+        // Link is created after the banner, so decide once it exists.
+        if let Some(link) = &link {
+            banner.set_revealed(link.trusted().is_empty());
+        }
+
         let notifications: Rc<RefCell<Vec<Notification>>> = Rc::new(RefCell::new(Vec::new()));
         if link.is_some() {
             refresh.set_sensitive(true);
@@ -847,6 +855,7 @@ impl PhonePage {
             let open_requests: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
             let banner = banner.clone();
             let link = link.clone();
+            let last_sms_rebuild: Rc<Cell<Option<std::time::Instant>>> = Rc::new(Cell::new(None));
             let window_root = root.clone();
 
             glib::spawn_future_local(async move {
@@ -920,6 +929,7 @@ impl PhonePage {
                             drop(ids);
                             link_connected.set(true);
                             *notice.borrow_mut() = None;
+                            banner.set_revealed(false);
                         }
                         LinkEvent::Disconnected { device_id } => {
                             connected.borrow_mut().retain(|id| *id != device_id);
@@ -997,25 +1007,8 @@ impl PhonePage {
                             }
                         }
                         LinkEvent::Sms { messages, .. } => {
-                            for message in &messages {
-                                if !message.read && message.is_incoming() {
-                                    let notification =
-                                        gtk::gio::Notification::new(&gettext("New message"));
-                                    notification.set_body(Some(&format!(
-                                        "{}: {}",
-                                        message
-                                            .address()
-                                            .unwrap_or_else(|| gettext("Unknown number")),
-                                        message.body
-                                    )));
-                                    if let Some(app) = gtk::gio::Application::default() {
-                                        app.send_notification(
-                                            Some("kdeconnect-sms"),
-                                            &notification,
-                                        );
-                                    }
-                                }
-                            }
+                            let now_ms = glib::real_time().saturating_mul(1000);
+                            let mut added = false;
                             {
                                 let mut known = threads.borrow_mut();
                                 for message in messages {
@@ -1027,36 +1020,70 @@ impl PhonePage {
                                     }) {
                                         continue;
                                     }
+                                    // Only a genuinely new message deserves a
+                                    // desktop notification; the phone also
+                                    // sends old unread ones on request.
+                                    if !message.read
+                                        && message.is_incoming()
+                                        && now_ms.saturating_sub(message.date) < 10 * 60 * 1000
+                                    {
+                                        let notification =
+                                            gtk::gio::Notification::new(&gettext("New message"));
+                                        notification.set_body(Some(&format!(
+                                            "{}: {}",
+                                            message
+                                                .address()
+                                                .unwrap_or_else(|| gettext("Unknown number")),
+                                            message.body
+                                        )));
+                                        if let Some(app) = gtk::gio::Application::default() {
+                                            app.send_notification(
+                                                Some("kdeconnect-sms"),
+                                                &notification,
+                                            );
+                                        }
+                                    }
                                     entry.push(message);
                                     entry.sort_by_key(|message| message.date);
+                                    added = true;
                                 }
                             }
-                            conversations_status.set_label(&gettext(
-                                "Conversations from the phone. Open one to read the thread and reply.",
-                            ));
-                            if current_thread.get() >= 0 {
-                                rebuild_thread(
+
+                            // A bulk request can deliver hundreds of packets in
+                            // a burst; rebuild at most a few times per second.
+                            let now = std::time::Instant::now();
+                            let due = last_sms_rebuild.get().is_none_or(|last| {
+                                now.duration_since(last) >= std::time::Duration::from_millis(400)
+                            });
+                            if added && due {
+                                last_sms_rebuild.set(Some(now));
+                                conversations_status.set_label(&gettext(
+                                    "Conversations from the phone. Open one to read the thread and reply.",
+                                ));
+                                if current_thread.get() >= 0 {
+                                    rebuild_thread(
+                                        &thread_messages,
+                                        &thread_scroller,
+                                        &thread_title,
+                                        &threads.borrow(),
+                                        current_thread.get(),
+                                    );
+                                }
+                                rebuild_conversations(
+                                    &conversations_list,
+                                    &conversations_empty,
+                                    &threads.borrow(),
+                                    link.as_ref(),
+                                    &messages_stack,
+                                    &current_thread,
+                                    &compose_send,
+                                    &compose_entry,
+                                    &thread_title,
                                     &thread_messages,
                                     &thread_scroller,
-                                    &thread_title,
-                                    &threads.borrow(),
-                                    current_thread.get(),
+                                    &conversations_status,
                                 );
                             }
-                            rebuild_conversations(
-                                &conversations_list,
-                                &conversations_empty,
-                                &threads.borrow(),
-                                link.as_ref(),
-                                &messages_stack,
-                                &current_thread,
-                                &compose_send,
-                                &compose_entry,
-                                &thread_title,
-                                &thread_messages,
-                                &thread_scroller,
-                                &conversations_status,
-                            );
                         }
                         LinkEvent::Call { call, .. } => {
                             let caller = call
@@ -1227,6 +1254,7 @@ impl PhonePage {
             link_status,
             live_widgets,
             _link: link,
+            banner,
             pages,
         }
     }
@@ -1254,6 +1282,14 @@ impl PhonePage {
     /// Re-read the shared live state; called on selection, on every poll and
     /// when the plugin switches change.
     pub fn refresh(&self) {
+        // The banner is about pairing, not about the current tab: hide it as
+        // soon as a phone is trusted, wherever the event loop is.
+        let paired = self
+            ._link
+            .as_ref()
+            .is_some_and(|link| !link.trusted().is_empty());
+        self.banner.set_revealed(!paired);
+
         let device = self.current.borrow().clone();
         let ready = device
             .as_ref()

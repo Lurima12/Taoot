@@ -40,6 +40,9 @@ use crate::core::plugins::{Plugin, Plugins};
 pub const PACKET_TYPE_BATTERY: &str = "kdeconnect.battery";
 pub const PACKET_TYPE_CONNECTIVITY: &str = "kdeconnect.connectivity_report";
 pub const PACKET_TYPE_PING: &str = "kdeconnect.ping";
+/// Rings the phone. Android's FindMyPhone plugin listens for this; the Ping
+/// plugin (`kdeconnect.ping`) only shows a notification on the computer.
+pub const PACKET_TYPE_FINDMYPHONE_REQUEST: &str = "kdeconnect.findmyphone.request";
 pub const PACKET_TYPE_NOTIFICATION: &str = "kdeconnect.notification";
 pub const PACKET_TYPE_NOTIFICATION_REQUEST: &str = "kdeconnect.notification.request";
 pub const PACKET_TYPE_NOTIFICATION_REPLY: &str = "kdeconnect.notification.reply";
@@ -74,8 +77,11 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
         incoming.push(PACKET_TYPE_CONNECTIVITY.to_owned());
     }
     if plugins.is_enabled(Plugin::FindPhone) {
+        // `ping` is the phone -> computer notification; `findmyphone.request`
+        // is the computer -> phone ring.
         incoming.push(PACKET_TYPE_PING.to_owned());
         outgoing.push(PACKET_TYPE_PING.to_owned());
+        outgoing.push(PACKET_TYPE_FINDMYPHONE_REQUEST.to_owned());
     }
     if plugins.is_enabled(Plugin::Notifications) {
         incoming.push(PACKET_TYPE_NOTIFICATION.to_owned());
@@ -497,6 +503,7 @@ mod tests {
         assert!(incoming.contains(&PACKET_TYPE_SMS_MESSAGES.to_owned()));
         assert!(incoming.contains(&PACKET_TYPE_RUNCOMMAND_REQUEST.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_PING.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_FINDMYPHONE_REQUEST.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_NOTIFICATION_REQUEST.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND_OUTPUT.to_owned()));

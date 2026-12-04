@@ -178,6 +178,11 @@ struct Shared {
     /// asks to pair by sending on the matching channel. The generation tells
     /// a replaced connection from the current one.
     incoming: Mutex<HashMap<String, (u64, CommandSender<()>)>>,
+    /// Devices whose initial plugin requests were already sent. A phone swaps
+    /// its socket on every announcement, but that is not a new connection, so
+    /// ask for the notification list, the SMS conversations and the command
+    /// list only once until the phone really goes offline.
+    initialized: Mutex<HashSet<String>>,
     /// Addresses that already answered; the announcement is repeated to them
     /// directly, because broadcasts are dropped on some networks.
     known_addresses: Arc<Mutex<HashSet<Ipv4Addr>>>,
@@ -252,6 +257,7 @@ impl Link {
             events,
             pending: Mutex::new(HashMap::new()),
             incoming: Mutex::new(HashMap::new()),
+            initialized: Mutex::new(HashSet::new()),
             known_addresses: Arc::clone(&known_addresses),
             links: Mutex::new(HashMap::new()),
             next_generation: AtomicU64::new(1),
@@ -340,10 +346,14 @@ impl Link {
         }
     }
 
-    /// Ring every connected phone. KDE's Find my phone plugin reacts to a
-    /// `kdeconnect.ping` packet.
+    /// Ring every connected phone. Android's FindMyPhone plugin listens for
+    /// `kdeconnect.findmyphone.request`; `kdeconnect.ping` is the unrelated
+    /// phone -> computer notification.
     pub fn ping(&self) {
-        self.broadcast(Packet::new(plugins::PACKET_TYPE_PING, json!({})));
+        self.broadcast(Packet::new(
+            plugins::PACKET_TYPE_FINDMYPHONE_REQUEST,
+            json!({}),
+        ));
     }
 
     /// Ask a phone for the notifications it currently shows. Sent right after
@@ -882,7 +892,15 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
 
     connection.set_read_timeout(LINK_READ_TIMEOUT);
 
-    if shared.plugin_enabled(crate::core::plugins::Plugin::Notifications) {
+    // A socket swap is not a new connection: ask for the bulk lists only when
+    // this device really connected (cleared on Disconnected).
+    let first = shared
+        .initialized
+        .lock()
+        .map(|mut initialized| initialized.insert(device_id.clone()))
+        .unwrap_or(false);
+
+    if first && shared.plugin_enabled(crate::core::plugins::Plugin::Notifications) {
         // The phone pushes new notifications but only sends the ones that
         // were already showing when we ask for them.
         let _ = connection.send(&Packet::new(
@@ -890,14 +908,14 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
             json!({"request": true}),
         ));
     }
-    if shared.plugin_enabled(crate::core::plugins::Plugin::Messages) {
+    if first && shared.plugin_enabled(crate::core::plugins::Plugin::Messages) {
         // One packet per conversation with its newest message.
         let _ = connection.send(&Packet::new(
             plugins::PACKET_TYPE_SMS_REQUEST_CONVERSATIONS,
             json!({}),
         ));
     }
-    if shared.plugin_enabled(crate::core::plugins::Plugin::Commands) {
+    if first && shared.plugin_enabled(crate::core::plugins::Plugin::Commands) {
         // KDE's RunCommandPlugin::connected() sends the list right away.
         let _ = connection.send(&runcommand::command_list_packet(&Commands::load()));
     }
@@ -949,6 +967,9 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
         false
     };
     if !replaced {
+        if let Ok(mut initialized) = shared.initialized.lock() {
+            initialized.remove(&device_id);
+        }
         shared.emit(LinkEvent::Disconnected {
             device_id: device_id.clone(),
         });
