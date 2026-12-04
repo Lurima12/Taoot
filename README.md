@@ -2,22 +2,48 @@
 
 A native GNOME front-end for [scrcpy](https://github.com/Genymobile/scrcpy).
 
-> **Work in progress.** Device discovery over USB works today. Mirroring, options,
-> wireless pairing and APK install are built milestone by milestone — see
-> [`PROGRESS.md`](PROGRESS.md) for the current state and [`DESIGN.md`](DESIGN.md)
-> for what the finished app should do.
-
 Tumbu lists the Android devices attached to your computer, shows their state, and
 launches scrcpy in its own window. It does not re-implement mirroring: it builds
-scrcpy's command line and shows the output.
+scrcpy's command line and shows the output. On top of that it offers a device
+panel with live phone data and a companion link that speaks the KDE Connect
+protocol, so the GSConnect extension is not required.
+
+> **Status: functional preview (0.1.0).** Device handling, mirroring, options,
+> wireless pairing, transfers, the adb console and the phone panel are built.
+> The companion link is implemented; pairing a phone and the link features are
+> being verified live. See [`PROGRESS.md`](PROGRESS.md) for the exact state and
+> [`DESIGN.md`](DESIGN.md) for the intended behaviour.
 
 ## What works today
 
-- Live device list over USB using `adb track-devices`, with ready / unauthorized /
-  offline states
-- Empty state with USB-debugging steps
-- Toolchain dialog: bundled scrcpy and adb versions, paths and the adb port
-- scrcpy 5.0 and adb 37.0.1, provisioned at install time by Flatpak `extra-data`
+- **Devices** — live list over USB using `adb track-devices` (ready /
+  unauthorized / offline), a device popover, a saved-device list, and a sidebar
+  mockup with live indicators (battery and charging, Wi-Fi RSSI, cellular
+  generation and bars, notification count, Bluetooth and Wi-Fi radios).
+- **Mirroring** — scrcpy runs in its own window; the Mirror page exposes the
+  full option set, named presets, an explicit virtual display on Android 12+,
+  raw extra arguments, and writes the exact command line to Logs.
+- **Wireless** — switch a USB device to TCP, add a device by address, and pair
+  over Wi-Fi; `adb` keys and addresses are kept under the app's own data.
+- **Transfers** — Send files and Install APKs from the sidebar, drag and drop
+  onto the window, with a progress dialog and animated sidebar status.
+- **adb console** — one-shot adb commands with history, a destructive-command
+  confirmation for `rm`, `reboot`, `pm clear`, `su`, and similar, and streamed
+  output. No interactive shell.
+- **Phone tab** — an overview of battery, connection and notifications, plus
+  sub-pages for the notification inbox (dismiss / reply / clear), messages
+  (threads and sending), the clipboard, and call state with ringer mute.
+- **Companion link** — Tumbu implements KDE Connect itself (discovery, TLS
+  pairing with a pinned certificate and a shared verification key, capability
+  negotiation) for battery, connectivity, notifications, clipboard, telephony,
+  SMS and Find phone. Phones are also reachable with **Connect by IP** when a
+  network drops discovery broadcasts.
+- **Commands** — two lists: commands that run **on the phone** over `adb shell`,
+  and commands **offered to the phone** through KDE Connect's run-command
+  plugin, which run on this computer.
+
+**Not available yet:** remote input (using the phone as a trackpad and
+keyboard). Its dialog says so instead of pretending to work.
 
 ## Requirements
 
@@ -25,6 +51,8 @@ scrcpy's command line and shows the output.
 - The GNOME 50 runtime and SDK (`org.gnome.Platform//50`, `org.gnome.Sdk//50`)
   and `org.freedesktop.Sdk.Extension.rust-stable//25.08`
 - An Android phone with **Developer options** and **USB debugging** enabled
+- Internet access for the first install (the pinned scrcpy release and adb are
+  downloaded once)
 
 ## Build and install
 
@@ -39,17 +67,35 @@ flatpak-builder --user --install --force-clean \
 flatpak run io.github.Lurima12.Tumbu
 ```
 
-The first install downloads the pinned scrcpy release tarball (17.9 MB, sha256
-verified) and unpacks it into `/app/extra`. The application build itself runs
-offline from `build-aux/cargo-sources.json`.
+The first install downloads the pinned scrcpy release tarball (sha256 verified)
+and unpacks it into `/app/extra`. The application build itself runs offline from
+`build-aux/cargo-sources.json`.
 
 Uninstall with `flatpak uninstall --user io.github.Lurima12.Tumbu`.
+
+## Companion link
+
+The companion link is Tumbu's own implementation of the KDE Connect protocol. It
+does not call GSConnect, and the GSConnect extension can stay installed — but a
+phone keeps one companion link busy, so **disable GSConnect or KDE Connect on this
+computer while pairing with Tumbu**, and re-enable it afterwards if you want it.
+
+- Discovery uses UDP 1716 from every local interface and repeats the
+  announcement directly to addresses that answered before; **Connect by IP** on
+  the Link companion page covers networks that drop broadcasts.
+- Pairing shows the same eight-digit verification key on both screens; the phone
+  must accept it. The peer certificate is pinned after pairing.
+- The identity advertises only the packet types of the plugins you enable in
+  **Plugins & Advanced**, and switching a plugin off stops its work.
+- Commands offered to the phone run **inside the Flatpak sandbox**, so only
+  programs the sandbox provides are available, and — because Tumbu never uses a
+  shell — pipes and redirection are not supported.
 
 ## Sandbox permissions
 
 | Permission | Why |
 | --- | --- |
-| `--share=network` | adb talks to the phone and to its local server on `127.0.0.1:5037` |
+| `--share=network` | adb talks to the phone, and the companion link uses UDP/TCP on the LAN |
 | `--device=usb` | adb needs raw USB access to the phone |
 | `--device=dri` | scrcpy renders its window with hardware acceleration |
 | `--socket=wayland`, `--socket=fallback-x11` | scrcpy opens its own window |
@@ -65,12 +111,12 @@ specific to Tumbu.
 ## Development
 
 Rust checks run inside the SDK so they use the same GTK and libadwaita as the
-Flatpak:
+Flatpak. The checks are offline once the crate cache exists:
 
 ```sh
-flatpak run --filesystem=$PWD --command=sh org.gnome.Sdk//50 -c \
-  'export PATH=/usr/lib/sdk/rust-stable/bin:$PATH; cd '"$PWD"'; \
-   cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test'
+flatpak run --user --filesystem=$PWD --filesystem=/tmp --command=sh org.gnome.Sdk//50 -c \
+  'export PATH=/usr/lib/sdk/rust-stable/bin:$PATH; export CARGO_HOME=/tmp/tumbu-cargo-home; \
+   cd '"$PWD"'; cargo fmt --check && cargo clippy --all-targets --offline -- -D warnings && cargo test --offline'
 ```
 
 After changing `Cargo.lock`, regenerate the offline crate list:

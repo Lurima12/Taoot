@@ -5,10 +5,26 @@
   <project_license>GPL-3.0-or-later</project_license>
   <name>Tumbu</name>
   <summary>A native GNOME GUI for scrcpy</summary>
+  <developer id="io.github.lurima12">
+    <name>Lurima12</name>
+  </developer>
   <description>
-    <p>Tumbu is an unofficial GNOME front-end for scrcpy. It lists Android devices connected over USB or Wi-Fi, shows phone details, launches scrcpy in its own window, and installs APKs by drag and drop.</p>
-    <p>scrcpy by Genymobile and Romain Vimont does the mirroring; Tumbu only builds its command line and shows the output.</p>
+    <p>Tumbu is an unofficial GNOME front-end for scrcpy. It lists Android devices connected over USB or Wi-Fi, shows phone details and a live phone panel, launches scrcpy in its own window, transfers files and APKs, and includes a one-shot adb console.</p>
+    <p>A built-in companion link speaks the KDE Connect protocol, so the GSConnect extension is not required: pair a phone to see its battery, signal and notifications, read and send messages, share the clipboard, follow calls, and run commands. scrcpy by Genymobile and Romain Vimont does the mirroring; Tumbu only builds its command line and shows the output.</p>
   </description>
   <launchable type="desktop-id">io.github.Lurima12.Tumbu.desktop</launchable>
+  <url type="homepage">https://github.com/Lurima12/Tumbu</url>
+  <url type="bugtracker">https://github.com/Lurima12/Tumbu/issues</url>
+  <url type="vcs-browser">https://github.com/Lurima12/Tumbu</url>
+  <categories>
+    <category>Utility</category>
+  </categories>
   <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-04">
+      <description>
+        <p>First build: device list, mirroring controls, wireless pairing, file and APK transfer, the adb console, the live phone panel and the KDE Connect companion link.</p>
+      </description>
+    </release>
+  </releases>
 </component>

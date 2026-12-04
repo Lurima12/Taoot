@@ -64,6 +64,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: ASCII wireframes (W1 wide, W2 panel collapsed, W3 narrow) in `DESIGN.md`.
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
+### Changed
+- 2026-12-04: the README was rewritten for the 0.1.0 preview (feature list, companion-link notes, sandbox permissions, offline development checks); the AppStream metadata gained a developer entry, homepage/bugtracker links, a category and a 0.1.0 release. `appstreamcli validate` and `desktop-file-validate` pass.
+
 ### Fixed
 - 2026-11-30: The Shortcuts dialog had both a custom Close button and the window close control; the custom one was removed.
 - 2026-11-30: The header "Add device" row did not react to clicks because `AdwActionRow` is not activatable inside a `GtkListBox` by default; it is activatable now, and the main menu has an "Add device…" action as a keyboard path.
