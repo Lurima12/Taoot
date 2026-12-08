@@ -204,9 +204,16 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         ("logs", "text-x-generic-symbolic", "Logs"),
     ];
     let mut tab_buttons: Vec<gtk::ToggleButton> = Vec::new();
+    let mut tab_labels: Vec<gtk::Label> = Vec::new();
     for (_, icon, label) in tab_defs {
+        let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let image = gtk::Image::from_icon_name(icon);
+        image.set_pixel_size(16);
+        content.append(&image);
+        let text = gtk::Label::new(Some(&gettext(label)));
+        content.append(&text);
         let button = gtk::ToggleButton::builder()
-            .icon_name(icon)
+            .child(&content)
             .tooltip_text(gettext(label))
             .build();
         button.add_css_class("flat");
@@ -215,6 +222,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
             button.set_group(Some(first));
         }
         tab_buttons.push(button);
+        tab_labels.push(text);
     }
     for (index, (name, _, _)) in tab_defs.iter().enumerate() {
         let button = tab_buttons[index].clone();
@@ -556,14 +564,24 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         adw::LengthUnit::Sp,
     ));
     {
+        let labels = tab_labels.clone();
         let phone = phone.clone();
         compact.connect_apply(move |_| {
+            // Narrow: icons only, the tooltip and accessible name keep the
+            // tab's meaning.
+            for label in &labels {
+                label.set_visible(false);
+            }
             phone.set_narrow(true);
         });
     }
     {
+        let labels = tab_labels.clone();
         let phone = phone.clone();
         compact.connect_unapply(move |_| {
+            for label in &labels {
+                label.set_visible(true);
+            }
             phone.set_narrow(false);
         });
     }
