@@ -625,6 +625,9 @@ impl PhonePage {
 
         let notifications: Rc<RefCell<Vec<Notification>>> = Rc::new(RefCell::new(Vec::new()));
         let remote: Rc<RefCell<Option<RemoteInput>>> = Rc::new(RefCell::new(None));
+        // Presentation has no dialog of its own; start the portal session on
+        // the first presenter packet, once, so the consent dialog appears then.
+        let remote_auto_tried = Rc::new(Cell::new(false));
         if link.is_some() {
             refresh.set_sensitive(true);
             clear.set_tooltip_text(Some(&gettext("Dismiss every notification on the phone")));
@@ -966,6 +969,7 @@ impl PhonePage {
             let clipboard_status = clipboard_status.clone();
             let clipboard_root = root.clone();
             let remote = Rc::clone(&remote);
+            let remote_auto_tried = Rc::clone(&remote_auto_tried);
             let call_state = call_state.clone();
             let call_mute = call_mute.clone();
             let threads = Rc::clone(&threads);
@@ -1312,6 +1316,14 @@ impl PhonePage {
                             ));
                         }
                         LinkEvent::Mousepad { events, .. } => {
+                            if remote.borrow().is_none()
+                                && !remote_auto_tried.get()
+                                && shared_plugins.borrow().is_enabled(Plugin::Presentation)
+                            {
+                                remote_auto_tried.set(true);
+                                let (sender, _receiver) = async_channel::unbounded();
+                                *remote.borrow_mut() = Some(RemoteInput::start(sender));
+                            }
                             if let Some(session) = remote.borrow().as_ref() {
                                 session.send(events);
                             }

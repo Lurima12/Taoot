@@ -14,7 +14,8 @@
     "--device=dri",
     "--device=usb",
     "--share=network",
-    "--socket=pulseaudio"
+    "--socket=pulseaudio",
+    "--talk-name=org.mpris.MediaPlayer2.*"
   ],
   "build-options": {
     "append-path": "/usr/lib/sdk/rust-stable/bin",

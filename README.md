@@ -110,6 +110,7 @@ computer while pairing with Tumbu**, and re-enable it afterwards if you want it.
 | `--socket=wayland`, `--socket=fallback-x11` | scrcpy opens its own window |
 | `--socket=pulseaudio` | scrcpy plays the phone's audio |
 | `--share=ipc` | shared memory for the display |
+| `--talk-name=org.mpris.MediaPlayer2.*` | Multimedia control lists and drives the desktop's MPRIS players for the phone |
 
 Tumbu uses adb's standard port 5037. Only one adb server can own a USB device, so
 Tumbu shares the port with any adb server you already run, and adb replaces a

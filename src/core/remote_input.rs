@@ -276,6 +276,7 @@ fn session_body(
     let session = match open_session(context) {
         Ok(session) => session,
         Err(error) => {
+            eprintln!("remote input: {error}");
             let _ = status.send_blocking(SessionStatus::Failed(error));
             return;
         }
@@ -314,7 +315,13 @@ fn open_session(context: &glib::MainContext) -> Result<(gio::DBusConnection, Obj
 
     let mut options = HashMap::new();
     let token = next_token("session");
-    options.insert("session_handle_token".to_owned(), token.to_variant());
+    // The portal emits Response on the request path derived from this token;
+    // without it the wait below would never match anything.
+    options.insert("handle_token".to_owned(), token.to_variant());
+    options.insert(
+        "session_handle_token".to_owned(),
+        format!("{token}_s").to_variant(),
+    );
     let results = request(
         context,
         &connection,
@@ -322,9 +329,12 @@ fn open_session(context: &glib::MainContext) -> Result<(gio::DBusConnection, Obj
         (options,).to_variant(),
         &token,
     )?;
+    // xdg-desktop-portal sends `session_handle` as a string (`s`), not as an
+    // object-path variant, so convert it explicitly.
     let handle = results
         .get("session_handle")
-        .and_then(|value| value.get::<ObjectPath>())
+        .and_then(|value| value.get::<String>())
+        .and_then(|value| ObjectPath::try_from(value).ok())
         .ok_or_else(|| "The portal returned no session handle.".to_owned())?;
 
     let mut options = HashMap::new();

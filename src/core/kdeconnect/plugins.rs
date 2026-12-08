@@ -125,7 +125,9 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
         // the payload connection back to Tumbu when it has the bytes.
         outgoing.push(PACKET_TYPE_SHARE_REQUEST.to_owned());
     }
-    if plugins.is_enabled(Plugin::RemoteInput) {
+    if plugins.is_enabled(Plugin::RemoteInput) || plugins.is_enabled(Plugin::Presentation) {
+        // Presentation sends its slide shortcuts as mousepad special keys,
+        // so the capability follows either switch.
         incoming.push(PACKET_TYPE_MOUSEPAD_REQUEST.to_owned());
         outgoing.push(PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE.to_owned());
     }

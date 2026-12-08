@@ -107,6 +107,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: project named Tumbu (`io.github.Lurima12.Tumbu`, GPL-3.0); one phone/session at a time; terminal is console-only in v1 (D1, D2, D4 closed); sandbox-permission warning added for options that need `--device=all`.
 
 ### Fixed
+- 2026-12-08: the RemoteDesktop portal session never started: `CreateSession` did not send a `handle_token`, so the Response signal arrived on a path the app never watched, and the returned `session_handle` is a string rather than an object-path variant. Both are handled now; the Remote input switch can actually request permission.
+- 2026-12-08: Multimedia control could not see any player inside the Flatpak. The manifest now requests `--talk-name=org.mpris.MediaPlayer2.*`, and the live log shows the two session players reaching the phone.
+- 2026-12-08: Presentation mode now shares the mousepad capability with Remote input (slide shortcuts are mousepad special keys) and starts the portal session on the first presenter packet, so it works without opening the Remote input dialog first.
 - 2026-12-08: the device dropdown stayed open behind the details dialog. The per-device Detail (i) button now pops the dropdown down before opening the dialog, the same as picking a row.
 - 2026-12-08: opening a conversation could stay on "Loading conversation…" forever. The phone's answer often repeats messages the list already had, and the thread was only redrawn when a batch added something new. Any batch for the open thread now redraws it, and a silent link shows the same 10 s "The phone did not answer. Check that KDE Connect is connected on it." message as the conversation list.
 - 2026-12-08: message bubbles had no padding of their own, so the text sat flush against the rounded card edge; each bubble now has an inner margin.

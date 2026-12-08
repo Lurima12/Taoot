@@ -100,6 +100,10 @@ pub fn handle_request(packet: &Packet) -> Vec<Packet> {
         return Vec::new();
     }
     let requested = packet.body_str("player").unwrap_or_default();
+    eprintln!(
+        "mpris: request player={requested:?} action={:?}",
+        packet.body_str("action")
+    );
     let players = players();
     let Some(player) = players.iter().find(|player| player.key == requested) else {
         return vec![player_list_packet()];

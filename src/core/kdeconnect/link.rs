@@ -968,10 +968,21 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
         .unwrap_or(false);
 
     if first && shared.plugin_enabled(crate::core::plugins::Plugin::Multimedia) {
-        let _ = connection.send(&mpris::player_list_packet());
+        let packet = mpris::player_list_packet();
+        let count = packet
+            .body
+            .get("playerList")
+            .and_then(serde_json::Value::as_array)
+            .map(Vec::len)
+            .unwrap_or(0);
+        eprintln!("mpris: sending {count} player(s)");
+        let _ = connection.send(&packet);
     }
 
-    if first && shared.plugin_enabled(crate::core::plugins::Plugin::RemoteInput) {
+    if first
+        && (shared.plugin_enabled(crate::core::plugins::Plugin::RemoteInput)
+            || shared.plugin_enabled(crate::core::plugins::Plugin::Presentation))
+    {
         // Tell the phone this side can inject keyboard input.
         let _ = connection.send(&Packet::new(
             plugins::PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE,
@@ -1224,7 +1235,9 @@ fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet, connection: &
             }
         }
         plugins::PACKET_TYPE_MOUSEPAD_REQUEST => {
-            if !shared.plugin_enabled(Plugin::RemoteInput) {
+            if !shared.plugin_enabled(Plugin::RemoteInput)
+                && !shared.plugin_enabled(Plugin::Presentation)
+            {
                 return;
             }
             if let Some(events) = remote_input::parse(&packet) {
