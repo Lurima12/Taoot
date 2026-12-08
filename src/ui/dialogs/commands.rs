@@ -171,7 +171,12 @@ pub fn present(
     form_page.set_margin_start(12);
     form_page.set_margin_end(12);
     form_page.append(&fields);
-    stack.add_titled(&form_page, Some("form"), &gettext("New command"));
+    // Center the form like the command list; without a clamp the entry rows
+    // stretch against the dialog edges.
+    let form_clamp = adw::Clamp::new();
+    form_clamp.set_maximum_size(600);
+    form_clamp.set_child(Some(&form_page));
+    stack.add_titled(&form_clamp, Some("form"), &gettext("New command"));
 
     let confirm = gtk::Button::with_label(&gettext("Add"));
     confirm.add_css_class("suggested-action");

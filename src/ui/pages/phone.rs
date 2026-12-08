@@ -20,7 +20,9 @@ use crate::core::adb::{Device, DeviceState};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
 use crate::core::kdeconnect::identity::{DeviceType, Peer};
 use crate::core::kdeconnect::link::{Link, LinkEvent};
-use crate::core::kdeconnect::plugins::{Notification, NotificationUpdate, SmsMessage};
+use crate::core::kdeconnect::plugins::{
+    Notification, NotificationUpdate, SmsAttachment, SmsMessage,
+};
 use crate::core::kdeconnect::trust::TrustedDevice;
 use crate::core::live_info::LiveInfo;
 use crate::core::plugins::{Plugin, Plugins};
@@ -54,7 +56,6 @@ struct LiveWidgets {
     wifi_value: gtk::Label,
     cell_value: gtk::Label,
     notif_value: gtk::Label,
-    notif_page_count: gtk::Label,
 }
 
 impl LiveWidgets {
@@ -114,10 +115,8 @@ impl LiveWidgets {
             .unwrap_or_else(|| "—".to_owned());
         if plugins.is_enabled(Plugin::Notifications) {
             self.notif_value.set_label(&count_text);
-            self.notif_page_count.set_label(&count_text);
         } else {
             self.notif_value.set_label(&off);
-            self.notif_page_count.set_label(&off);
         }
     }
 }
@@ -188,13 +187,13 @@ impl PhonePage {
         banner.set_revealed(true);
         page.append(&banner);
 
-        let flow = gtk::FlowBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .max_children_per_line(2)
-            .min_children_per_line(1)
-            .homogeneous(true)
+        // Two fixed columns: the cards read as a dashboard instead of one
+        // long column, and each card keeps its own edge.
+        let grid = gtk::Grid::builder()
+            .column_homogeneous(true)
             .column_spacing(12)
             .row_spacing(12)
+            .valign(gtk::Align::Start)
             .build();
 
         let (battery_card, battery_body) = card(&gettext("Battery"));
@@ -209,14 +208,14 @@ impl PhonePage {
         battery_body.append(&battery_value);
         battery_body.append(&battery_state);
         battery_body.append(&battery_bar);
-        flow.insert(&battery_card, -1);
+        grid.attach(&battery_card, 0, 0, 1, 1);
 
         let (connection_card, connection_body) = card(&gettext("Connection"));
         let wifi_value = gtk::Label::new(Some("—"));
         let cell_value = gtk::Label::new(Some("—"));
         connection_body.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
         connection_body.append(&value_row(&gettext("Cellular"), &cell_value));
-        flow.insert(&connection_card, -1);
+        grid.attach(&connection_card, 1, 0, 1, 1);
 
         let (notifications_card, notifications_body) = card(&gettext("Notifications"));
         let notif_value = gtk::Label::builder().label("—").xalign(0.0).build();
@@ -231,7 +230,7 @@ impl PhonePage {
             let views = views.clone();
             move |_| views.set_visible_child_name("notifications")
         });
-        flow.insert(&notifications_button, -1);
+        grid.attach(&notifications_button, 0, 1, 1, 1);
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
         clipboard_body.append(&status_label(&gettext(
@@ -243,7 +242,7 @@ impl PhonePage {
             let views = views.clone();
             move |_| views.set_visible_child_name("clipboard")
         });
-        flow.insert(&clipboard_button, -1);
+        grid.attach(&clipboard_button, 1, 1, 1, 1);
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
         messages_body.append(&status_label(&gettext(
@@ -255,7 +254,7 @@ impl PhonePage {
             let views = views.clone();
             move |_| views.set_visible_child_name("messages")
         });
-        flow.insert(&messages_button, -1);
+        grid.attach(&messages_button, 0, 2, 1, 1);
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
         calls_body.append(&status_label(&gettext(
@@ -267,9 +266,9 @@ impl PhonePage {
             let views = views.clone();
             move |_| views.set_visible_child_name("telephony")
         });
-        flow.insert(&calls_button, -1);
+        grid.attach(&calls_button, 1, 2, 1, 1);
 
-        page.append(&flow);
+        page.append(&grid);
 
         let clamp = adw::Clamp::new();
         clamp.set_maximum_size(980);
@@ -284,16 +283,12 @@ impl PhonePage {
 
         let (notif_page_banner, notif_page_body) =
             sub_page(&views, "notifications", &gettext("Notifications"));
-        let notif_page_count = gtk::Label::builder().label("—").xalign(0.0).build();
-        notif_page_count.add_css_class("title-1");
-        notif_page_body.append(&notif_page_count);
         notif_page_body.append(&status_label(&gettext(
             "Notifications the phone is showing. Dismiss one here to clear it on the phone.",
         )));
         let notif_empty = status_label(&gettext("No notifications on the phone right now."));
         let notif_list = gtk::ListBox::new();
         notif_list.set_selection_mode(gtk::SelectionMode::None);
-        notif_list.add_css_class("boxed-list");
         notif_page_body.append(&notif_empty);
         notif_page_body.append(&notif_list);
 
@@ -344,7 +339,8 @@ impl PhonePage {
         clipboard_actions.append(&clipboard_copy);
         clipboard_body.append(&clipboard_actions);
 
-        let (messages_banner, messages_body) = sub_page(&views, "messages", &gettext("Messages"));
+        let (messages_banner, messages_body) =
+            sub_page_fitted(&views, "messages", &gettext("Messages"));
         let messages_stack = gtk::Stack::new();
         messages_stack.set_vexpand(true);
 
@@ -355,19 +351,25 @@ impl PhonePage {
         let conversations_empty = status_label(&gettext("No messages on the phone yet."));
         let conversations_list = gtk::ListBox::new();
         conversations_list.set_selection_mode(gtk::SelectionMode::None);
-        conversations_list.add_css_class("boxed-list");
         let conversations_refresh = gtk::Button::with_label(&gettext("Refresh"));
         conversations_refresh.add_css_class("pill");
         conversations_refresh.set_halign(gtk::Align::Start);
         conversations_refresh.set_sensitive(false);
         conversations_refresh.set_tooltip_text(Some(&gettext("Companion link required")));
+        conversations_view.set_vexpand(true);
         conversations_view.append(&conversations_status);
         conversations_view.append(&conversations_empty);
-        conversations_view.append(&conversations_list);
+        let conversations_scroller = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&conversations_list)
+            .build();
+        conversations_view.append(&conversations_scroller);
         conversations_view.append(&conversations_refresh);
         messages_stack.add_named(&conversations_view, Some("conversations"));
 
         let thread_view = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        thread_view.set_vexpand(true);
         let thread_header = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         let thread_back = gtk::Button::builder()
             .icon_name("go-previous-symbolic")
@@ -384,6 +386,15 @@ impl PhonePage {
         thread_header.append(&thread_back);
         thread_header.append(&thread_title);
         thread_view.append(&thread_header);
+        let thread_note = gtk::Label::builder()
+            .label("")
+            .xalign(0.0)
+            .wrap(true)
+            .visible(false)
+            .build();
+        thread_note.add_css_class("dim-label");
+        thread_note.add_css_class("caption");
+        thread_view.append(&thread_note);
 
         let thread_scroller = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -407,6 +418,15 @@ impl PhonePage {
         compose.append(&compose_entry);
         compose.append(&compose_send);
         thread_view.append(&compose);
+        let compose_note = gtk::Label::builder()
+            .label("")
+            .xalign(0.0)
+            .wrap(true)
+            .visible(false)
+            .build();
+        compose_note.add_css_class("dim-label");
+        compose_note.add_css_class("caption");
+        thread_view.append(&compose_note);
         messages_stack.add_named(&thread_view, Some("thread"));
 
         messages_body.append(&messages_stack);
@@ -523,7 +543,6 @@ impl PhonePage {
             wifi_value: wifi_value.clone(),
             cell_value: cell_value.clone(),
             notif_value: notif_value.clone(),
-            notif_page_count: notif_page_count.clone(),
         };
 
         let (link_sender, link_receiver) = async_channel::unbounded::<LinkEvent>();
@@ -592,10 +611,10 @@ impl PhonePage {
             let current_thread = Rc::clone(&current_thread);
             let send = compose_send.clone();
             let entry = compose_entry.clone();
+            let note = compose_note.clone();
             move |_| {
                 current_thread.set(-1);
-                send.set_sensitive(false);
-                send.set_tooltip_text(Some(&gettext("Open a conversation first")));
+                update_composer(&send, &entry, &note, None);
                 entry.set_text("");
                 stack.set_visible_child_name("conversations");
             }
@@ -615,6 +634,8 @@ impl PhonePage {
             let stack_for_rebuild = messages_stack.clone();
             let send_for_rebuild = compose_send.clone();
             let entry_for_rebuild = compose_entry.clone();
+            let compose_note_for_rebuild = compose_note.clone();
+            let thread_note_for_rebuild = thread_note.clone();
             move |_| {
                 let body = entry.text().trim().to_owned();
                 let thread_id = current_thread.get();
@@ -632,8 +653,13 @@ impl PhonePage {
                 else {
                     return;
                 };
-                let Some(address) = latest.address() else {
-                    status.set_label(&gettext("This conversation has no phone number."));
+                let Some(address) = latest.reply_number().map(str::to_owned) else {
+                    update_composer(
+                        &send_for_rebuild,
+                        &entry_for_rebuild,
+                        &compose_note_for_rebuild,
+                        Some(&latest),
+                    );
                     return;
                 };
 
@@ -648,6 +674,8 @@ impl PhonePage {
                         kind: 2,
                         read: true,
                         subscription_id: latest.subscription_id,
+                        event: 1,
+                        attachments: Vec::new(),
                     });
                 }
                 entry.set_text("");
@@ -671,6 +699,8 @@ impl PhonePage {
                     &thread_box,
                     &thread_scroller,
                     &status,
+                    &compose_note_for_rebuild,
+                    &thread_note_for_rebuild,
                 );
             }
         });
@@ -688,6 +718,8 @@ impl PhonePage {
             &thread_messages,
             &thread_scroller,
             &conversations_status,
+            &compose_note,
+            &thread_note,
         );
 
         call_mute.connect_clicked({
@@ -1101,6 +1133,8 @@ impl PhonePage {
                                     &thread_messages,
                                     &thread_scroller,
                                     &conversations_status,
+                                    &compose_note,
+                                    &thread_note,
                                 );
                             }
                         }
@@ -1363,6 +1397,22 @@ impl PhonePage {
 
 /// Build a sub-page with a back button, a plugin banner and a body.
 fn sub_page(views: &gtk::Stack, name: &str, title: &str) -> (adw::Banner, gtk::Box) {
+    sub_page_inner(views, name, title, false)
+}
+
+/// The same chrome, but the page fills the window instead of scrolling as one
+/// block. Messages needs this: the thread list keeps its own scroll area and
+/// the composer stays at the bottom instead of sitting after a 6000 px thread.
+fn sub_page_fitted(views: &gtk::Stack, name: &str, title: &str) -> (adw::Banner, gtk::Box) {
+    sub_page_inner(views, name, title, true)
+}
+
+fn sub_page_inner(
+    views: &gtk::Stack,
+    name: &str,
+    title: &str,
+    fitted: bool,
+) -> (adw::Banner, gtk::Box) {
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     page.set_margin_top(24);
     page.set_margin_bottom(24);
@@ -1395,13 +1445,19 @@ fn sub_page(views: &gtk::Stack, name: &str, title: &str) -> (adw::Banner, gtk::B
     let clamp = adw::Clamp::new();
     clamp.set_maximum_size(760);
     clamp.set_child(Some(&page));
-
-    let scrolled = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .vexpand(true)
-        .child(&clamp)
-        .build();
-    views.add_named(&scrolled, Some(name));
+    if fitted {
+        page.set_vexpand(true);
+        body.set_vexpand(true);
+        clamp.set_vexpand(true);
+        views.add_named(&clamp, Some(name));
+    } else {
+        let scrolled = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .child(&clamp)
+            .build();
+        views.add_named(&scrolled, Some(name));
+    }
 
     (banner, body)
 }
@@ -1417,6 +1473,46 @@ struct PairRequest {
 /// One row per SMS thread, newest first. Opening a row asks the phone for
 /// the thread and switches the page to the message view.
 #[allow(clippy::too_many_arguments)]
+/// Keep the thread header and the composer honest about what can be sent.
+/// Business chats, brand sender IDs and group threads get a visible reason
+/// instead of a Send button that would fail on the phone.
+fn update_composer(
+    send: &gtk::Button,
+    entry: &gtk::Entry,
+    note: &gtk::Label,
+    latest: Option<&SmsMessage>,
+) {
+    let (enabled, reason) = match latest {
+        None => (None, gettext("Open a conversation first")),
+        Some(message) => match message.reply_number() {
+            Some(_) => (Some(()), String::new()),
+            None if message.is_business_chat() => (
+                None,
+                gettext("This is an RCS business chat. Reply from the phone's Messages app."),
+            ),
+            None => (
+                None,
+                gettext("This conversation cannot receive a reply from here."),
+            ),
+        },
+    };
+
+    entry.set_sensitive(enabled.is_some());
+    send.set_sensitive(enabled.is_some());
+    if enabled.is_some() {
+        entry.set_tooltip_text(None);
+        if let Some(number) = latest.and_then(SmsMessage::reply_number) {
+            send.set_tooltip_text(Some(&format!("{} {number}", gettext("Send to"))));
+        }
+    } else {
+        entry.set_tooltip_text(Some(&reason));
+        send.set_tooltip_text(Some(&reason));
+    }
+    note.set_label(&reason);
+    note.set_visible(!reason.is_empty());
+}
+
+#[allow(clippy::too_many_arguments)]
 fn rebuild_conversations(
     list: &gtk::ListBox,
     empty: &gtk::Label,
@@ -1430,6 +1526,8 @@ fn rebuild_conversations(
     thread_box: &gtk::Box,
     thread_scroller: &gtk::ScrolledWindow,
     status: &gtk::Label,
+    compose_note: &gtk::Label,
+    thread_note: &gtk::Label,
 ) {
     while let Some(child) = list.first_child() {
         list.remove(&child);
@@ -1445,7 +1543,7 @@ fn rebuild_conversations(
 
     for (thread_id, message) in latest {
         let address = message
-            .address()
+            .peer_label()
             .unwrap_or_else(|| gettext("Unknown number"));
 
         let button = gtk::Button::new();
@@ -1495,9 +1593,23 @@ fn rebuild_conversations(
             let thread_scroller = thread_scroller.clone();
             let status = status.clone();
             let address = address.clone();
+            let note = compose_note.clone();
+            let header_note = thread_note.clone();
+            let entry = entry.clone();
+            let latest = message.clone();
             move |_| {
                 current_thread.set(thread_id);
                 thread_title.set_label(&address);
+                let business = latest.is_business_chat();
+                header_note.set_label(&if business {
+                    gettext(
+                        "RCS business chat. Text and images arrive from the phone; replies go from the phone's Messages app.",
+                    )
+                } else {
+                    String::new()
+                });
+                header_note.set_visible(business);
+                update_composer(&send, &entry, &note, Some(&latest));
                 while let Some(child) = thread_box.first_child() {
                     thread_box.remove(&child);
                 }
@@ -1507,9 +1619,9 @@ fn rebuild_conversations(
                     let adjustment = scroll.vadjustment();
                     adjustment.set_value(adjustment.upper());
                 });
-                send.set_sensitive(true);
-                send.set_tooltip_text(Some(&format!("{} {address}", gettext("Send to"))));
-                entry.grab_focus();
+                if send.is_sensitive() {
+                    entry.grab_focus();
+                }
                 if let Some(link) = &link {
                     link.request_conversation(thread_id);
                     status.set_label(&gettext("Conversation loaded from the phone."));
@@ -1519,6 +1631,8 @@ fn rebuild_conversations(
         });
 
         let row = gtk::ListBoxRow::new();
+        row.add_css_class("card");
+        row.set_margin_bottom(8);
         row.set_child(Some(&button));
         list.append(&row);
     }
@@ -1541,13 +1655,13 @@ fn rebuild_thread(
         thread_box.append(&status_label(&gettext("No messages in this conversation.")));
         return;
     };
-    if let Some(address) = messages.first().and_then(SmsMessage::address) {
+    if let Some(address) = messages.first().and_then(SmsMessage::peer_label) {
         title.set_label(&address);
     }
 
     for message in messages {
         let incoming = message.is_incoming();
-        let bubble = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        let bubble = gtk::Box::new(gtk::Orientation::Vertical, 0);
         bubble.set_halign(if incoming {
             gtk::Align::Start
         } else {
@@ -1556,14 +1670,40 @@ fn rebuild_thread(
         bubble.add_css_class("card");
         bubble.set_margin_top(2);
         bubble.set_margin_bottom(2);
+        // A .card box has no padding of its own; without this the text sits
+        // flush against the rounded edge.
+        let inner = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        inner.set_margin_top(8);
+        inner.set_margin_bottom(8);
+        inner.set_margin_start(12);
+        inner.set_margin_end(12);
 
-        let body = gtk::Label::builder()
-            .label(&message.body)
-            .xalign(0.0)
-            .wrap(true)
-            .selectable(true)
-            .max_width_chars(60)
-            .build();
+        // RCS business messages are often a picture with no text part; show the
+        // picture, and only say "No text" when there is nothing else at all.
+        for attachment in &message.attachments {
+            if let Some(picture) = attachment_picture(attachment) {
+                inner.append(&picture);
+            } else {
+                inner.append(&attachment_chip(attachment));
+            }
+        }
+        if !message.body.trim().is_empty() || message.attachments.is_empty() {
+            let body = gtk::Label::builder()
+                .label(if message.body.trim().is_empty() {
+                    gettext("No text")
+                } else {
+                    message.body.clone()
+                })
+                .xalign(0.0)
+                .wrap(true)
+                .selectable(true)
+                .max_width_chars(60)
+                .build();
+            if message.body.trim().is_empty() {
+                body.add_css_class("dim-label");
+            }
+            inner.append(&body);
+        }
         let meta = gtk::Label::builder()
             .label(format!(
                 "{} · {}",
@@ -1578,8 +1718,8 @@ fn rebuild_thread(
             .build();
         meta.add_css_class("dim-label");
         meta.add_css_class("caption");
-        bubble.append(&body);
-        bubble.append(&meta);
+        inner.append(&meta);
+        bubble.append(&inner);
         thread_box.append(&bubble);
     }
 
@@ -1590,11 +1730,72 @@ fn rebuild_thread(
     });
 }
 
-fn sms_preview(message: &SmsMessage) -> String {
-    if message.body.trim().is_empty() {
-        gettext("No text")
+/// Image attachments arrive as a small base64 JPEG; a texture loads straight
+/// from those bytes, so no image crate is needed.
+fn attachment_picture(attachment: &SmsAttachment) -> Option<gtk::Picture> {
+    if !attachment.mime_type.starts_with("image/") {
+        return None;
+    }
+    let bytes = crate::core::base64::decode(attachment.thumbnail.as_deref()?)?;
+    let texture = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()?;
+    let picture = gtk::Picture::for_paintable(&texture);
+    picture.set_can_shrink(true);
+    picture.set_content_fit(gtk::ContentFit::Contain);
+    picture.set_size_request(240, 160);
+    picture.set_halign(gtk::Align::Start);
+    Some(picture)
+}
+
+/// Everything else (audio, video, documents) gets a chip with its name and
+/// type instead of pretending there is something to open.
+fn attachment_chip(attachment: &SmsAttachment) -> gtk::Box {
+    let icon_name = if attachment.mime_type.starts_with("video/") {
+        "video-x-generic-symbolic"
+    } else if attachment.mime_type.starts_with("audio/") {
+        "audio-x-generic-symbolic"
     } else {
-        message.body.replace('\n', " ")
+        "mail-attachment-symbolic"
+    };
+    let name = if attachment.file_name.trim().is_empty() {
+        if attachment.mime_type.starts_with("video/") {
+            gettext("Video")
+        } else if attachment.mime_type.starts_with("audio/") {
+            gettext("Audio")
+        } else {
+            gettext("Attachment")
+        }
+    } else {
+        attachment.file_name.clone()
+    };
+
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    let icon = gtk::Image::from_icon_name(icon_name);
+    icon.add_css_class("dim-label");
+    let label = gtk::Label::builder()
+        .label(&name)
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .max_width_chars(40)
+        .build();
+    label.add_css_class("dim-label");
+    label.add_css_class("caption");
+    row.append(&icon);
+    row.append(&label);
+    row.set_tooltip_text(Some(&attachment.mime_type));
+    row
+}
+
+fn sms_preview(message: &SmsMessage) -> String {
+    if !message.body.trim().is_empty() {
+        return message.body.replace('\n', " ");
+    }
+    // RCS business chats are often a picture with no text part.
+    match message.attachments.first() {
+        Some(attachment) if attachment.mime_type.starts_with("image/") => gettext("Photo"),
+        Some(attachment) if attachment.mime_type.starts_with("video/") => gettext("Video"),
+        Some(attachment) if attachment.mime_type.starts_with("audio/") => gettext("Audio"),
+        Some(_) => gettext("Attachment"),
+        None => gettext("No text"),
     }
 }
 
@@ -1664,6 +1865,9 @@ fn rebuild_notifications(
     for notification in &snapshot {
         let row = gtk::ListBoxRow::new();
         row.set_activatable(false);
+        // Every notification is its own card, not a row in one long list.
+        row.add_css_class("card");
+        row.set_margin_bottom(8);
 
         let outer = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         outer.set_margin_top(8);
@@ -1698,24 +1902,104 @@ fn rebuild_notifications(
         } else {
             notification.text.clone()
         };
+        let mut expand: Option<gtk::Button> = None;
         if !body_text.trim().is_empty() {
+            // Lines() alone does not cut text that carries its own newlines,
+            // so the collapsed form is flattened and the full text is kept for
+            // the expander.
+            let full = body_text.trim().to_owned();
+            let flat = full.split_whitespace().collect::<Vec<_>>().join(" ");
+            let collapsible = flat.chars().count() > 160;
             let body = gtk::Label::builder()
-                .label(body_text)
+                .label(if collapsible {
+                    flat.as_str()
+                } else {
+                    full.as_str()
+                })
                 .xalign(0.0)
                 .wrap(true)
-                .lines(2)
+                .lines(if collapsible { 3 } else { 0 })
                 .ellipsize(gtk::pango::EllipsizeMode::End)
                 .build();
             body.add_css_class("dim-label");
             text.append(&body);
+            if collapsible {
+                let toggle = gtk::Button::builder()
+                    .icon_name("pan-down-symbolic")
+                    .tooltip_text(gettext("Show the whole notification"))
+                    .valign(gtk::Align::Center)
+                    .build();
+                toggle.add_css_class("flat");
+                toggle.update_property(&[gtk::accessible::Property::Label(&gettext(
+                    "Show the whole notification",
+                ))]);
+                let expanded = Rc::new(Cell::new(false));
+                toggle.connect_clicked({
+                    let body = body.clone();
+                    let toggle = toggle.clone();
+                    let expanded = Rc::clone(&expanded);
+                    let full = full.clone();
+                    let flat = flat.clone();
+                    move |_| {
+                        if expanded.get() {
+                            body.set_text(&flat);
+                            body.set_lines(3);
+                            toggle.set_icon_name("pan-down-symbolic");
+                            toggle.set_tooltip_text(Some(&gettext("Show the whole notification")));
+                            toggle.update_property(&[gtk::accessible::Property::Label(&gettext(
+                                "Show the whole notification",
+                            ))]);
+                        } else {
+                            body.set_text(&full);
+                            body.set_lines(0);
+                            toggle.set_icon_name("pan-up-symbolic");
+                            toggle.set_tooltip_text(Some(&gettext("Show less")));
+                            toggle.update_property(&[gtk::accessible::Property::Label(&gettext(
+                                "Show less",
+                            ))]);
+                        }
+                        expanded.set(!expanded.get());
+                    }
+                });
+                expand = Some(toggle);
+            }
         }
         outer.append(&text);
 
         if notification.request_reply_id.is_some() {
-            let reply = gtk::Button::with_label(&gettext("Reply"));
+            let reply = gtk::Button::builder()
+                .icon_name("mail-reply-sender-symbolic")
+                .tooltip_text(gettext("Reply"))
+                .valign(gtk::Align::Center)
+                .build();
             reply.add_css_class("flat");
-            reply.set_valign(gtk::Align::Center);
+            reply.update_property(&[gtk::accessible::Property::Label(&gettext("Reply"))]);
             reply.set_sensitive(link.is_some());
+            // Keep the card quiet: Reply only shows while the pointer is on
+            // the row (or the button has keyboard focus). Opacity, not
+            // visibility: a hidden widget leaves the focus chain, which would
+            // make it unreachable without a mouse, and reserving the space
+            // keeps the row from jumping when the pointer arrives.
+            reply.set_opacity(0.0);
+            let motion = gtk::EventControllerMotion::new();
+            motion.connect_enter({
+                let reply = reply.clone();
+                move |_, _, _| reply.set_opacity(1.0)
+            });
+            motion.connect_leave({
+                let reply = reply.clone();
+                move |_| {
+                    if !reply.has_focus() {
+                        reply.set_opacity(0.0);
+                    }
+                }
+            });
+            reply.connect_notify_local(Some("has-focus"), {
+                move |reply, _| {
+                    reply.set_opacity(if reply.has_focus() { 1.0 } else { 0.0 });
+                }
+            });
+            outer.add_controller(motion);
             reply.connect_clicked({
                 let link = link.cloned();
                 let request_reply_id = notification.request_reply_id.clone().unwrap_or_default();
@@ -1773,6 +2057,10 @@ fn rebuild_notifications(
                 );
             }
         });
+        // The arrow lives beside the dismiss button, not under the text.
+        if let Some(toggle) = expand {
+            outer.append(&toggle);
+        }
         outer.append(&dismiss);
 
         row.set_child(Some(&outer));
@@ -2061,7 +2349,7 @@ fn card(title: &str) -> (gtk::Box, gtk::Box) {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     card.add_css_class("card");
     card.set_hexpand(true);
-    card.set_size_request(240, -1);
+    card.set_size_request(200, -1);
     card.append(&inner);
 
     (card, body)

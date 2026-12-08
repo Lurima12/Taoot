@@ -27,10 +27,16 @@
 //!   is muted with `kdeconnect.telephony.request_mute`;
 //! * `plugins/sms/smsplugin.h` and Android's `SMSPlugin.kt`/`SMSHelper.kt` —
 //!   `kdeconnect.sms.messages` carries a `messages` array with `body`,
-//!   `addresses`, `date`, `type`, `thread_id`, `sub_id` and `read`; Tumbu
-//!   asks with `kdeconnect.sms.request_conversations` or
+//!   `addresses`, `date`, `type`, `thread_id`, `sub_id`, `read`, an `event`
+//!   bitmask and, for MMS/RCS, `attachments` (each with `part_id`,
+//!   `mime_type`, an optional base64 `encoded_thumbnail` and a
+//!   `unique_identifier`); Tumbu asks with
+//!   `kdeconnect.sms.request_conversations` or
 //!   `kdeconnect.sms.request_conversation` and sends with
 //!   `kdeconnect.sms.request` (version 2, `addresses`, `messageBody`, `subID`).
+//!   RCS business chats arrive as MMS whose address is an RBM agent such as
+//!   `brand_xxxx_agent@rbm.goog`; those threads also list the user's own
+//!   number, and the agent cannot be answered with a plain SMS.
 //!
 //! Core stays free of GTK imports.
 
@@ -331,12 +337,25 @@ impl Call {
     }
 }
 
+/// One attachment on an MMS/RCS message. The phone only sends the scaled-down
+/// thumbnail for images; other media carries its name and MIME type.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SmsAttachment {
+    pub part_id: i64,
+    pub mime_type: String,
+    /// The file name the phone reports, when it has one.
+    pub file_name: String,
+    /// Base64 JPEG for image parts (`encoded_thumbnail` in the packet).
+    pub thumbnail: Option<String>,
+}
+
 /// One SMS/MMS message from `kdeconnect.sms.messages`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SmsMessage {
     pub thread_id: i64,
     pub body: String,
-    /// Phone numbers taking part; the phone leaves the user's own out.
+    /// Addresses taking part; the phone leaves the user's own out of SMS
+    /// threads, but an RCS business thread also lists it.
     pub addresses: Vec<String>,
     /// Milliseconds since the Unix epoch.
     pub date: i64,
@@ -344,6 +363,9 @@ pub struct SmsMessage {
     pub kind: i64,
     pub read: bool,
     pub subscription_id: i64,
+    /// Android's `Message.EVENT_*` bitmask; bit 1 marks a human-readable body.
+    pub event: i64,
+    pub attachments: Vec<SmsAttachment>,
 }
 
 impl SmsMessage {
@@ -355,6 +377,56 @@ impl SmsMessage {
     pub fn address(&self) -> Option<String> {
         (!self.addresses.is_empty()).then(|| self.addresses.join(", "))
     }
+
+    /// RCS business chats use an email-like RBM agent as the peer address
+    /// (`brand_xxxx_agent@rbm.goog`).
+    pub fn business_agent(&self) -> Option<&str> {
+        self.addresses
+            .iter()
+            .map(String::as_str)
+            .find(|address| address.contains('@'))
+    }
+
+    /// The name to show for the other side. A business thread also lists the
+    /// user's own number, so the agent is the peer; the domain is dropped
+    /// because it is the same for every brand.
+    pub fn peer_label(&self) -> Option<String> {
+        match self.business_agent() {
+            Some(agent) => Some(agent.strip_suffix("@rbm.goog").unwrap_or(agent).to_owned()),
+            None => self.address(),
+        }
+    }
+
+    /// The single number a `kdeconnect.sms.request` can answer, if any.
+    /// Business agents live on RCS, alphanumeric senders (brand names, short
+    /// codes) cannot receive an SMS, and a group needs several targets, so all
+    /// three return `None` instead of sending into a void.
+    pub fn reply_number(&self) -> Option<&str> {
+        if self.business_agent().is_some() {
+            return None;
+        }
+        let mut numbers = self
+            .addresses
+            .iter()
+            .map(String::as_str)
+            .filter(|address| is_phone_number(address));
+        let first = numbers.next()?;
+        numbers.next().is_none().then_some(first)
+    }
+
+    pub fn is_business_chat(&self) -> bool {
+        self.business_agent().is_some()
+    }
+}
+
+/// A dialable address: digits with the usual separators. Short codes count;
+/// anything with letters is a sender ID, not a reachable number.
+pub fn is_phone_number(address: &str) -> bool {
+    let digits = address.chars().filter(char::is_ascii_digit).count();
+    digits >= 3
+        && address.chars().all(|character| {
+            character.is_ascii_digit() || matches!(character, '+' | '-' | ' ' | '(' | ')' | '.')
+        })
 }
 
 fn json_number(value: &serde_json::Value) -> Option<i64> {
@@ -395,6 +467,35 @@ pub fn sms_messages(packet: &Packet) -> Option<Vec<SmsMessage>> {
                             .collect()
                     })
                     .unwrap_or_default();
+                let attachments = message
+                    .get("attachments")
+                    .and_then(|value| value.as_array())
+                    .map(|attachments| {
+                        attachments
+                            .iter()
+                            .map(|attachment| SmsAttachment {
+                                part_id: attachment
+                                    .get("part_id")
+                                    .and_then(json_number)
+                                    .unwrap_or(-1),
+                                mime_type: attachment
+                                    .get("mime_type")
+                                    .and_then(|value| value.as_str())
+                                    .unwrap_or_default()
+                                    .to_owned(),
+                                file_name: attachment
+                                    .get("unique_identifier")
+                                    .and_then(|value| value.as_str())
+                                    .unwrap_or_default()
+                                    .to_owned(),
+                                thumbnail: attachment
+                                    .get("encoded_thumbnail")
+                                    .and_then(|value| value.as_str())
+                                    .map(str::to_owned),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let thread_id = message.get("thread_id").and_then(json_number)?;
 
                 Some(SmsMessage {
@@ -405,9 +506,15 @@ pub fn sms_messages(packet: &Packet) -> Option<Vec<SmsMessage>> {
                     kind: message.get("type").and_then(json_number).unwrap_or(0),
                     read: message
                         .get("read")
-                        .and_then(|value| value.as_bool())
+                        .and_then(|value| {
+                            value
+                                .as_bool()
+                                .or_else(|| json_number(value).map(|number| number != 0))
+                        })
                         .unwrap_or(true),
                     subscription_id: message.get("sub_id").and_then(json_number).unwrap_or(-1),
+                    event: message.get("event").and_then(json_number).unwrap_or(0),
+                    attachments,
                 })
             })
             .collect(),
@@ -633,6 +740,80 @@ mod tests {
         assert!(messages[1].address().is_none());
         assert!(!messages[1].is_incoming());
         assert!(sms_messages(&packet(PACKET_TYPE_PING, json!({}))).is_none());
+    }
+
+    #[test]
+    fn sms_reads_an_rcs_business_message() {
+        let messages = sms_messages(&packet(
+            PACKET_TYPE_SMS_MESSAGES,
+            json!({
+                "version": 2,
+                "messages": [{
+                    "body": "",
+                    "addresses": [
+                        {"address": "abc_a1b2c3d4_agent@rbm.goog"},
+                        {"address": "+15550100"}
+                    ],
+                    "date": 1765000000000_i64,
+                    "type": 1,
+                    "thread_id": 42,
+                    "sub_id": 3,
+                    "read": 1,
+                    "event": 1,
+                    "attachments": [{
+                        "part_id": 7,
+                        "mime_type": "image/jpeg",
+                        "encoded_thumbnail": "aGVsbG8=",
+                        "unique_identifier": "card.jpg"
+                    }]
+                }]
+            }),
+        ))
+        .expect("messages");
+
+        let message = &messages[0];
+        assert!(message.is_business_chat());
+        assert_eq!(
+            message.business_agent(),
+            Some("abc_a1b2c3d4_agent@rbm.goog")
+        );
+        assert_eq!(message.peer_label().as_deref(), Some("abc_a1b2c3d4_agent"));
+        assert_eq!(message.reply_number(), None);
+        assert!(message.read);
+        assert_eq!(message.event, 1);
+        assert_eq!(message.attachments.len(), 1);
+        assert_eq!(message.attachments[0].mime_type, "image/jpeg");
+        assert_eq!(
+            message.attachments[0].thumbnail.as_deref(),
+            Some("aGVsbG8=")
+        );
+    }
+
+    #[test]
+    fn sms_reply_targets_only_a_single_number() {
+        let mut message = SmsMessage {
+            addresses: vec!["+15550100".to_owned()],
+            ..SmsMessage::default()
+        };
+        assert_eq!(message.reply_number(), Some("+15550100"));
+
+        message.addresses = vec!["+15550100".to_owned(), "+15550101".to_owned()];
+        assert_eq!(message.reply_number(), None);
+
+        message.addresses = vec!["Example Mobile".to_owned()];
+        assert_eq!(message.reply_number(), None);
+        assert_eq!(message.peer_label().as_deref(), Some("Example Mobile"));
+
+        message.addresses = vec!["3636".to_owned()];
+        assert_eq!(message.reply_number(), Some("3636"));
+    }
+
+    #[test]
+    fn phone_numbers_allow_the_usual_separators() {
+        assert!(is_phone_number("+1 555-010-0100"));
+        assert!(is_phone_number("(555) 010-0100"));
+        assert!(!is_phone_number("Sample Bank"));
+        assert!(!is_phone_number(""));
     }
 
     #[test]
