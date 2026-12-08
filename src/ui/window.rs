@@ -162,10 +162,30 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let phone = PhonePage::new(Rc::clone(&current), state.clone());
 
     let view_stack = adw::ViewStack::new();
-    view_stack.add_titled(mirror.widget(), Some("mirror"), &gettext("Mirror"));
-    view_stack.add_titled(phone.widget(), Some("phone"), &gettext("Phone"));
-    view_stack.add_titled(terminal.widget(), Some("terminal"), &gettext("Terminal"));
-    view_stack.add_titled(logs.widget(), Some("logs"), &gettext("Logs"));
+    view_stack.add_titled_with_icon(
+        mirror.widget(),
+        Some("mirror"),
+        &gettext("Mirror"),
+        "video-display-symbolic",
+    );
+    view_stack.add_titled_with_icon(
+        phone.widget(),
+        Some("phone"),
+        &gettext("Phone"),
+        "phone-symbolic",
+    );
+    view_stack.add_titled_with_icon(
+        terminal.widget(),
+        Some("terminal"),
+        &gettext("Terminal"),
+        "utilities-terminal-symbolic",
+    );
+    view_stack.add_titled_with_icon(
+        logs.widget(),
+        Some("logs"),
+        &gettext("Logs"),
+        "text-x-generic-symbolic",
+    );
     stack.add_named(&view_stack, Some("main"));
 
     let view_switcher = adw::ViewSwitcher::builder()
@@ -348,9 +368,9 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("Shortcuts")), Some("app.shortcuts"));
     menu.append(Some(&gettext("Toolchain")), Some("app.toolchain"));
-    menu.append(Some(&gettext("Commands…")), Some("app.commands"));
-    menu.append(Some(&gettext("Remote input…")), Some("app.remote-input"));
-    menu.append(Some(&gettext("Plugins & Advanced…")), Some("app.plugins"));
+    menu.append(Some(&gettext("Commands")), Some("app.commands"));
+    menu.append(Some(&gettext("Remote input")), Some("app.remote-input"));
+    menu.append(Some(&gettext("Plugins & Advanced")), Some("app.plugins"));
     menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
 
     let shortcuts_action = gio::SimpleAction::new("shortcuts", None);

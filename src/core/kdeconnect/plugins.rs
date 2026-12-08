@@ -216,6 +216,9 @@ pub struct Notification {
     pub silent: bool,
     /// Present when the phone accepts a text reply for this notification.
     pub request_reply_id: Option<String>,
+    /// PNG bytes of the app icon, when the phone sent them (payload) or the
+    /// link still has them cached by `payloadHash`.
+    pub icon: Option<Vec<u8>>,
 }
 
 /// A notification packet either posts/updates one notification or removes it.
@@ -266,6 +269,7 @@ impl NotificationUpdate {
                 .body_str("requestReplyId")
                 .filter(|value| !value.is_empty())
                 .map(str::to_owned),
+            icon: None,
         }))
     }
 }

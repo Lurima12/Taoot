@@ -61,6 +61,10 @@ impl Connection {
         &self.peer_certificate
     }
 
+    pub fn peer_address(&self) -> Option<SocketAddr> {
+        self.stream.get_ref().peer_addr().ok()
+    }
+
     pub fn set_read_timeout(&self, timeout: Duration) {
         let _ = self.stream.get_ref().set_read_timeout(Some(timeout));
     }
@@ -185,6 +189,56 @@ pub fn accept_payload(
     }
 
     Ok(stream)
+}
+
+/// Download a payload the phone announced (`kdeconnect.notification` icons).
+///
+/// The sender listens and the receiver dials, the opposite role from
+/// [`accept_payload`]. The certificate pinned during pairing is checked
+/// before the bytes are returned.
+pub fn connect_payload(
+    address: SocketAddr,
+    certificate: &Certificate,
+    expected_peer: &X509,
+    port: u16,
+    size: usize,
+) -> Result<Vec<u8>, String> {
+    let target = SocketAddr::new(address.ip(), port);
+    let tcp = TcpStream::connect_timeout(&target, HANDSHAKE_TIMEOUT)
+        .map_err(|error| format!("connect to the payload: {error}"))?;
+    configure(&tcp)?;
+
+    let mut connector =
+        SslConnector::builder(SslMethod::tls()).map_err(|error| error.to_string())?;
+    connector
+        .set_certificate(certificate.x509())
+        .and_then(|()| connector.set_private_key(certificate.key()))
+        .and_then(|()| connector.check_private_key())
+        .map_err(|error| error.to_string())?;
+    connector.set_verify(SslVerifyMode::NONE);
+    let connector = connector.build();
+
+    let ssl = Ssl::new(connector.context()).map_err(|error| error.to_string())?;
+    let mut stream = SslStream::new(ssl, tcp).map_err(|error| error.to_string())?;
+    Pin::new(&mut stream)
+        .connect()
+        .map_err(|error| format!("TLS handshake: {error}"))?;
+
+    let peer = stream
+        .ssl()
+        .peer_certificate()
+        .ok_or_else(|| "the phone sent no certificate".to_owned())?;
+    let expected = expected_peer.to_der().map_err(|error| error.to_string())?;
+    let actual = peer.to_der().map_err(|error| error.to_string())?;
+    if expected != actual {
+        return Err("the phone presented a different certificate".to_owned());
+    }
+
+    let mut data = vec![0u8; size];
+    stream
+        .read_exact(&mut data)
+        .map_err(|error| format!("read the payload: {error}"))?;
+    Ok(data)
 }
 
 /// Read the unencrypted connection packet from a phone that connected to us,

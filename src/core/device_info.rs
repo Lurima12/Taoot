@@ -510,6 +510,171 @@ pub(crate) fn parse_wifi_rssi(output: &str) -> Option<i32> {
     None
 }
 
+/// The current Wi-Fi network from `dumpsys wifi`. The `mWifiInfo` line names
+/// the connected network; the `ID:` lines below it are only saved networks.
+pub(crate) fn parse_wifi_ssid(output: &str) -> Option<String> {
+    let line = output
+        .lines()
+        .find(|line| line.contains("mWifiInfo SSID:"))?;
+    let rest = line.split("mWifiInfo SSID:").nth(1)?;
+    let ssid = rest.split(',').next()?.trim().trim_matches('"').trim();
+    if ssid.is_empty() || ssid.eq_ignore_ascii_case("<unknown ssid>") {
+        return None;
+    }
+    Some(ssid.to_owned())
+}
+
+/// One active subscription: the carrier to show and the slot whose signal
+/// belongs to it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ActiveSim {
+    pub name: String,
+    pub slot: u8,
+}
+
+/// The SIM carrying mobile data, from `dumpsys isub` plus the active data
+/// subscription id in `dumpsys telephony.registry`. The first entry is only a
+/// fallback when the id cannot be matched.
+pub(crate) fn parse_active_sim(subs: &str, telephony: &str) -> Option<ActiveSim> {
+    let block = subs.split("<carrier>:").nth(1)?;
+    let block = block.split("AllSubInfoList:").next().unwrap_or(block);
+    let active_id = telephony
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("mActiveDataSubId="))
+        .and_then(|value| value.trim().parse::<i64>().ok());
+
+    let mut first = None;
+    for entry in block.split('{').skip(1) {
+        let id = entry.trim_start().strip_prefix("id=").and_then(|rest| {
+            let digits: String = rest
+                .chars()
+                .take_while(|character| character.is_ascii_digit())
+                .collect();
+            digits.parse::<i64>().ok()
+        });
+        let slot = entry
+            .find("simSlotIndex=")
+            .and_then(|index| {
+                let rest = &entry[index + "simSlotIndex=".len()..];
+                let digits: String = rest
+                    .chars()
+                    .take_while(|character| character.is_ascii_digit())
+                    .collect();
+                digits.parse::<u8>().ok()
+            })
+            .unwrap_or(0);
+        let carrier = field_until(entry, "carrierName=", &[" nameSource=", " iconTint="]);
+        let display = field_until(entry, "displayName=", &[" carrierName="]);
+        let name = carrier
+            .filter(|name| useful_carrier(name))
+            .or_else(|| display.filter(|name| useful_carrier(name)));
+        let Some(name) = name else { continue };
+
+        let parsed = ActiveSim { name, slot };
+        if active_id.is_some() && active_id == id {
+            return Some(parsed);
+        }
+        if first.is_none() {
+            first = Some(parsed);
+        }
+    }
+    first
+}
+
+fn useful_carrier(name: &str) -> bool {
+    !name.is_empty()
+        && !name.eq_ignore_ascii_case("null")
+        && !name.eq_ignore_ascii_case("unknown")
+        && !name.eq_ignore_ascii_case("no service name")
+}
+
+/// Read `key` up to the next known key or whitespace.
+fn field_until(entry: &str, key: &str, stops: &[&str]) -> Option<String> {
+    let start = entry.find(key)? + key.len();
+    let rest = &entry[start..];
+    let end = stops
+        .iter()
+        .filter_map(|stop| rest.find(stop))
+        .min()
+        .unwrap_or(rest.len());
+    let value = rest[..end].trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_owned())
+    }
+}
+
+/// Cellular dBm for one slot from its `mSignalStrength` line. LTE reports
+/// RSSI; NR reports RSRP. The sentinel 2147483647 means "not available".
+pub(crate) fn parse_cell_dbm(telephony: &str, slot: u8) -> Option<i32> {
+    let lines: Vec<&str> = telephony
+        .lines()
+        .filter(|line| line.contains("mSignalStrength="))
+        .collect();
+    let marker = format!("phoneId={slot},");
+    let block = lines
+        .iter()
+        .find(|line| line.contains(&marker))
+        .or_else(|| lines.first())?;
+
+    let primary = block
+        .split("primary=")
+        .nth(1)
+        .map(|rest| rest.trim())
+        .unwrap_or("");
+
+    let prefer_nr = primary.starts_with("CellSignalStrengthNr");
+    if prefer_nr {
+        return numeric_after(block, "ssRsrp =")
+            .or_else(|| numeric_after(block, "ssRsrp="))
+            .or_else(|| numeric_after(block, "csiRsrp ="));
+    }
+
+    numeric_after(block, "mLte: CellSignalStrengthLte: rssi=")
+        .or_else(|| numeric_after(block, "rsrp="))
+        .or_else(|| numeric_after(block, "mWcdma: CellSignalStrengthWcdma: ss="))
+        .or_else(|| numeric_after(block, "mGsm: CellSignalStrengthGsm: rssi="))
+        .or_else(|| numeric_after(block, "ssRsrp ="))
+}
+
+/// Signal bars 0..4 for one slot; same rule as `parse_signal_level` but the
+/// line is chosen by `phoneId`, so a dual-SIM phone reports the active one.
+pub(crate) fn parse_cell_level(telephony: &str, slot: u8) -> Option<u8> {
+    let marker = format!("phoneId={slot},");
+    let line = telephony
+        .lines()
+        .filter(|line| line.contains("mSignalStrength="))
+        .find(|line| line.contains(&marker))
+        .or_else(|| {
+            telephony
+                .lines()
+                .find(|line| line.contains("mSignalStrength="))
+        })?;
+
+    line.split("level=")
+        .skip(1)
+        .filter_map(|part| {
+            let digits: String = part.chars().take_while(|c| c.is_ascii_digit()).collect();
+            digits.parse::<u8>().ok()
+        })
+        .max()
+        .map(|level| level.min(4))
+}
+
+/// A negative dBm value after `key`; positive sentinels are rejected.
+fn numeric_after(block: &str, key: &str) -> Option<i32> {
+    let rest = block.split(key).nth(1)?.trim_start();
+    let digits: String = rest
+        .chars()
+        .take_while(|character| *character == '-' || character.is_ascii_digit())
+        .collect();
+    digits
+        .parse::<i32>()
+        .ok()
+        .filter(|value| (-140..0).contains(value))
+}
+
 /// A tablet reports `tablet` in `ro.build.characteristics`, otherwise the
 /// smallest width in dp decides: 600 dp and up is a tablet (DESIGN S2).
 fn detect_form_factor(
@@ -609,6 +774,34 @@ Filesystem      1K-blocks     Used Available Use% Mounted on
             parse_df("Filesystem 1K-blocks Used Available Use% Mounted on\n"),
             None
         );
+    }
+
+    #[test]
+    fn parses_the_connected_ssid() {
+        let wifi = "Wi-Fi is enabled\nmWifiInfo SSID: Example Wi-Fi 5G, BSSID: 00:11:22:33:44:55, RSSI: -58\nID: 0 SSID: \"Saved network\"\n";
+        assert_eq!(parse_wifi_ssid(wifi).as_deref(), Some("Example Wi-Fi 5G"));
+        assert_eq!(
+            parse_wifi_ssid("mWifiInfo SSID: <unknown ssid>, BSSID: 00"),
+            None
+        );
+        assert_eq!(parse_wifi_ssid("Wi-Fi is disabled"), None);
+    }
+
+    #[test]
+    fn parses_the_active_data_sim() {
+        let subs = "<carrier>:\n  {id=1 iccId=1 simSlotIndex=0 carrierId=1 displayName=Example Mobile carrierName=Example MVNO nameSource=0}\n  {id=2 iccId=2 simSlotIndex=1 carrierId=2 displayName=Example Telecom carrierName=Example Telecom nameSource=0}\n AllSubInfoList:\n  {id=3 iccId=3 simSlotIndex=-1 carrierName=No service name displayName=Unused}\n";
+        let registry = "mSignalStrength=SignalStrength:{mGsm: CellSignalStrengthGsm: rssi=2147483647 mLevel=0,mLte: CellSignalStrengthLte: rssi=-99 rsrp=-111 level=2,primary=CellSignalStrengthLte},phoneId=0, mMtkLevel=-1\nmSignalStrength=SignalStrength:{mGsm: CellSignalStrengthGsm: rssi=2147483647 mLevel=0,mLte: CellSignalStrengthLte: rssi=-103 rsrp=-114 level=2,primary=CellSignalStrengthLte},phoneId=1, mMtkLevel=-1\nmActiveDataSubId=1";
+
+        assert_eq!(
+            parse_active_sim(subs, registry),
+            Some(ActiveSim {
+                name: "Example MVNO".to_owned(),
+                slot: 0
+            })
+        );
+        assert_eq!(parse_cell_dbm(registry, 0), Some(-99));
+        assert_eq!(parse_cell_dbm(registry, 1), Some(-103));
+        assert_eq!(parse_cell_level(registry, 0), Some(2));
     }
 
     #[test]

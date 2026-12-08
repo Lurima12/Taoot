@@ -174,6 +174,9 @@ struct Shared {
     plugins: Mutex<Plugins>,
     certificate: Certificate,
     trust: Mutex<TrustedDevices>,
+    /// App icons by the phone's `payloadHash`, so a notification update
+    /// without a repeated payload still has its icon.
+    icons: Mutex<HashMap<String, Vec<u8>>>,
     events: Sender<LinkEvent>,
     pending: Mutex<HashMap<String, Pending>>,
     /// Phones whose connection is open but that are not paired yet; the UI
@@ -256,6 +259,7 @@ impl Link {
             plugins: Mutex::new(plugins),
             certificate,
             trust: Mutex::new(TrustedDevices::load()),
+            icons: Mutex::new(HashMap::new()),
             events,
             pending: Mutex::new(HashMap::new()),
             incoming: Mutex::new(HashMap::new()),
@@ -1006,7 +1010,7 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
             {
                 handle_runcommand(shared, &runcommand_host, &device_id, &packet);
             }
-            Ok(Received::Packet(packet)) => dispatch(shared, &device_id, packet),
+            Ok(Received::Packet(packet)) => dispatch(shared, &device_id, packet, &connection),
             Ok(Received::Timeout) => {}
             Ok(Received::Closed) | Err(_) => break,
         }
@@ -1112,7 +1116,7 @@ fn handle_runcommand(
 }
 
 /// Turn a plugin packet into a link event, honouring the plugin switches.
-fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet) {
+fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet, connection: &Connection) {
     match packet.kind.as_str() {
         plugins::PACKET_TYPE_BATTERY => {
             if !shared.plugin_enabled(Plugin::Battery) {
@@ -1149,7 +1153,11 @@ fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet) {
             if !shared.plugin_enabled(Plugin::Notifications) {
                 return;
             }
-            if let Some(update) = NotificationUpdate::parse(&packet) {
+            let icon = notification_icon(shared, device_id, &packet, connection.peer_address());
+            if let Some(mut update) = NotificationUpdate::parse(&packet) {
+                if let NotificationUpdate::Posted(notification) = &mut update {
+                    notification.icon = icon;
+                }
                 shared.emit(LinkEvent::Notification {
                     device_id: device_id.to_owned(),
                     update,
@@ -1191,6 +1199,54 @@ fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet) {
         }
         _ => {}
     }
+}
+
+/// Fetch or reuse the app icon attached to a notification. The phone sends
+/// the PNG as a payload and repeats only `payloadHash` on updates, so the
+/// cache matters for every later update of the same app.
+fn notification_icon(
+    shared: &Arc<Shared>,
+    device_id: &str,
+    packet: &Packet,
+    address: Option<SocketAddr>,
+) -> Option<Vec<u8>> {
+    let hash = packet.body_str("payloadHash").map(str::to_owned);
+    if let Some(hash) = &hash
+        && let Ok(cache) = shared.icons.lock()
+        && let Some(bytes) = cache.get(hash)
+    {
+        return Some(bytes.clone());
+    }
+
+    let size = packet.payload_size?;
+    if !(1..=1024 * 1024).contains(&size) {
+        return None;
+    }
+    let port = packet
+        .payload_transfer_info
+        .as_ref()?
+        .get("port")?
+        .as_u64()?;
+    let port = u16::try_from(port).ok()?;
+    let expected = expected_certificate(shared, device_id)?;
+    let bytes = transport::connect_payload(
+        address?,
+        &shared.certificate,
+        &expected,
+        port,
+        size as usize,
+    )
+    .ok()?;
+
+    if let Some(hash) = hash
+        && let Ok(mut cache) = shared.icons.lock()
+    {
+        if cache.len() >= 64 {
+            cache.clear();
+        }
+        cache.insert(hash, bytes.clone());
+    }
+    Some(bytes)
 }
 
 fn bind_listener() -> Result<(TcpListener, u16), String> {

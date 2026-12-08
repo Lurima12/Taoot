@@ -17,6 +17,7 @@ use adw::prelude::*;
 use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
+use crate::core::clipboard::{ClipboardHistory, ClipboardSource};
 use crate::core::device_info::{BatteryStatus, DeviceInfo};
 use crate::core::kdeconnect::identity::{DeviceType, Peer};
 use crate::core::kdeconnect::link::{Link, LinkEvent};
@@ -89,11 +90,10 @@ impl LiveWidgets {
         let wifi_on = live
             .and_then(|live| live.wifi_on)
             .or_else(|| info.and_then(|info| info.wifi_on));
-        let rssi = live
-            .and_then(|live| live.wifi_rssi)
-            .or_else(|| info.and_then(|info| info.wifi_rssi));
+        let ssid = live.and_then(|live| live.wifi_ssid.clone());
         if plugins.is_enabled(Plugin::Connectivity) {
-            self.wifi_value.set_label(&wifi_text(wifi_on, rssi));
+            self.wifi_value
+                .set_label(&wifi_text(wifi_on, ssid.as_deref()));
         } else {
             self.wifi_value.set_label(&off);
         }
@@ -101,11 +101,11 @@ impl LiveWidgets {
         let network = live
             .and_then(|live| live.network_type.clone())
             .or_else(|| info.and_then(|info| info.network_type.clone()));
-        let signal = live
-            .and_then(|live| live.signal_level)
-            .or_else(|| info.and_then(|info| info.signal_level));
+        let sim = live.and_then(|live| live.sim_name.clone());
+        let dbm = live.and_then(|live| live.cell_dbm);
         if plugins.is_enabled(Plugin::Connectivity) {
-            self.cell_value.set_label(&cell_text(network, signal));
+            self.cell_value
+                .set_label(&cell_text(sim.as_deref(), network.as_deref(), dbm));
         } else {
             self.cell_value.set_label(&off);
         }
@@ -208,7 +208,10 @@ impl PhonePage {
         battery_bar.set_show_text(false);
         battery_bar.set_fraction(0.0);
         battery_bar.set_margin_top(4);
-        battery_body.append(&battery_value);
+        let battery_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        battery_row.append(&overview_icon("battery-symbolic"));
+        battery_row.append(&battery_value);
+        battery_body.append(&battery_row);
         battery_body.append(&battery_state);
         battery_body.append(&battery_bar);
         grid.attach(&battery_card, 0, 0, 1, 1);
@@ -216,6 +219,7 @@ impl PhonePage {
         let (connection_card, connection_body) = card(&gettext("Connection"));
         let wifi_value = gtk::Label::new(Some("—"));
         let cell_value = gtk::Label::new(Some("—"));
+        connection_body.append(&overview_icon("network-wireless-symbolic"));
         connection_body.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
         connection_body.append(&value_row(&gettext("Cellular"), &cell_value));
         grid.attach(&connection_card, 1, 0, 1, 1);
@@ -223,53 +227,55 @@ impl PhonePage {
         let (notifications_card, notifications_body) = card(&gettext("Notifications"));
         let notif_value = gtk::Label::builder().label("—").xalign(0.0).build();
         notif_value.add_css_class("title-1");
-        notifications_body.append(&notif_value);
+        let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        notif_row.append(&overview_icon("preferences-system-notifications-symbolic"));
+        notif_row.append(&notif_value);
+        notifications_body.append(&notif_row);
         notifications_body.append(&status_label(&gettext(
             "Active notifications from the phone; open the inbox to dismiss or reply.",
         )));
-        notifications_body.append(&open_hint(&gettext("Open inbox")));
-        let notifications_button = card_button(&notifications_card, &gettext("Open notifications"));
-        notifications_button.connect_clicked({
-            let views = views.clone();
-            move |_| views.set_visible_child_name("notifications")
-        });
-        grid.attach(&notifications_button, 0, 1, 1, 1);
+        notifications_body.append(&overview_button(
+            &gettext("Open inbox"),
+            &views,
+            "notifications",
+        ));
+        grid.attach(&notifications_card, 0, 1, 1, 1);
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
+        clipboard_body.append(&overview_icon("edit-copy-symbolic"));
         clipboard_body.append(&status_label(&gettext(
             "Two-way text clipboard over the companion link.",
         )));
-        clipboard_body.append(&open_hint(&gettext("Open manager")));
-        let clipboard_button = card_button(&clipboard_card, &gettext("Open clipboard manager"));
-        clipboard_button.connect_clicked({
-            let views = views.clone();
-            move |_| views.set_visible_child_name("clipboard")
-        });
-        grid.attach(&clipboard_button, 1, 1, 1, 1);
+        clipboard_body.append(&overview_button(
+            &gettext("Open manager"),
+            &views,
+            "clipboard",
+        ));
+        grid.attach(&clipboard_card, 1, 1, 1, 1);
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
+        messages_body.append(&overview_icon("mail-unread-symbolic"));
         messages_body.append(&status_label(&gettext(
             "Read and send SMS over the companion link.",
         )));
-        messages_body.append(&open_hint(&gettext("Open messages")));
-        let messages_button = card_button(&messages_card, &gettext("Open messages"));
-        messages_button.connect_clicked({
-            let views = views.clone();
-            move |_| views.set_visible_child_name("messages")
-        });
-        grid.attach(&messages_button, 0, 2, 1, 1);
+        messages_body.append(&overview_button(
+            &gettext("Open messages"),
+            &views,
+            "messages",
+        ));
+        grid.attach(&messages_card, 0, 2, 1, 1);
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
+        calls_body.append(&overview_icon("call-start-symbolic"));
         calls_body.append(&status_label(&gettext(
             "Call state and ringer mute over the companion link.",
         )));
-        calls_body.append(&open_hint(&gettext("Open telephony")));
-        let calls_button = card_button(&calls_card, &gettext("Open telephony"));
-        calls_button.connect_clicked({
-            let views = views.clone();
-            move |_| views.set_visible_child_name("telephony")
-        });
-        grid.attach(&calls_button, 1, 2, 1, 1);
+        calls_body.append(&overview_button(
+            &gettext("Open telephony"),
+            &views,
+            "telephony",
+        ));
+        grid.attach(&calls_card, 1, 2, 1, 1);
 
         page.append(&grid);
 
@@ -313,19 +319,28 @@ impl PhonePage {
 
         let (clipboard_banner, clipboard_body) =
             sub_page(&views, "clipboard", &gettext("Clipboard Manager"));
+        let clipboard_history = Rc::new(RefCell::new(ClipboardHistory::load()));
         let clipboard_status = status_label(&gettext(
-            "Text the phone copies is put on this computer's clipboard, and Send clipboard passes yours to the phone.",
+            "Texts that pass through Tumbu are kept as a list: what the phone copies, what you send, and what you copy again. Every desktop copy is not captured; reading the system clipboard continuously is not reliable on Wayland.",
         ));
         clipboard_body.append(&clipboard_status);
 
-        let (clipboard_card, clipboard_card_body) = card(&gettext("Last text from the phone"));
-        let clipboard_last = gtk::Label::builder()
-            .label(gettext("Nothing received yet."))
-            .xalign(0.0)
-            .wrap(true)
-            .selectable(true)
+        let clipboard_keep = adw::SwitchRow::builder()
+            .title(gettext("Keep history on this computer"))
+            .subtitle(gettext(
+                "Saved as plain text in the app's config folder. Clipboard text can contain passwords and codes; leave this off to keep the list for this session only.",
+            ))
+            .active(clipboard_history.borrow().keep())
             .build();
-        clipboard_card_body.append(&clipboard_last);
+        clipboard_body.append(&clipboard_keep);
+
+        let (clipboard_card, clipboard_card_body) = card(&gettext("History"));
+        let clipboard_empty = status_label(&gettext("Nothing captured yet."));
+        let clipboard_list = gtk::ListBox::new();
+        clipboard_list.set_selection_mode(gtk::SelectionMode::None);
+        clipboard_list.add_css_class("boxed-list");
+        clipboard_card_body.append(&clipboard_empty);
+        clipboard_card_body.append(&clipboard_list);
         clipboard_body.append(&clipboard_card);
 
         let clipboard_actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
@@ -334,13 +349,33 @@ impl PhonePage {
         clipboard_send.add_css_class("pill");
         clipboard_send.set_sensitive(false);
         clipboard_send.set_tooltip_text(Some(&gettext("Companion link required")));
-        let clipboard_copy = gtk::Button::with_label(&gettext("Copy again"));
-        clipboard_copy.add_css_class("flat");
-        clipboard_copy.set_sensitive(false);
-        clipboard_copy.set_tooltip_text(Some(&gettext("Nothing received yet")));
+        let clipboard_clear = gtk::Button::with_label(&gettext("Clear history"));
+        clipboard_clear.add_css_class("flat");
+        clipboard_clear.set_sensitive(false);
         clipboard_actions.append(&clipboard_send);
-        clipboard_actions.append(&clipboard_copy);
+        clipboard_actions.append(&clipboard_clear);
         clipboard_body.append(&clipboard_actions);
+
+        rebuild_clipboard(
+            &clipboard_list,
+            &clipboard_empty,
+            &clipboard_history,
+            &clipboard_clear,
+        );
+
+        clipboard_keep.connect_notify_local(Some("active"), {
+            let history = Rc::clone(&clipboard_history);
+            let status = clipboard_status.clone();
+            move |row, _| {
+                let keep = row.is_active();
+                history.borrow_mut().set_keep(keep);
+                status.set_label(&if keep {
+                    gettext("History will be saved on this computer.")
+                } else {
+                    gettext("History is kept for this session only.")
+                });
+            }
+        });
 
         let (messages_banner, messages_body) =
             sub_page_fitted(&views, "messages", &gettext("Messages"));
@@ -573,8 +608,6 @@ impl PhonePage {
                 .set_tooltip_text(Some(&gettext("Put this computer's clipboard on the phone")));
         }
 
-        let last_clipboard: Rc<RefCell<Option<String>>> = Rc::new(RefCell::new(None));
-
         let threads: Rc<RefCell<HashMap<i64, Vec<SmsMessage>>>> =
             Rc::new(RefCell::new(HashMap::new()));
         let current_thread: Rc<Cell<i64>> = Rc::new(Cell::new(-1));
@@ -747,16 +780,27 @@ impl PhonePage {
             let link = link.clone();
             let status = clipboard_status.clone();
             let root = root.clone();
+            let history = Rc::clone(&clipboard_history);
+            let list = clipboard_list.clone();
+            let empty = clipboard_empty.clone();
+            let clear = clipboard_clear.clone();
             move |_| {
                 let Some(link) = &link else {
                     return;
                 };
                 let link = Rc::clone(link);
                 let status = status.clone();
+                let root = root.clone();
+                let history = Rc::clone(&history);
+                let list = list.clone();
+                let empty = empty.clone();
+                let clear = clear.clone();
                 root.clipboard()
                     .read_text_async(None::<&gtk::gio::Cancellable>, move |result| match result {
                         Ok(Some(text)) if !text.is_empty() => {
                             link.send_clipboard(text.as_str());
+                            history.borrow_mut().add(&text, ClipboardSource::Computer);
+                            refresh_clipboard(&list, &empty, &history, &clear);
                             status.set_label(&gettext("Clipboard sent to the phone."));
                         }
                         Ok(_) => status
@@ -766,15 +810,16 @@ impl PhonePage {
             }
         });
 
-        clipboard_copy.connect_clicked({
-            let last = Rc::clone(&last_clipboard);
-            let root = root.clone();
+        clipboard_clear.connect_clicked({
+            let history = Rc::clone(&clipboard_history);
+            let list = clipboard_list.clone();
+            let empty = clipboard_empty.clone();
+            let clear = clipboard_clear.clone();
             let status = clipboard_status.clone();
             move |_| {
-                if let Some(text) = last.borrow().as_ref() {
-                    root.clipboard().set_text(text);
-                    status.set_label(&gettext("Copied the last text from the phone."));
-                }
+                history.borrow_mut().clear();
+                refresh_clipboard(&list, &empty, &history, &clear);
+                status.set_label(&gettext("Clipboard history cleared."));
             }
         });
 
@@ -889,10 +934,11 @@ impl PhonePage {
             let notif_list = notif_list.clone();
             let notif_empty = notif_empty.clone();
             let notif_clear = clear.clone();
-            let clipboard_last = clipboard_last.clone();
-            let clipboard_copy = clipboard_copy.clone();
+            let clipboard_history = Rc::clone(&clipboard_history);
+            let clipboard_list = clipboard_list.clone();
+            let clipboard_empty = clipboard_empty.clone();
+            let clipboard_clear = clipboard_clear.clone();
             let clipboard_status = clipboard_status.clone();
-            let last_clipboard = Rc::clone(&last_clipboard);
             let clipboard_root = root.clone();
             let call_state = call_state.clone();
             let call_mute = call_mute.clone();
@@ -1222,12 +1268,15 @@ impl PhonePage {
                             }
                         }
                         LinkEvent::Clipboard { content, .. } => {
-                            *last_clipboard.borrow_mut() = Some(content.clone());
-                            clipboard_last.set_label(&content);
-                            clipboard_copy.set_sensitive(true);
-                            clipboard_copy.set_tooltip_text(Some(&gettext(
-                                "Copy the last text from the phone again",
-                            )));
+                            clipboard_history
+                                .borrow_mut()
+                                .add(&content, ClipboardSource::Phone);
+                            refresh_clipboard(
+                                &clipboard_list,
+                                &clipboard_empty,
+                                &clipboard_history,
+                                &clipboard_clear,
+                            );
                             clipboard_root.clipboard().set_text(&content);
                             clipboard_status.set_label(&gettext(
                                 "Copied text from the phone to this computer.",
@@ -1604,6 +1653,9 @@ fn rebuild_conversations(
         date.add_css_class("dim-label");
         date.add_css_class("caption");
 
+        let avatar = adw::Avatar::new(36, Some(address.as_str()), true);
+        avatar.set_valign(gtk::Align::Center);
+        content.append(&avatar);
         content.append(&text);
         content.append(&date);
         button.set_child(Some(&content));
@@ -1847,6 +1899,131 @@ fn attachment_chip(attachment: &SmsAttachment) -> gtk::Box {
     row
 }
 
+fn refresh_clipboard(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    history: &Rc<RefCell<ClipboardHistory>>,
+    clear: &gtk::Button,
+) {
+    rebuild_clipboard(list, empty, history, clear);
+}
+
+fn rebuild_clipboard(
+    list: &gtk::ListBox,
+    empty: &gtk::Label,
+    history: &Rc<RefCell<ClipboardHistory>>,
+    clear: &gtk::Button,
+) {
+    while let Some(child) = list.first_child() {
+        list.remove(&child);
+    }
+
+    let entries = history.borrow().entries().to_vec();
+    empty.set_visible(entries.is_empty());
+    list.set_visible(!entries.is_empty());
+    clear.set_sensitive(!entries.is_empty());
+
+    for (index, entry) in entries.into_iter().enumerate() {
+        let title = entry.text.lines().next().unwrap_or_default().trim();
+        let row = adw::ActionRow::builder()
+            .title(title)
+            .subtitle(format!(
+                "{} · {}",
+                clipboard_source_label(entry.source),
+                clipboard_time(entry.time_ms)
+            ))
+            .title_lines(1)
+            .build();
+
+        let copy = gtk::Button::from_icon_name("edit-copy-symbolic");
+        copy.add_css_class("flat");
+        copy.set_tooltip_text(Some(&gettext("Copy this text again")));
+        copy.update_property(&[gtk::accessible::Property::Label(&gettext("Copy"))]);
+        copy.set_valign(gtk::Align::Center);
+        row.add_suffix(&copy);
+
+        let delete = gtk::Button::from_icon_name("user-trash-symbolic");
+        delete.add_css_class("flat");
+        delete.set_tooltip_text(Some(&gettext("Remove from history")));
+        delete.update_property(&[gtk::accessible::Property::Label(&gettext(
+            "Remove from history",
+        ))]);
+        delete.set_valign(gtk::Align::Center);
+        row.add_suffix(&delete);
+
+        let text = entry.text.clone();
+        let history_for_copy = Rc::clone(history);
+        let list_for_copy = list.clone();
+        let empty_for_copy = empty.clone();
+        let clear_for_copy = clear.clone();
+        copy.connect_clicked(move |_| {
+            list_for_copy.clipboard().set_text(&text);
+            history_for_copy
+                .borrow_mut()
+                .add(&text, ClipboardSource::History);
+            rebuild_clipboard(
+                &list_for_copy,
+                &empty_for_copy,
+                &history_for_copy,
+                &clear_for_copy,
+            );
+        });
+
+        let history_for_delete = Rc::clone(history);
+        let list_for_delete = list.clone();
+        let empty_for_delete = empty.clone();
+        let clear_for_delete = clear.clone();
+        delete.connect_clicked(move |_| {
+            history_for_delete.borrow_mut().remove(index);
+            rebuild_clipboard(
+                &list_for_delete,
+                &empty_for_delete,
+                &history_for_delete,
+                &clear_for_delete,
+            );
+        });
+
+        list.append(&row);
+    }
+}
+
+fn clipboard_source_label(source: ClipboardSource) -> String {
+    match source {
+        ClipboardSource::Phone => gettext("From the phone"),
+        ClipboardSource::Computer => gettext("Sent from this computer"),
+        ClipboardSource::History => gettext("Copied from history"),
+    }
+}
+
+fn clipboard_time(milliseconds: i64) -> String {
+    glib::DateTime::from_unix_local(milliseconds / 1000)
+        .ok()
+        .and_then(|date| date.format("%b %e, %H:%M").ok())
+        .map(|date| date.to_string())
+        .unwrap_or_default()
+}
+
+/// The app icon the phone sent with the notification; a generic symbolic
+/// icon when it did not (blocked images, an old packet, or no payload).
+fn notification_icon(notification: &Notification) -> gtk::Widget {
+    if let Some(bytes) = &notification.icon
+        && let Ok(texture) = gtk::gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes.clone()))
+    {
+        let image = gtk::Image::from_paintable(Some(&texture));
+        image.set_pixel_size(24);
+        image.set_valign(gtk::Align::Start);
+        image.set_size_request(24, 24);
+        return image.upcast();
+    }
+
+    let image = gtk::Image::from_icon_name("application-x-executable-symbolic");
+    image.set_pixel_size(24);
+    image.set_valign(gtk::Align::Start);
+    image.set_size_request(24, 24);
+    image.add_css_class("dim-label");
+    image.upcast()
+}
+
 fn sms_preview(message: &SmsMessage) -> String {
     if !message.body.trim().is_empty() {
         return message.body.replace('\n', " ");
@@ -1946,6 +2123,8 @@ fn rebuild_notifications(
         outer.set_margin_bottom(8);
         outer.set_margin_start(12);
         outer.set_margin_end(12);
+
+        outer.append(&notification_icon(notification));
 
         let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
         text.set_hexpand(true);
@@ -2427,16 +2606,27 @@ fn card(title: &str) -> (gtk::Box, gtk::Box) {
     (card, body)
 }
 
-/// A card that opens its own page; disabled controls on that page explain the
-/// missing feature instead of pretending to work.
-fn card_button(card: &gtk::Box, label: &str) -> gtk::Button {
-    let button = gtk::Button::builder()
-        .child(card)
-        .has_frame(false)
-        .hexpand(true)
-        .build();
-    button.add_css_class("flat");
-    button.set_tooltip_text(Some(label));
+/// A small symbolic icon under a card title. The rule for Battery and
+/// Notifications puts it on the value row, left of the number.
+fn overview_icon(name: &str) -> gtk::Image {
+    let icon = gtk::Image::from_icon_name(name);
+    icon.set_pixel_size(18);
+    icon.add_css_class("dim-label");
+    icon.set_valign(gtk::Align::Center);
+    icon
+}
+
+/// The card footer is the control; the card itself no longer behaves like a
+/// button, so its text is not a hidden shortcut.
+fn overview_button(text: &str, views: &gtk::Stack, page: &'static str) -> gtk::Button {
+    let button = gtk::Button::with_label(text);
+    button.add_css_class("pill");
+    button.set_halign(gtk::Align::Start);
+    button.set_margin_top(4);
+    button.connect_clicked({
+        let views = views.clone();
+        move |_| views.set_visible_child_name(page)
+    });
     button
 }
 
@@ -2462,12 +2652,6 @@ fn status_label(text: &str) -> gtk::Label {
     label
 }
 
-fn open_hint(text: &str) -> gtk::Label {
-    let label = gtk::Label::builder().label(text).xalign(0.0).build();
-    label.add_css_class("accent");
-    label
-}
-
 fn battery_state(status: Option<BatteryStatus>) -> String {
     match status {
         Some(BatteryStatus::Charging) => gettext("Charging"),
@@ -2478,22 +2662,28 @@ fn battery_state(status: Option<BatteryStatus>) -> String {
     }
 }
 
-fn wifi_text(on: Option<bool>, rssi: Option<i32>) -> String {
+fn wifi_text(on: Option<bool>, ssid: Option<&str>) -> String {
     match on {
         Some(false) => gettext("Off"),
-        Some(true) => match rssi {
-            Some(rssi) => format!("{rssi} dBm"),
-            None => gettext("On"),
-        },
+        Some(true) => ssid.map(str::to_owned).unwrap_or_else(|| gettext("On")),
         None => "—".to_owned(),
     }
 }
 
-fn cell_text(network: Option<String>, level: Option<u8>) -> String {
-    match (network, level) {
-        (Some(network), Some(level)) => format!("{network} · {level}/4"),
-        (Some(network), None) => network,
-        (None, Some(level)) => format!("{level}/4"),
-        (None, None) => "—".to_owned(),
+fn cell_text(sim: Option<&str>, network: Option<&str>, dbm: Option<i32>) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(sim) = sim {
+        parts.push(sim.to_owned());
+    }
+    if let Some(network) = network {
+        parts.push(network.to_owned());
+    }
+    if let Some(dbm) = dbm {
+        parts.push(format!("{dbm} dBm"));
+    }
+    if parts.is_empty() {
+        "—".to_owned()
+    } else {
+        parts.join(" · ")
     }
 }

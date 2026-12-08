@@ -2,6 +2,7 @@
 
 pub mod adb;
 pub mod base64;
+pub mod clipboard;
 pub mod commands;
 pub mod device_info;
 pub mod kdeconnect;
