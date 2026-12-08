@@ -166,17 +166,18 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let phone = PhonePage::new(Rc::clone(&current), state.clone());
 
     let view_stack = adw::ViewStack::new();
-    view_stack.add_titled_with_icon(
-        mirror.widget(),
-        Some("mirror"),
-        &gettext("Mirror"),
-        "video-display-symbolic",
-    );
+    // Phone is first and is the page the window opens on.
     view_stack.add_titled_with_icon(
         phone.widget(),
         Some("phone"),
         &gettext("Phone"),
         "phone-symbolic",
+    );
+    view_stack.add_titled_with_icon(
+        mirror.widget(),
+        Some("mirror"),
+        &gettext("Mirror"),
+        "video-display-symbolic",
     );
     view_stack.add_titled_with_icon(
         terminal.widget(),

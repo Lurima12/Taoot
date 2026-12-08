@@ -65,6 +65,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-12-08: the Phone tab is the first tab and the page the window opens on, ahead of Mirror.
 - 2026-12-08: the project is renamed **Tumbu → Taoot**: app ID `io.github.Lurima12.Taoot`, binary `taoot`, a new 512×512 app icon, and renamed config/data paths. The KDE Connect device name and certificate carry the new name, so the phone must be paired again and the old settings/history are not carried over. Earlier entries in this file keep the project's former name where they describe the time before the rename.
 - 2026-12-08: the Phone overview footers (Open inbox/manager/messages/telephony) are pinned to the bottom-left corner of their cards; the cards stretch to the row height and an expanding spacer keeps the button down.
 - 2026-12-08: Remote input, Presentation and Multimedia control were verified live with the phone: the touchpad and keyboard inject through the portal, Presenter moves the pointer and sends its slide keys during a LibreOffice Impress show, and the phone lists and drives the session's MPRIS players. The temporary debug prints from the portal/MPRIS diagnosis were removed.
