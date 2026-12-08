@@ -175,12 +175,17 @@ impl DeviceSwitcher {
         });
     }
 
-    /// A per-device "Detail" button inside the popover.
+    /// A per-device "Detail" button inside the popover. The popover closes
+    /// first, so the details dialog is not left behind an open dropdown.
     pub fn connect_details<F>(&self, f: F)
     where
         F: Fn(Device) + 'static,
     {
-        self.list.connect_details(f);
+        let popover = self.popover.clone();
+        self.list.connect_details(move |device| {
+            popover.popdown();
+            f(device);
+        });
     }
 
     pub fn connect_add_device<F>(&self, f: F)

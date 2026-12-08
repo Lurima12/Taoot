@@ -101,6 +101,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: project named Tumbu (`io.github.Lurima12.Tumbu`, GPL-3.0); one phone/session at a time; terminal is console-only in v1 (D1, D2, D4 closed); sandbox-permission warning added for options that need `--device=all`.
 
 ### Fixed
+- 2026-12-08: the device dropdown stayed open behind the details dialog. The per-device Detail (i) button now pops the dropdown down before opening the dialog, the same as picking a row.
 - 2026-12-08: opening a conversation could stay on "Loading conversation…" forever. The phone's answer often repeats messages the list already had, and the thread was only redrawn when a batch added something new. Any batch for the open thread now redraws it, and a silent link shows the same 10 s "The phone did not answer. Check that KDE Connect is connected on it." message as the conversation list.
 - 2026-12-08: message bubbles had no padding of their own, so the text sat flush against the rounded card edge; each bubble now has an inner margin.
 - 2026-12-08: a notification whose text carries its own line breaks was shown in full: the line limit only cuts wrapped lines. The collapsed row now flattens the text to three lines and offers a chevron button beside the dismiss cross to show the whole message and fold it again.
