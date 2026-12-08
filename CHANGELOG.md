@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-12-08: the Phone Connection card gained a Bluetooth row above Wi-Fi (On/Off from the live state). A connected device name is not shown yet; the phone's `dumpsys bluetooth_manager` exposes the adapter state but no verified per-device name line while nothing is paired and connected.
 - 2026-12-08: the Clipboard Manager keeps a list instead of one slot: newest first, identical texts move to the top, at most 50 entries, with Copy and Remove per entry and Clear history. Saving the list is opt-in and plain text; switching it off deletes the file. Only texts that pass through Tumbu are captured (phone events, sends, copies from the list); reading every desktop copy is not reliable on Wayland.
 - 2026-12-08: notification rows show the app icon the phone sends as a payload (cached by `payloadHash`, with a 3 s cap so a silent phone cannot stall other packets), with a generic symbolic placeholder when the phone sends none; SMS conversation rows use an `AdwAvatar` with the sender's initials, since the SMS plugin carries no contact photo.
 - 2026-12-08: the Connection card and the sidebar show the connected SSID and the carrier plus generation of the SIM carrying mobile data (from `dumpsys wifi` and `dumpsys isub` matched to `mActiveDataSubId`). The cellular dBm reading was dropped from both after review; the four-level bars carry the strength.
@@ -61,6 +62,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-12-08: on a notification card the dismiss (x), the show-more chevron and Reply are hidden with opacity and revealed only while the pointer is on the row or one of them has keyboard focus, so the cards read quietly. The space stays reserved; keyboard users still reach them.
 - 2026-12-08: the sidebar and the content each own a header bar, level with each other, inside the same window: the sidebar header carries Ring (left) and the device switcher (centered), the content header carries the sidebar toggle (left), the view tabs (centered) and the menu (right). The single window header is gone; the sidebar still toggles and overlays when narrow.
 - 2026-12-08: the window has a 400x540 minimum. Below that the header, the bottom tab bar and the single-column Phone cards would clip instead of re-flowing, so resizing now stops at a usable size.
 - 2026-12-08: the sidebar card no longer holds Ring and Details. Ring is a bell icon button on the left of the device switcher, and Details is an (i) button on each row of the device popover that opens that device's details. Both carry the tooltips "Ring" and "Detail". The bell ships as Tumbu's own `tumbu-ring-symbolic` (bell plus motion arcs): Adwaita only offers the notification bell, which read as a notification rather than a ring.

@@ -63,6 +63,7 @@ struct LiveWidgets {
     battery_bar: gtk::ProgressBar,
     wifi_value: gtk::Label,
     cell_value: gtk::Label,
+    bluetooth_value: gtk::Label,
     notif_value: gtk::Label,
 }
 
@@ -94,6 +95,15 @@ impl LiveWidgets {
         let wifi_on = live
             .and_then(|live| live.wifi_on)
             .or_else(|| info.and_then(|info| info.wifi_on));
+        let bluetooth = live
+            .and_then(|live| live.bluetooth_on)
+            .or_else(|| info.and_then(|info| info.bluetooth_on));
+        self.bluetooth_value.set_label(&match bluetooth {
+            Some(true) => gettext("On"),
+            Some(false) => gettext("Off"),
+            None => "—".to_owned(),
+        });
+
         let ssid = live.and_then(|live| live.wifi_ssid.clone());
         if plugins.is_enabled(Plugin::Connectivity) {
             self.wifi_value
@@ -222,7 +232,9 @@ impl PhonePage {
         let (connection_card, connection_body) = card(&gettext("Connection"));
         let wifi_value = gtk::Label::new(Some("—"));
         let cell_value = gtk::Label::new(Some("—"));
+        let bluetooth_value = gtk::Label::new(Some("—"));
         connection_body.append(&overview_icon("network-wireless-symbolic"));
+        connection_body.append(&value_row(&gettext("Bluetooth"), &bluetooth_value));
         connection_body.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
         connection_body.append(&value_row(&gettext("Cellular"), &cell_value));
 
@@ -588,6 +600,7 @@ impl PhonePage {
             battery_bar: battery_bar.clone(),
             wifi_value: wifi_value.clone(),
             cell_value: cell_value.clone(),
+            bluetooth_value: bluetooth_value.clone(),
             notif_value: notif_value.clone(),
         };
 
@@ -2139,6 +2152,8 @@ fn rebuild_notifications(
         outer.set_margin_bottom(8);
         outer.set_margin_start(12);
         outer.set_margin_end(12);
+        // Revealed on hover (or keyboard focus), like the Reply button.
+        let mut reveal: Vec<gtk::Button> = Vec::new();
 
         outer.append(&notification_icon(notification));
 
@@ -2200,6 +2215,7 @@ fn rebuild_notifications(
                 toggle.update_property(&[gtk::accessible::Property::Label(&gettext(
                     "Show the whole notification",
                 ))]);
+                reveal.push(toggle.clone());
                 let expanded = Rc::new(Cell::new(false));
                 toggle.connect_clicked({
                     let body = body.clone();
@@ -2242,31 +2258,7 @@ fn rebuild_notifications(
             reply.add_css_class("flat");
             reply.update_property(&[gtk::accessible::Property::Label(&gettext("Reply"))]);
             reply.set_sensitive(link.is_some());
-            // Keep the card quiet: Reply only shows while the pointer is on
-            // the row (or the button has keyboard focus). Opacity, not
-            // visibility: a hidden widget leaves the focus chain, which would
-            // make it unreachable without a mouse, and reserving the space
-            // keeps the row from jumping when the pointer arrives.
-            reply.set_opacity(0.0);
-            let motion = gtk::EventControllerMotion::new();
-            motion.connect_enter({
-                let reply = reply.clone();
-                move |_, _, _| reply.set_opacity(1.0)
-            });
-            motion.connect_leave({
-                let reply = reply.clone();
-                move |_| {
-                    if !reply.has_focus() {
-                        reply.set_opacity(0.0);
-                    }
-                }
-            });
-            reply.connect_notify_local(Some("has-focus"), {
-                move |reply, _| {
-                    reply.set_opacity(if reply.has_focus() { 1.0 } else { 0.0 });
-                }
-            });
-            outer.add_controller(motion);
+            reveal.push(reply.clone());
             reply.connect_clicked({
                 let link = link.cloned();
                 let request_reply_id = notification.request_reply_id.clone().unwrap_or_default();
@@ -2293,6 +2285,7 @@ fn rebuild_notifications(
             .valign(gtk::Align::Center)
             .build();
         dismiss.add_css_class("flat");
+        reveal.push(dismiss.clone());
         dismiss.set_sensitive(notification.clearable && link.is_some());
         if !notification.clearable {
             dismiss.set_tooltip_text(Some(&gettext("The phone keeps this notification")));
@@ -2330,9 +2323,45 @@ fn rebuild_notifications(
         }
         outer.append(&dismiss);
 
+        reveal_on_hover(&outer, reveal);
+
         row.set_child(Some(&outer));
         list.append(&row);
     }
+}
+
+/// Keep the card quiet: these buttons only show while the pointer is on the
+/// row or one of them has keyboard focus. Opacity, not visibility: a hidden
+/// widget leaves the focus chain, and reserving the space stops the row from
+/// jumping when the pointer arrives.
+fn reveal_on_hover(container: &gtk::Box, buttons: Vec<gtk::Button>) {
+    for button in &buttons {
+        button.set_opacity(0.0);
+        button.connect_notify_local(Some("has-focus"), move |button, _| {
+            button.set_opacity(if button.has_focus() { 1.0 } else { 0.0 });
+        });
+    }
+
+    let motion = gtk::EventControllerMotion::new();
+    motion.connect_enter({
+        let buttons = buttons.clone();
+        move |_, _, _| {
+            for button in &buttons {
+                button.set_opacity(1.0);
+            }
+        }
+    });
+    motion.connect_leave({
+        let buttons = buttons.clone();
+        move |_| {
+            for button in &buttons {
+                if !button.has_focus() {
+                    button.set_opacity(0.0);
+                }
+            }
+        }
+    });
+    container.add_controller(motion);
 }
 
 fn show_reply_dialog(
