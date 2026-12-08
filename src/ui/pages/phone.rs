@@ -252,6 +252,7 @@ impl PhonePage {
         notifications_body.append(&status_label(&gettext(
             "Active notifications from the phone; open the inbox to dismiss or reply.",
         )));
+        notifications_body.append(&footer_spacer());
         notifications_body.append(&overview_button(
             &gettext("Open inbox"),
             &views,
@@ -263,6 +264,7 @@ impl PhonePage {
         clipboard_body.append(&status_label(&gettext(
             "Two-way text clipboard over the companion link.",
         )));
+        clipboard_body.append(&footer_spacer());
         clipboard_body.append(&overview_button(
             &gettext("Open manager"),
             &views,
@@ -274,6 +276,7 @@ impl PhonePage {
         messages_body.append(&status_label(&gettext(
             "Read and send SMS over the companion link.",
         )));
+        messages_body.append(&footer_spacer());
         messages_body.append(&overview_button(
             &gettext("Open messages"),
             &views,
@@ -285,6 +288,7 @@ impl PhonePage {
         calls_body.append(&status_label(&gettext(
             "Call state and ringer mute over the companion link.",
         )));
+        calls_body.append(&footer_spacer());
         calls_body.append(&overview_button(
             &gettext("Open telephony"),
             &views,
@@ -2709,7 +2713,9 @@ fn card(title: &str) -> (gtk::Box, gtk::Box) {
     heading.add_css_class("caption");
 
     let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    body.set_vexpand(true);
     let inner = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    inner.set_vexpand(true);
     inner.set_margin_top(12);
     inner.set_margin_bottom(12);
     inner.set_margin_start(14);
@@ -2720,6 +2726,7 @@ fn card(title: &str) -> (gtk::Box, gtk::Box) {
     let card = gtk::Box::new(gtk::Orientation::Vertical, 0);
     card.add_css_class("card");
     card.set_hexpand(true);
+    card.set_vexpand(true);
     card.set_size_request(200, -1);
     card.append(&inner);
 
@@ -2737,6 +2744,13 @@ fn overview_icon(name: &str) -> gtk::Image {
     icon.set_halign(gtk::Align::Start);
     icon.set_valign(gtk::Align::Center);
     icon
+}
+
+/// Pushes a card footer to its bottom-left corner.
+fn footer_spacer() -> gtk::Box {
+    let spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    spacer.set_vexpand(true);
+    spacer
 }
 
 /// The card footer is the control; the card itself no longer behaves like a
