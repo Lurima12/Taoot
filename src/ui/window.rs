@@ -120,12 +120,25 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .build();
     stack.add_named(&empty_page, Some("empty"));
 
+    let empty_actions = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    empty_actions.set_halign(gtk::Align::Center);
     let add_button = gtk::Button::with_label(&gettext("Add device"));
     add_button.add_css_class("suggested-action");
     add_button.set_halign(gtk::Align::Center);
     let on_add_for_button = Rc::clone(&on_add);
     add_button.connect_clicked(move |_| on_add_for_button());
-    empty_page.set_child(Some(&add_button));
+    let link_button = gtk::Button::with_label(&gettext("Use the companion link"));
+    link_button.add_css_class("pill");
+    link_button.set_halign(gtk::Align::Center);
+    link_button.connect_clicked({
+        let app = app.clone();
+        move |_| {
+            app.activate_action("win.open-link", None);
+        }
+    });
+    empty_actions.append(&add_button);
+    empty_actions.append(&link_button);
+    empty_page.set_child(Some(&empty_actions));
 
     let unauthorized_page = adw::StatusPage::builder()
         .icon_name("dialog-warning-symbolic")
@@ -324,10 +337,14 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         sidebar_for_selection.show(device);
         phone_for_selection.refresh();
         mirror_for_selection.refresh();
+        let linked = phone_for_selection
+            .link()
+            .is_some_and(|link| link.connected() || !link.trusted().is_empty());
         show_selected(
             &stack_for_selection,
             &devices_for_selection.borrow(),
             serial.as_deref(),
+            linked,
         );
     });
 
@@ -714,9 +731,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window
 }
 
-fn show_selected(stack: &gtk::Stack, devices: &[Device], serial: Option<&str>) {
+fn show_selected(stack: &gtk::Stack, devices: &[Device], serial: Option<&str>, linked: bool) {
     let Some(device) = serial.and_then(|serial| devices.iter().find(|d| d.serial == serial)) else {
-        stack.set_visible_child_name("empty");
+        // A paired companion link is enough to use the Phone tab; adb is not
+        // required for battery, notifications, messages, clipboard or calls.
+        stack.set_visible_child_name(if linked { "main" } else { "empty" });
         return;
     };
 

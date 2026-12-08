@@ -47,6 +47,8 @@ pub struct DeviceCard {
     current: Rc<RefCell<Option<Device>>>,
     generation: Rc<Cell<u64>>,
     loading: Rc<Cell<bool>>,
+    /// Content is showing from the companion link, without an adb device.
+    link_only: Cell<bool>,
 }
 
 impl DeviceCard {
@@ -191,13 +193,23 @@ impl DeviceCard {
             current: Rc::new(RefCell::new(None)),
             generation: Rc::new(Cell::new(0)),
             loading: Rc::new(Cell::new(false)),
+            link_only: Cell::new(false),
         };
 
         // CR-17: refresh the live indicators while the card is on screen.
         let timer_card = card.clone();
         glib::timeout_add_seconds_local(5, move || {
             if timer_card.root.is_mapped() && !timer_card.loading.get() {
-                timer_card.refresh_live();
+                if timer_card.current.borrow().is_none() {
+                    if timer_card.link_connected.get() {
+                        timer_card.show_link_only();
+                    } else if timer_card.link_only.get() {
+                        timer_card.link_only.set(false);
+                        timer_card.set_placeholder(&gettext("No device selected"));
+                    }
+                } else {
+                    timer_card.refresh_live();
+                }
             }
             glib::ControlFlow::Continue
         });
@@ -237,15 +249,21 @@ impl DeviceCard {
         let ready = device
             .as_ref()
             .is_some_and(|device| device.state.is_ready());
-        if !ready || !same_ready {
+        if (!ready || !same_ready) && !self.link_connected.get() {
             *self.live.borrow_mut() = None;
             (self.on_live)();
         }
 
         let Some(device) = device else {
-            self.set_placeholder(&gettext("No device selected"));
+            if self.link_connected.get() {
+                self.show_link_only();
+            } else {
+                self.link_only.set(false);
+                self.set_placeholder(&gettext("No device selected"));
+            }
             return;
         };
+        self.link_only.set(false);
 
         match device.state {
             DeviceState::Ready => {
@@ -276,6 +294,41 @@ impl DeviceCard {
             }
             DeviceState::Offline => self.set_placeholder(&gettext("Device offline")),
             DeviceState::Other(raw) => self.set_placeholder(&raw),
+        }
+    }
+
+    /// Show the card from the companion link when adb has no device. The
+    /// shared `LiveInfo` is fed by the phone's battery/connectivity packets.
+    fn show_link_only(&self) {
+        if !self.link_only.get() {
+            self.link_only.set(true);
+            self.placeholder.set_visible(false);
+            self.content.set_visible(true);
+            self.battery_icon.set_icon_name(Some("battery-symbolic"));
+            self.battery_label.set_label("—");
+            self.notification_label.set_label("—");
+            self.signal_icon
+                .set_icon_name(Some("network-cellular-signal-none-symbolic"));
+            self.signal_label.set_label("—");
+            self.bluetooth_icon
+                .set_icon_name(Some("bluetooth-symbolic"));
+            self.bluetooth_label.set_label("—");
+            self.wifi_icon
+                .set_icon_name(Some("network-wireless-symbolic"));
+            self.wifi_label.set_label("—");
+            self.mockup.set_form_factor(FormFactor::Phone);
+            self.mockup.set_description(&format!(
+                "{} · {}",
+                gettext("Phone"),
+                gettext("Companion link")
+            ));
+        }
+
+        let info = self.live.borrow().clone();
+        if let Some(info) = info {
+            self.apply_live(&info);
+        } else {
+            self.apply_plugin_off();
         }
     }
 

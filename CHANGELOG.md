@@ -66,6 +66,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-12-08: the sidebar card also works from the companion link alone: with no adb device it shows the phone mockup and battery/connectivity/notification indicators from the link packets, and falls back to "No device selected" only when the link is gone too.
+- 2026-12-08: the Phone tab no longer needs adb. With a paired or connected companion link the tab and its pages stay available over Wi-Fi alone (battery, signal, notifications, messages, clipboard, calls); the empty screen also gained a "Use the companion link" button. adb is still required for mirroring, transfers and the console.
 - 2026-12-08: the Phone tab is the first tab and the page the window opens on, ahead of Mirror.
 - 2026-12-08: the project is renamed **Tumbu → Taoot**: app ID `io.github.Lurima12.Taoot`, binary `taoot`, a new 512×512 app icon, and renamed config/data paths. The KDE Connect device name and certificate carry the new name, so the phone must be paired again and the old settings/history are not carried over. Earlier entries in this file keep the project's former name where they describe the time before the rename.
 - 2026-12-08: the Phone overview footers (Open inbox/manager/messages/telephony) are pinned to the bottom-left corner of their cards; the cards stretch to the row height and an expanding spacer keeps the button down.

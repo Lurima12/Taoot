@@ -972,6 +972,8 @@ impl PhonePage {
             let clipboard_clear = clipboard_clear.clone();
             let clipboard_status = clipboard_status.clone();
             let clipboard_root = root.clone();
+            let phone_root = root.clone();
+            let link_status_for_events = link_status.clone();
             let remote = Rc::clone(&remote);
             let remote_auto_tried = Rc::clone(&remote_auto_tried);
             let call_state = call_state.clone();
@@ -1064,6 +1066,13 @@ impl PhonePage {
                             }
                             drop(ids);
                             link_connected.set(true);
+                            phone_root.set_visible_child_name("content");
+                            if link_status_for_events.text() == "—"
+                                || link_status_for_events.text().starts_with("Companion")
+                            {
+                                link_status_for_events
+                                    .set_label(&gettext("Companion link · Wi-Fi"));
+                            }
                             *notice.borrow_mut() = None;
                             banner.set_revealed(false);
                         }
@@ -1074,6 +1083,11 @@ impl PhonePage {
                             connected.borrow_mut().retain(|id| *id != device_id);
                             if connected.borrow().is_empty() {
                                 link_connected.set(false);
+                                if link_status_for_events.text().starts_with("Companion") {
+                                    link_status_for_events.set_label(&gettext(
+                                        "Companion link · waiting for the phone",
+                                    ));
+                                }
                             }
                         }
                         LinkEvent::Unpaired { device_id } => {
@@ -1354,6 +1368,12 @@ impl PhonePage {
                                     }
                                 }
                             }
+                            {
+                                let mut slot = live.borrow_mut();
+                                let entry = slot.get_or_insert_with(LiveInfo::default);
+                                entry.notification_count =
+                                    Some(notifications.borrow().len() as u32);
+                            }
                             refresh_notifications(
                                 &notif_list,
                                 &notif_empty,
@@ -1512,15 +1532,30 @@ impl PhonePage {
             .as_ref()
             .is_some_and(|device| device.state == DeviceState::Ready);
         let on_link = self.views.visible_child_name().as_deref() == Some("link");
-        self.root.set_visible_child_name(if ready || on_link {
-            "content"
-        } else {
-            "placeholder"
-        });
+        // A paired or connected companion link is enough for the Phone tab:
+        // adb is only needed for mirroring, transfers and the console.
+        let linked = self
+            ._link
+            .as_ref()
+            .is_some_and(|link| link.connected() || !link.trusted().is_empty());
+        self.root
+            .set_visible_child_name(if ready || linked || on_link {
+                "content"
+            } else {
+                "placeholder"
+            });
         if !ready {
-            // The placeholder replaces the content, so the sub-navigation can
-            // stay where it is: a phone that is briefly offline should not
-            // throw the user out of the page they were reading.
+            if let Some(link) = &self._link {
+                self.link_status.set_label(&if link.connected() {
+                    gettext("Companion link · Wi-Fi")
+                } else if !link.trusted().is_empty() {
+                    gettext("Companion link · waiting for the phone")
+                } else {
+                    "—".to_owned()
+                });
+            }
+            // The content stays where it is: a phone that is briefly offline
+            // should not throw the user out of the page they were reading.
             return;
         }
 
