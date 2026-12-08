@@ -36,6 +36,10 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .title(config::APP_NAME)
         .default_width(settings.int("window-width"))
         .default_height(settings.int("window-height"))
+        // A hard floor: below this the header, the bottom tab bar and the
+        // single-column cards start to clip instead of re-flowing.
+        .width_request(400)
+        .height_request(540)
         .build();
 
     let toolchain = Toolchain::locate();
@@ -565,12 +569,12 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&split));
 
-    // Two breakpoints: below 550 sp the sidebar collapses; below 720 sp the
-    // header has no room for labeled tabs, so the bottom bar takes over and
-    // the Phone overview becomes one column.
+    // Two breakpoints: below 550 sp the sidebar collapses; below 900 sp the
+    // header starts squeezing the tab labels away, so a labeled tab row takes
+    // over just below the header and the Phone overview becomes one column.
     let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
-        720.0,
+        900.0,
         adw::LengthUnit::Sp,
     ));
     {
@@ -603,7 +607,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         });
     }
     window.add_breakpoint(compact);
-    toolbar.add_bottom_bar(&narrow_tabs);
+    // Below the header, still at the top of the window.
+    toolbar.add_top_bar(&narrow_tabs);
 
     let drop_overlay = gtk::Overlay::new();
     drop_overlay.set_child(Some(&toolbar));

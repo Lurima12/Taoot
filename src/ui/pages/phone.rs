@@ -222,10 +222,9 @@ impl PhonePage {
         let (connection_card, connection_body) = card(&gettext("Connection"));
         let wifi_value = gtk::Label::new(Some("—"));
         let cell_value = gtk::Label::new(Some("—"));
-        let (connection_content, connection_values) = icon_content("network-wireless-symbolic");
-        connection_values.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
-        connection_values.append(&value_row(&gettext("Cellular"), &cell_value));
-        connection_body.append(&connection_content);
+        connection_body.append(&overview_icon("network-wireless-symbolic"));
+        connection_body.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
+        connection_body.append(&value_row(&gettext("Cellular"), &cell_value));
 
         let (notifications_card, notifications_body) = card(&gettext("Notifications"));
         let notif_value = gtk::Label::builder().label("—").xalign(0.0).build();
@@ -245,40 +244,37 @@ impl PhonePage {
         ));
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
-        let (clipboard_content, clipboard_text) = icon_content("edit-copy-symbolic");
-        clipboard_text.append(&status_label(&gettext(
+        clipboard_body.append(&overview_icon("edit-copy-symbolic"));
+        clipboard_body.append(&status_label(&gettext(
             "Two-way text clipboard over the companion link.",
         )));
-        clipboard_text.append(&overview_button(
+        clipboard_body.append(&overview_button(
             &gettext("Open manager"),
             &views,
             "clipboard",
         ));
-        clipboard_body.append(&clipboard_content);
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
-        let (messages_content, messages_text) = icon_content("mail-unread-symbolic");
-        messages_text.append(&status_label(&gettext(
+        messages_body.append(&overview_icon("mail-unread-symbolic"));
+        messages_body.append(&status_label(&gettext(
             "Read and send SMS over the companion link.",
         )));
-        messages_text.append(&overview_button(
+        messages_body.append(&overview_button(
             &gettext("Open messages"),
             &views,
             "messages",
         ));
-        messages_body.append(&messages_content);
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
-        let (calls_content, calls_text) = icon_content("call-start-symbolic");
-        calls_text.append(&status_label(&gettext(
+        calls_body.append(&overview_icon("call-start-symbolic"));
+        calls_body.append(&status_label(&gettext(
             "Call state and ringer mute over the companion link.",
         )));
-        calls_text.append(&overview_button(
+        calls_body.append(&overview_button(
             &gettext("Open telephony"),
             &views,
             "telephony",
         ));
-        calls_body.append(&calls_content);
         let overview_cards = vec![
             battery_card.clone(),
             connection_card.clone(),
@@ -2656,21 +2652,6 @@ fn overview_icon(name: &str) -> gtk::Image {
     icon.set_halign(gtk::Align::Start);
     icon.set_valign(gtk::Align::Center);
     icon
-}
-
-/// Icon on the left, the card's text and controls in a column beside it,
-/// matching the Battery and Notifications cards rather than an icon on its
-/// own centered line.
-fn icon_content(icon_name: &str) -> (gtk::Box, gtk::Box) {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-    row.set_halign(gtk::Align::Start);
-    let icon = overview_icon(icon_name);
-    icon.set_valign(gtk::Align::Start);
-    let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    text.set_hexpand(true);
-    row.append(&icon);
-    row.append(&text);
-    (row, text)
 }
 
 /// The card footer is the control; the card itself no longer behaves like a
