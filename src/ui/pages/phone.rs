@@ -575,6 +575,10 @@ impl PhonePage {
         let threads: Rc<RefCell<HashMap<i64, Vec<SmsMessage>>>> =
             Rc::new(RefCell::new(HashMap::new()));
         let current_thread: Rc<Cell<i64>> = Rc::new(Cell::new(-1));
+        // The thread a request_conversation batch is expected for; -1 when
+        // none is pending. A batch that touches it redraws the open thread
+        // even when every message is already known from the thread list.
+        let thread_loading: Rc<Cell<i64>> = Rc::new(Cell::new(-1));
 
         if link.is_some() {
             conversations_refresh.set_sensitive(true);
@@ -624,8 +628,8 @@ impl PhonePage {
             let link = link.clone();
             let threads = Rc::clone(&threads);
             let current_thread = Rc::clone(&current_thread);
+            let thread_loading = Rc::clone(&thread_loading);
             let entry = compose_entry.clone();
-            let status = conversations_status.clone();
             let list = conversations_list.clone();
             let empty = conversations_empty.clone();
             let thread_box = thread_messages.clone();
@@ -693,12 +697,12 @@ impl PhonePage {
                     Some(link),
                     &stack_for_rebuild,
                     &current_thread,
+                    &thread_loading,
                     &send_for_rebuild,
                     &entry_for_rebuild,
                     &title,
                     &thread_box,
                     &thread_scroller,
-                    &status,
                     &compose_note_for_rebuild,
                     &thread_note_for_rebuild,
                 );
@@ -712,12 +716,12 @@ impl PhonePage {
             link.as_ref(),
             &messages_stack,
             &current_thread,
+            &thread_loading,
             &compose_send,
             &compose_entry,
             &thread_title,
             &thread_messages,
             &thread_scroller,
-            &conversations_status,
             &compose_note,
             &thread_note,
         );
@@ -1057,6 +1061,11 @@ impl PhonePage {
                         }
                         LinkEvent::Sms { messages, .. } => {
                             let now_ms = glib::real_time().saturating_mul(1000);
+                            let open_thread = current_thread.get();
+                            let touches_open = open_thread >= 0
+                                && messages
+                                    .iter()
+                                    .any(|message| message.thread_id == open_thread);
                             let mut added = false;
                             {
                                 let mut known = threads.borrow_mut();
@@ -1106,20 +1115,27 @@ impl PhonePage {
                             });
                             // Any response means the request finished, even if
                             // it added nothing new.
-                            conversations_status.set_label(&gettext(
-                                "Conversations from the phone. Open one to read the thread and reply.",
-                            ));
+                            if touches_open {
+                                // The answer to request_conversation may only
+                                // repeat messages the list already had; the
+                                // thread still has to replace its loading line.
+                                thread_loading.set(-1);
+                                conversations_status
+                                    .set_label(&gettext("Conversation loaded from the phone."));
+                                rebuild_thread(
+                                    &thread_messages,
+                                    &thread_scroller,
+                                    &thread_title,
+                                    &threads.borrow(),
+                                    open_thread,
+                                );
+                            } else {
+                                conversations_status.set_label(&gettext(
+                                    "Conversations from the phone. Open one to read the thread and reply.",
+                                ));
+                            }
                             if added && due {
                                 last_sms_rebuild.set(Some(now));
-                                if current_thread.get() >= 0 {
-                                    rebuild_thread(
-                                        &thread_messages,
-                                        &thread_scroller,
-                                        &thread_title,
-                                        &threads.borrow(),
-                                        current_thread.get(),
-                                    );
-                                }
                                 rebuild_conversations(
                                     &conversations_list,
                                     &conversations_empty,
@@ -1127,12 +1143,12 @@ impl PhonePage {
                                     link.as_ref(),
                                     &messages_stack,
                                     &current_thread,
+                                    &thread_loading,
                                     &compose_send,
                                     &compose_entry,
                                     &thread_title,
                                     &thread_messages,
                                     &thread_scroller,
-                                    &conversations_status,
                                     &compose_note,
                                     &thread_note,
                                 );
@@ -1520,12 +1536,12 @@ fn rebuild_conversations(
     link: Option<&Rc<Link>>,
     stack: &gtk::Stack,
     current_thread: &Rc<Cell<i64>>,
+    thread_loading: &Rc<Cell<i64>>,
     send: &gtk::Button,
     entry: &gtk::Entry,
     thread_title: &gtk::Label,
     thread_box: &gtk::Box,
     thread_scroller: &gtk::ScrolledWindow,
-    status: &gtk::Label,
     compose_note: &gtk::Label,
     thread_note: &gtk::Label,
 ) {
@@ -1586,12 +1602,12 @@ fn rebuild_conversations(
             let link = link.cloned();
             let stack = stack.clone();
             let current_thread = Rc::clone(current_thread);
+            let thread_loading = Rc::clone(thread_loading);
             let send = send.clone();
             let entry = entry.clone();
             let thread_title = thread_title.clone();
             let thread_box = thread_box.clone();
             let thread_scroller = thread_scroller.clone();
-            let status = status.clone();
             let address = address.clone();
             let note = compose_note.clone();
             let header_note = thread_note.clone();
@@ -1622,10 +1638,28 @@ fn rebuild_conversations(
                 if send.is_sensitive() {
                     entry.grab_focus();
                 }
+                thread_loading.set(thread_id);
                 if let Some(link) = &link {
                     link.request_conversation(thread_id);
-                    status.set_label(&gettext("Conversation loaded from the phone."));
                 }
+                // A silent link must not leave "Loading conversation..."
+                // forever; the phone replies in well under a second.
+                let box_for_timeout = thread_box.clone();
+                let current_for_timeout = Rc::clone(&current_thread);
+                let state_for_timeout = Rc::clone(&thread_loading);
+                glib::timeout_add_seconds_local_once(10, move || {
+                    if state_for_timeout.get() == thread_id
+                        && current_for_timeout.get() == thread_id
+                    {
+                        state_for_timeout.set(-1);
+                        while let Some(child) = box_for_timeout.first_child() {
+                            box_for_timeout.remove(&child);
+                        }
+                        box_for_timeout.append(&status_label(&gettext(
+                            "The phone did not answer. Check that KDE Connect is connected on it.",
+                        )));
+                    }
+                });
                 stack.set_visible_child_name("thread");
             }
         });
@@ -1659,7 +1693,25 @@ fn rebuild_thread(
         title.set_label(&address);
     }
 
+    // A centered month heading whenever the conversation crosses a month,
+    // like the phone's own messaging app.
+    let mut current_month = String::new();
     for message in messages {
+        let month = format_sms_month(message.date);
+        if month != current_month {
+            current_month = month.clone();
+            let separator = gtk::Label::builder()
+                .label(&month)
+                .halign(gtk::Align::Center)
+                .hexpand(true)
+                .margin_top(10)
+                .margin_bottom(4)
+                .build();
+            separator.add_css_class("dim-label");
+            separator.add_css_class("caption");
+            thread_box.append(&separator);
+        }
+
         let incoming = message.is_incoming();
         let bubble = gtk::Box::new(gtk::Orientation::Vertical, 0);
         bubble.set_halign(if incoming {
@@ -1803,6 +1855,16 @@ fn format_sms_date(milliseconds: i64) -> String {
     glib::DateTime::from_unix_local(milliseconds / 1000)
         .ok()
         .and_then(|date| date.format("%b %e, %H:%M").ok())
+        .map(|date| date.to_string())
+        .unwrap_or_default()
+}
+
+/// The month heading between thread messages, e.g. "December 2026". The
+/// format follows the system locale, exactly like the per-message timestamps.
+fn format_sms_month(milliseconds: i64) -> String {
+    glib::DateTime::from_unix_local(milliseconds / 1000)
+        .ok()
+        .and_then(|date| date.format("%B %Y").ok())
         .map(|date| date.to_string())
         .unwrap_or_default()
 }

@@ -388,11 +388,10 @@ impl SmsMessage {
     }
 
     /// The name to show for the other side. A business thread also lists the
-    /// user's own number, so the agent is the peer; the domain is dropped
-    /// because it is the same for every brand.
+    /// user's own number, so the agent is the peer.
     pub fn peer_label(&self) -> Option<String> {
         match self.business_agent() {
-            Some(agent) => Some(agent.strip_suffix("@rbm.goog").unwrap_or(agent).to_owned()),
+            Some(agent) => Some(business_name(agent)),
             None => self.address(),
         }
     }
@@ -416,6 +415,58 @@ impl SmsMessage {
 
     pub fn is_business_chat(&self) -> bool {
         self.business_agent().is_some()
+    }
+}
+
+/// Turn an RBM agent id into a readable name.
+///
+/// Android reports the peer as `<brand_slug>_<random>_agent@rbm.goog`, for
+/// example `sample_bank_abc12345_agent@rbm.goog`. The domain, the `_agent`
+/// suffix and the eight-character random token before it carry no meaning to
+/// a person, so they are dropped and the slug becomes words. The result is
+/// derived from the id alone; Tumbu does not guess a brand's real wordmark.
+pub fn business_name(agent: &str) -> String {
+    let slug = agent.split('@').next().unwrap_or(agent);
+    let slug = slug.strip_suffix("_agent").unwrap_or(slug);
+    let mut parts: Vec<&str> = slug.split('_').filter(|part| !part.is_empty()).collect();
+    if parts.len() > 1 {
+        let is_random = parts.last().is_some_and(|part| {
+            part.len() == 8
+                && part
+                    .chars()
+                    .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit())
+        });
+        if is_random {
+            parts.pop();
+        }
+    }
+
+    let last = parts.len().saturating_sub(1);
+    parts
+        .iter()
+        .enumerate()
+        .map(|(index, part)| title_word(part, index == last))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Capitalize a slug word, leaving connecting words such as "by" or "of" in
+/// lowercase unless they end the name. Short slugs such as `abc` or `acme` are
+/// acronyms, so they stay uppercase rather than becoming "Bni" and "Axa".
+fn title_word(word: &str, last: bool) -> String {
+    let small = matches!(word, "by" | "of" | "and" | "for" | "the" | "on" | "in");
+    if !last && small {
+        return (*word).to_owned();
+    }
+    let short_acronym =
+        word.len() <= 3 && word.chars().all(|character| character.is_ascii_lowercase());
+    if short_acronym {
+        return word.to_uppercase();
+    }
+    let mut characters = word.chars();
+    match characters.next() {
+        Some(first) => first.to_uppercase().chain(characters).collect(),
+        None => String::new(),
     }
 }
 
@@ -777,7 +828,7 @@ mod tests {
             message.business_agent(),
             Some("abc_a1b2c3d4_agent@rbm.goog")
         );
-        assert_eq!(message.peer_label().as_deref(), Some("abc_a1b2c3d4_agent"));
+        assert_eq!(message.peer_label().as_deref(), Some("ABC"));
         assert_eq!(message.reply_number(), None);
         assert!(message.read);
         assert_eq!(message.event, 1);
@@ -806,6 +857,32 @@ mod tests {
 
         message.addresses = vec!["3636".to_owned()];
         assert_eq!(message.reply_number(), Some("3636"));
+    }
+
+    #[test]
+    fn business_names_drop_the_random_token() {
+        assert_eq!(
+            business_name("sample_bank_abc12345_agent@rbm.goog"),
+            "Sample Bank"
+        );
+        assert_eq!(
+            business_name("sample_life_insurance_a1b2c3d4_agent@rbm.goog"),
+            "Sample Life Insurance"
+        );
+        assert_eq!(
+            business_name("sample_by_demo_digital_a1b2c3d4_agent@rbm.goog"),
+            "Sample by Demo Digital"
+        );
+        assert_eq!(
+            business_name("acme_financial_indonesia_a1b2c3d4_agent@rbm.goog"),
+            "Acme Financial Indonesia"
+        );
+        assert_eq!(
+            business_name("example_mobile_a1b2c3d4_agent@rbm.goog"),
+            "Example Mobile"
+        );
+        assert_eq!(business_name("example@rbm.goog"), "Example");
+        assert_eq!(business_name("plain"), "Plain");
     }
 
     #[test]
