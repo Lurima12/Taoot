@@ -192,14 +192,61 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     );
     stack.add_named(&view_stack, Some("main"));
 
-    let view_switcher = adw::ViewSwitcher::builder()
-        .stack(&view_stack)
-        .policy(adw::ViewSwitcherPolicy::Wide)
-        .build();
+    // Icon-only tabs stay in the header bar: AdwViewSwitcher always draws a
+    // label, so the four symbols are plain linked toggle buttons instead.
+    let view_tabs = gtk::Box::new(gtk::Orientation::Horizontal, 2);
+    view_tabs.add_css_class("linked");
+    view_tabs.set_halign(gtk::Align::Center);
+    let tab_defs = [
+        ("mirror", "video-display-symbolic", "Mirror"),
+        ("phone", "phone-symbolic", "Phone"),
+        ("terminal", "utilities-terminal-symbolic", "Terminal"),
+        ("logs", "text-x-generic-symbolic", "Logs"),
+    ];
+    let mut tab_buttons: Vec<gtk::ToggleButton> = Vec::new();
+    for (_, icon, label) in tab_defs {
+        let button = gtk::ToggleButton::builder()
+            .icon_name(icon)
+            .tooltip_text(gettext(label))
+            .build();
+        button.add_css_class("flat");
+        button.update_property(&[gtk::accessible::Property::Label(&gettext(label))]);
+        if let Some(first) = tab_buttons.first() {
+            button.set_group(Some(first));
+        }
+        tab_buttons.push(button);
+    }
+    for (index, (name, _, _)) in tab_defs.iter().enumerate() {
+        let button = tab_buttons[index].clone();
+        let view_stack = view_stack.clone();
+        let name = (*name).to_owned();
+        button.connect_clicked(move |_| {
+            view_stack.set_visible_child_name(&name);
+        });
+    }
+    {
+        let buttons = tab_buttons.clone();
+        let names: Vec<String> = tab_defs
+            .iter()
+            .map(|(name, _, _)| (*name).to_owned())
+            .collect();
+        view_stack.connect_notify_local(Some("visible-child-name"), move |stack, _| {
+            let current = stack.visible_child_name().map(|name| name.to_string());
+            for (button, name) in buttons.iter().zip(&names) {
+                button.set_active(current.as_deref() == Some(name.as_str()));
+            }
+        });
+    }
+    if let Some(first) = tab_buttons.first() {
+        first.set_active(true);
+    }
+    for button in &tab_buttons {
+        view_tabs.append(button);
+    }
 
     let title_stack = gtk::Stack::new();
     title_stack.add_named(&adw::WindowTitle::new(config::APP_NAME, ""), Some("title"));
-    title_stack.add_named(&view_switcher, Some("switcher"));
+    title_stack.add_named(&view_tabs, Some("switcher"));
     title_stack.set_visible_child_name("title");
 
     let switcher = DeviceSwitcher::new();
@@ -509,20 +556,14 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         adw::LengthUnit::Sp,
     ));
     {
-        let view_switcher = view_switcher.clone();
         let phone = phone.clone();
         compact.connect_apply(move |_| {
-            // The tabs stay in the header bar; the narrow policy stacks the
-            // icon over the label so the names fit instead of being cut away.
-            view_switcher.set_policy(adw::ViewSwitcherPolicy::Narrow);
             phone.set_narrow(true);
         });
     }
     {
-        let view_switcher = view_switcher.clone();
         let phone = phone.clone();
         compact.connect_unapply(move |_| {
-            view_switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
             phone.set_narrow(false);
         });
     }
