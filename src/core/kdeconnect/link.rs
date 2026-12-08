@@ -968,15 +968,7 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
         .unwrap_or(false);
 
     if first && shared.plugin_enabled(crate::core::plugins::Plugin::Multimedia) {
-        let packet = mpris::player_list_packet();
-        let count = packet
-            .body
-            .get("playerList")
-            .and_then(serde_json::Value::as_array)
-            .map(Vec::len)
-            .unwrap_or(0);
-        eprintln!("mpris: sending {count} player(s)");
-        let _ = connection.send(&packet);
+        let _ = connection.send(&mpris::player_list_packet());
     }
 
     if first

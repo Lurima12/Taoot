@@ -276,7 +276,6 @@ fn session_body(
     let session = match open_session(context) {
         Ok(session) => session,
         Err(error) => {
-            eprintln!("remote input: {error}");
             let _ = status.send_blocking(SessionStatus::Failed(error));
             return;
         }
