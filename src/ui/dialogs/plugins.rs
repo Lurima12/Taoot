@@ -51,14 +51,6 @@ pub fn present(
             .active(plugins.borrow().is_enabled(plugin))
             .build();
 
-        if matches!(plugin, Plugin::RemoteInput) {
-            // Remote input is not implemented yet; a switch that changes
-            // nothing would pretend otherwise.
-            row.set_sensitive(false);
-            row.set_active(false);
-            row.set_subtitle(&gettext("Not available yet"));
-        }
-
         let plugins_for_row = Rc::clone(&plugins);
         let on_changed_for_row = Rc::clone(&on_changed);
         row.connect_active_notify(move |row| {

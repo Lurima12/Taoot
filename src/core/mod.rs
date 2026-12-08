@@ -10,6 +10,7 @@ pub mod live_info;
 pub mod options;
 pub mod plugins;
 pub mod presets;
+pub mod remote_input;
 pub mod saved_devices;
 pub mod session;
 pub mod terminal;

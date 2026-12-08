@@ -10,6 +10,7 @@ description = "A native GNOME GUI for scrcpy"
 async-channel = "2.5"
 gettext-rs = { version = "0.9", features = ["gettext-system"] }
 glib = "0.22"
+gio = "0.22"
 gtk = { package = "gtk4", version = "0.11", features = ["v4_22"] }
 adw = { package = "libadwaita", version = "0.9", features = ["v1_9", "gtk_v4_22"] }
 serde = { version = "1.0.229", features = ["derive"] }

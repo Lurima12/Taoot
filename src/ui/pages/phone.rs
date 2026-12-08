@@ -27,6 +27,7 @@ use crate::core::kdeconnect::plugins::{
 use crate::core::kdeconnect::trust::TrustedDevice;
 use crate::core::live_info::LiveInfo;
 use crate::core::plugins::{Plugin, Plugins};
+use crate::core::remote_input::{RemoteInput, SessionStatus};
 use crate::ui::state::SharedState;
 
 #[derive(Clone)]
@@ -49,6 +50,8 @@ pub struct PhonePage {
     /// window where two columns would squeeze the cards.
     overview: gtk::Grid,
     overview_cards: Rc<Vec<gtk::Box>>,
+    /// The portal input session, when the user turned remote input on.
+    remote: Rc<RefCell<Option<RemoteInput>>>,
     /// Shown only while no phone is paired; its state follows the link.
     banner: adw::Banner,
     pages: Rc<Vec<SubPage>>,
@@ -621,6 +624,7 @@ impl PhonePage {
         }
 
         let notifications: Rc<RefCell<Vec<Notification>>> = Rc::new(RefCell::new(Vec::new()));
+        let remote: Rc<RefCell<Option<RemoteInput>>> = Rc::new(RefCell::new(None));
         if link.is_some() {
             refresh.set_sensitive(true);
             clear.set_tooltip_text(Some(&gettext("Dismiss every notification on the phone")));
@@ -961,6 +965,7 @@ impl PhonePage {
             let clipboard_clear = clipboard_clear.clone();
             let clipboard_status = clipboard_status.clone();
             let clipboard_root = root.clone();
+            let remote = Rc::clone(&remote);
             let call_state = call_state.clone();
             let call_mute = call_mute.clone();
             let threads = Rc::clone(&threads);
@@ -1055,6 +1060,9 @@ impl PhonePage {
                             banner.set_revealed(false);
                         }
                         LinkEvent::Disconnected { device_id } => {
+                            if let Some(session) = remote.borrow_mut().take() {
+                                session.stop();
+                            }
                             connected.borrow_mut().retain(|id| *id != device_id);
                             if connected.borrow().is_empty() {
                                 link_connected.set(false);
@@ -1303,6 +1311,11 @@ impl PhonePage {
                                 "Copied text from the phone to this computer.",
                             ));
                         }
+                        LinkEvent::Mousepad { events, .. } => {
+                            if let Some(session) = remote.borrow().as_ref() {
+                                session.send(events);
+                            }
+                        }
                         LinkEvent::Notification { update, .. } => {
                             {
                                 let mut known = notifications.borrow_mut();
@@ -1399,6 +1412,7 @@ impl PhonePage {
             link_handle: shared_link,
             overview: grid,
             overview_cards: Rc::new(overview_cards),
+            remote: Rc::clone(&remote),
             banner,
             pages,
         }
@@ -1408,6 +1422,33 @@ impl PhonePage {
     /// compact breakpoint.
     pub fn set_narrow(&self, narrow: bool) {
         arrange_overview(&self.overview, &self.overview_cards, narrow);
+    }
+
+    /// Remote input needs the plugin on and a connected phone.
+    pub fn remote_input_available(&self) -> bool {
+        self.plugins.borrow().is_enabled(Plugin::RemoteInput)
+            && self._link.as_ref().is_some_and(|link| link.connected())
+    }
+
+    pub fn remote_input_active(&self) -> bool {
+        self.remote.borrow().is_some()
+    }
+
+    /// Ask the portal for pointer + keyboard access. The caller watches the
+    /// status channel; `Ready` means events are being injected.
+    pub fn start_remote_input(&self, status: async_channel::Sender<SessionStatus>) -> bool {
+        if !self.remote_input_available() {
+            return false;
+        }
+        self.stop_remote_input();
+        *self.remote.borrow_mut() = Some(RemoteInput::start(status));
+        true
+    }
+
+    pub fn stop_remote_input(&self) {
+        if let Some(session) = self.remote.borrow_mut().take() {
+            session.stop();
+        }
     }
 
     /// The running companion link, if it started. Needed by the transfers
@@ -1439,6 +1480,9 @@ impl PhonePage {
     /// Re-read the shared live state; called on selection, on every poll and
     /// when the plugin switches change.
     pub fn refresh(&self) {
+        if !self.remote_input_available() {
+            self.stop_remote_input();
+        }
         // The banner is about pairing, not about the current tab: hide it as
         // soon as a phone is trusted, wherever the event loop is.
         let paired = self

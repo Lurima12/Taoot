@@ -68,6 +68,10 @@ pub const PACKET_TYPE_RUNCOMMAND_REQUEST: &str = "kdeconnect.runcommand.request"
 /// Desktop -> phone file share. The packet carries `filename`, `payloadSize`
 /// and `payloadTransferInfo` with the port the phone dials for the bytes.
 pub const PACKET_TYPE_SHARE_REQUEST: &str = "kdeconnect.share.request";
+/// Phone -> desktop input from KDE Connect's mousepad plugin.
+pub const PACKET_TYPE_MOUSEPAD_REQUEST: &str = "kdeconnect.mousepad.request";
+/// Desktop -> phone: whether this side can inject keyboard input.
+pub const PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE: &str = "kdeconnect.mousepad.keyboardstate";
 
 /// KDE's SMS packet version; both sides send this one.
 pub const SMS_PACKET_VERSION: i64 = 2;
@@ -115,6 +119,10 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
         // One-way for now: Tumbu sends files. The phone's share plugin opens
         // the payload connection back to Tumbu when it has the bytes.
         outgoing.push(PACKET_TYPE_SHARE_REQUEST.to_owned());
+    }
+    if plugins.is_enabled(Plugin::RemoteInput) {
+        incoming.push(PACKET_TYPE_MOUSEPAD_REQUEST.to_owned());
+        outgoing.push(PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE.to_owned());
     }
     if plugins.is_enabled(Plugin::Commands) {
         // KDE's run-command plugin: the phone sends `.request`, the host
@@ -678,6 +686,11 @@ mod tests {
         assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND_OUTPUT.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_SHARE_REQUEST.to_owned()));
+        let mut remote = Plugins::default();
+        remote.set_enabled(Plugin::RemoteInput, true);
+        let (incoming, outgoing) = capabilities(&remote);
+        assert!(incoming.contains(&PACKET_TYPE_MOUSEPAD_REQUEST.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE.to_owned()));
 
         plugins.set_enabled(Plugin::Battery, false);
         plugins.set_enabled(Plugin::Connectivity, false);

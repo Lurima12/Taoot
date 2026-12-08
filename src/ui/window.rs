@@ -408,11 +408,12 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let remote_action = gio::SimpleAction::new("remote-input", None);
     {
         let window = window.downgrade();
+        let phone = phone.clone();
         remote_action.connect_activate(move |_, _| {
             let Some(window) = window.upgrade() else {
                 return;
             };
-            remote_input::present(&window);
+            remote_input::present(&window, phone.clone());
         });
     }
     if app.lookup_action("remote-input").is_none() {
@@ -678,9 +679,11 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let split_for_close = split.clone();
     let session_for_close = session.clone();
     let terminal_for_close = terminal.clone();
+    let phone_for_close = phone.clone();
     window.connect_close_request(move |window| {
         // C7: never leave scrcpy or a console command running after the window.
         session_for_close.stop();
+        phone_for_close.stop_remote_input();
         terminal_for_close.shutdown();
 
         // Skip the value the breakpoint forced while the window was narrow.

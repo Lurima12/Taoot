@@ -44,6 +44,7 @@ use crate::core::kdeconnect::store::LinkSettings;
 use crate::core::kdeconnect::transport::{self, Connection, Received};
 use crate::core::kdeconnect::trust::{TrustedDevice, TrustedDevices};
 use crate::core::plugins::{Plugin, Plugins};
+use crate::core::remote_input::{self, MousepadEvent};
 
 pub const PACKET_TYPE_PAIR: &str = "kdeconnect.pair";
 
@@ -59,7 +60,7 @@ const MAX_UNPAIRED_CONNECTIONS: usize = 8;
 /// Read timeout on a connected link, so stop flags and commands are serviced.
 const LINK_READ_TIMEOUT: Duration = Duration::from_secs(1);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum LinkEvent {
     /// A device announced itself on the network.
     Peer(Peer),
@@ -119,6 +120,11 @@ pub enum LinkEvent {
     Clipboard {
         device_id: String,
         content: String,
+    },
+    /// The phone sent trackpad or keyboard input.
+    Mousepad {
+        device_id: String,
+        events: Vec<MousepadEvent>,
     },
     /// The phone reports a call event or that the last one ended.
     Call {
@@ -960,6 +966,14 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
         .map(|mut initialized| initialized.insert(device_id.clone()))
         .unwrap_or(false);
 
+    if first && shared.plugin_enabled(crate::core::plugins::Plugin::RemoteInput) {
+        // Tell the phone this side can inject keyboard input.
+        let _ = connection.send(&Packet::new(
+            plugins::PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE,
+            json!({"state": true}),
+        ));
+    }
+
     if first && shared.plugin_enabled(crate::core::plugins::Plugin::Notifications) {
         // The phone pushes new notifications but only sends the ones that
         // were already showing when we ask for them.
@@ -1183,6 +1197,17 @@ fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet, connection: &
                 shared.emit(LinkEvent::Call {
                     device_id: device_id.to_owned(),
                     call,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_MOUSEPAD_REQUEST => {
+            if !shared.plugin_enabled(Plugin::RemoteInput) {
+                return;
+            }
+            if let Some(events) = remote_input::parse(&packet) {
+                shared.emit(LinkEvent::Mousepad {
+                    device_id: device_id.to_owned(),
+                    events,
                 });
             }
         }
