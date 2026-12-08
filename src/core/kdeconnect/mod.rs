@@ -22,6 +22,7 @@ pub mod identity;
 pub mod link;
 pub mod plugins;
 pub mod runcommand;
+pub mod share;
 pub mod store;
 pub mod transport;
 pub mod trust;

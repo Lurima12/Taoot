@@ -41,6 +41,9 @@ pub struct PhonePage {
     /// Kept for the lifetime of the page: dropping it stops discovery and the
     /// TCP listener.
     _link: Option<Rc<Link>>,
+    /// The same manager, reachable from the window so the transfers dialog
+    /// can send files over Wi-Fi without duplicating the link.
+    link_handle: Rc<RefCell<Option<Rc<Link>>>>,
     /// Shown only while no phone is paired; its state follows the link.
     banner: adw::Banner,
     pages: Rc<Vec<SubPage>>,
@@ -1323,9 +1326,16 @@ impl PhonePage {
             link_status,
             live_widgets,
             _link: link,
+            link_handle: shared_link,
             banner,
             pages,
         }
+    }
+
+    /// The running companion link, if it started. Needed by the transfers
+    /// dialog for the Wi-Fi route.
+    pub fn link(&self) -> Option<Rc<Link>> {
+        self.link_handle.borrow().clone()
     }
 
     pub fn widget(&self) -> &gtk::Stack {

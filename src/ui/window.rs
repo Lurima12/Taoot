@@ -225,19 +225,21 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         let toast = toast.clone();
         let active = Rc::clone(&active_transfers);
         let on_status = Rc::clone(&on_transfer_status);
+        let phone = phone.clone();
 
         Rc::new(move |paths| {
             if paths.is_empty() {
                 return;
             }
-            let Some(device) = current
+            let device = current
                 .borrow()
                 .clone()
-                .filter(|device| device.state == DeviceState::Ready)
-            else {
+                .filter(|device| device.state == DeviceState::Ready);
+            let link = phone.link();
+            if device.is_none() && !link.as_ref().is_some_and(|link| link.connected()) {
                 toast.add_toast(adw::Toast::new(&gettext("Connect a phone first")));
                 return;
-            };
+            }
             let Some(window) = window.upgrade() else {
                 return;
             };
@@ -245,6 +247,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
                 &window,
                 toolchain.clone(),
                 device,
+                link,
                 paths,
                 Rc::clone(&on_status),
             ) {
@@ -522,6 +525,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let hint_for_drop = drop_hint.clone();
     let active_for_drop = Rc::clone(&active_transfers);
     let on_status_for_drop = Rc::clone(&on_transfer_status);
+    let phone_for_drop = phone.clone();
     drop_target.connect_drop(move |_, value, _, _| {
         hint_for_drop.set_visible(false);
         let Ok(file_list) = value.get::<gdk::FileList>() else {
@@ -540,14 +544,15 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
             return false;
         }
 
-        let Some(device) = current_for_drop
+        let device = current_for_drop
             .borrow()
             .clone()
-            .filter(|device| device.state == DeviceState::Ready)
-        else {
+            .filter(|device| device.state == DeviceState::Ready);
+        let link = phone_for_drop.link();
+        if device.is_none() && !link.as_ref().is_some_and(|link| link.connected()) {
             toast_for_drop.add_toast(adw::Toast::new(&gettext("Connect a phone first")));
             return false;
-        };
+        }
 
         let Some(window) = window_for_drop.upgrade() else {
             return false;
@@ -556,6 +561,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
             &window,
             toolchain_for_drop.clone(),
             device,
+            link,
             paths,
             Rc::clone(&on_status_for_drop),
         ) {

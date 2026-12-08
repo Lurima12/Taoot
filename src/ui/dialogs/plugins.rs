@@ -123,6 +123,11 @@ fn rows() -> Vec<(Plugin, String, String)> {
             gettext("Read and send SMS"),
         ),
         (
+            Plugin::Share,
+            gettext("Share files"),
+            gettext("Send files to the phone over the companion link"),
+        ),
+        (
             Plugin::FindPhone,
             gettext("Find phone"),
             gettext("Ring the phone from the sidebar"),

@@ -144,6 +144,49 @@ pub fn connect_as_initiator(
     finish(stream, identity, target_id, expected_peer)
 }
 
+/// Accept the TLS connection the phone opens for a file payload.
+///
+/// A payload has no identity packet: after the `kdeconnect.share.request`
+/// line, the receiver dials the announced port and starts TLS. Like KDE's
+/// `CompositeUploadJob`, we are the TLS server here. The peer must present the
+/// certificate pinned during pairing.
+pub fn accept_payload(
+    tcp: TcpStream,
+    certificate: &Certificate,
+    expected_peer: &X509,
+) -> Result<SslStream<TcpStream>, String> {
+    configure(&tcp)?;
+
+    let mut acceptor = SslAcceptor::mozilla_intermediate_v5(SslMethod::tls())
+        .map_err(|error| error.to_string())?;
+    acceptor
+        .set_certificate(certificate.x509())
+        .and_then(|()| acceptor.set_private_key(certificate.key()))
+        .and_then(|()| acceptor.check_private_key())
+        .map_err(|error| error.to_string())?;
+    // The peer certificate is pinned manually below.
+    acceptor.set_verify_callback(SslVerifyMode::PEER, |_, _| true);
+    let acceptor = acceptor.build();
+
+    let ssl = Ssl::new(acceptor.context()).map_err(|error| error.to_string())?;
+    let mut stream = SslStream::new(ssl, tcp).map_err(|error| error.to_string())?;
+    Pin::new(&mut stream)
+        .accept()
+        .map_err(|error| format!("TLS handshake: {error}"))?;
+
+    let peer = stream
+        .ssl()
+        .peer_certificate()
+        .ok_or_else(|| "the phone sent no certificate".to_owned())?;
+    let expected = expected_peer.to_der().map_err(|error| error.to_string())?;
+    let actual = peer.to_der().map_err(|error| error.to_string())?;
+    if expected != actual {
+        return Err("the phone presented a different certificate".to_owned());
+    }
+
+    Ok(stream)
+}
+
 /// Read the unencrypted connection packet from a phone that connected to us,
 /// then complete the handshake as the TLS client. `trusted_certificate` looks
 /// up the pinned certificate for a paired device.
@@ -336,6 +379,73 @@ mod tests {
         let server = server.join().expect("join").expect("accept");
         assert_eq!(client.peer().device_id, "a".repeat(32));
         assert_eq!(server.peer().device_id, theirs.device_id);
+    }
+
+    #[test]
+    fn payload_accepts_the_pinned_certificate_and_carries_bytes() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("listen");
+        let address = listener.local_addr().expect("address");
+
+        let ours = certificate('a');
+        let theirs = certificate('b');
+        let expected = theirs.x509().clone();
+
+        let server = thread::spawn(move || {
+            let (tcp, _) = listener.accept().expect("accept");
+            let mut payload = accept_payload(tcp, &ours, &expected).expect("payload");
+            let mut data = [0u8; 5];
+            payload.read_exact(&mut data).expect("read");
+            data
+        });
+
+        let mut connector = SslConnector::builder(SslMethod::tls()).expect("connector");
+        connector
+            .set_certificate(theirs.x509())
+            .and_then(|()| connector.set_private_key(theirs.key()))
+            .and_then(|()| connector.check_private_key())
+            .expect("certificate");
+        connector.set_verify(SslVerifyMode::NONE);
+        let connector = connector.build();
+
+        let tcp = TcpStream::connect(address).expect("connect");
+        let mut stream = connector.connect("tumbu", tcp).expect("tls");
+        stream.write_all(b"hello").expect("write");
+        stream.flush().expect("flush");
+
+        assert_eq!(&server.join().expect("join"), b"hello");
+    }
+
+    #[test]
+    fn payload_rejects_a_different_certificate() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("listen");
+        let address = listener.local_addr().expect("address");
+
+        let ours = certificate('a');
+        let theirs = certificate('b');
+        // The pinned certificate belongs to a third device.
+        let wrong = certificate('c');
+        let expected = wrong.x509().clone();
+
+        let server = thread::spawn(move || {
+            let (tcp, _) = listener.accept().expect("accept");
+            accept_payload(tcp, &ours, &expected)
+        });
+
+        let mut connector = SslConnector::builder(SslMethod::tls()).expect("connector");
+        connector
+            .set_certificate(theirs.x509())
+            .and_then(|()| connector.set_private_key(theirs.key()))
+            .and_then(|()| connector.check_private_key())
+            .expect("certificate");
+        connector.set_verify(SslVerifyMode::NONE);
+        let connector = connector.build();
+
+        let tcp = TcpStream::connect(address).expect("connect");
+        // The client may see the close before it finishes writing; either way
+        // the server must reject the certificate.
+        let _ = connector.connect("tumbu", tcp);
+
+        assert!(server.join().expect("join").is_err());
     }
 
     #[test]

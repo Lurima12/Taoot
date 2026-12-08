@@ -19,6 +19,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender as CommandSender};
 use std::sync::{Arc, Mutex};
@@ -38,6 +39,7 @@ use crate::core::kdeconnect::plugins::{
     self, Battery, Call, Connectivity, NotificationUpdate, SmsMessage,
 };
 use crate::core::kdeconnect::runcommand::{self, RunCommandHost};
+use crate::core::kdeconnect::share::{self, ShareUpdate};
 use crate::core::kdeconnect::store::LinkSettings;
 use crate::core::kdeconnect::transport::{self, Connection, Received};
 use crate::core::kdeconnect::trust::{TrustedDevice, TrustedDevices};
@@ -445,6 +447,60 @@ impl Link {
                 let _ = link.send(packet.clone());
             }
         }
+    }
+
+    /// Send files to the connected phone over the KDE Connect share plugin.
+    ///
+    /// The batch runs on its own thread; progress arrives on `updates`.
+    /// The phone chooses the destination (its share plugin uses Downloads).
+    /// Whether a paired phone is currently connected over the link.
+    pub fn connected(&self) -> bool {
+        self.shared
+            .links
+            .lock()
+            .map(|links| !links.is_empty())
+            .unwrap_or(false)
+    }
+
+    pub fn share_files(
+        &self,
+        paths: Vec<PathBuf>,
+        updates: Sender<ShareUpdate>,
+    ) -> Result<(), String> {
+        if paths.is_empty() {
+            return Err("No files to send.".to_owned());
+        }
+        if !self.shared.plugin_enabled(Plugin::Share) {
+            return Err("The Share plugin is off.".to_owned());
+        }
+
+        let device_id = self
+            .shared
+            .links
+            .lock()
+            .map_err(|_| "The companion link is unavailable.".to_owned())?
+            .keys()
+            .next()
+            .cloned()
+            .ok_or_else(|| "No phone is connected over the companion link.".to_owned())?;
+        let expected = expected_certificate(&self.shared, &device_id)
+            .ok_or_else(|| "The phone is not paired.".to_owned())?;
+
+        let shared = Arc::clone(&self.shared);
+        thread::spawn(move || {
+            let sender = shared
+                .links
+                .lock()
+                .ok()
+                .and_then(|links| links.get(&device_id).map(|(_, sender)| sender.clone()));
+            let Some(sender) = sender else {
+                return;
+            };
+            let send = move |packet: Packet| sender.send(packet).is_ok();
+            share::run(&shared.certificate, expected, &paths, &updates, send);
+        });
+
+        Ok(())
     }
 
     pub fn trusted(&self) -> Vec<TrustedDevice> {

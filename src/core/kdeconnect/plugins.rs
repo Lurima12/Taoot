@@ -65,6 +65,9 @@ pub const PACKET_TYPE_RUNCOMMAND_OUTPUT: &str = "kdeconnect.runcommand.output";
 /// plugin's supported (incoming) packet type while the desktop sends
 /// `kdeconnect.runcommand` and `.output`.
 pub const PACKET_TYPE_RUNCOMMAND_REQUEST: &str = "kdeconnect.runcommand.request";
+/// Desktop -> phone file share. The packet carries `filename`, `payloadSize`
+/// and `payloadTransferInfo` with the port the phone dials for the bytes.
+pub const PACKET_TYPE_SHARE_REQUEST: &str = "kdeconnect.share.request";
 
 /// KDE's SMS packet version; both sides send this one.
 pub const SMS_PACKET_VERSION: i64 = 2;
@@ -107,6 +110,11 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
         outgoing.push(PACKET_TYPE_SMS_REQUEST.to_owned());
         outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATIONS.to_owned());
         outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATION.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Share) {
+        // One-way for now: Tumbu sends files. The phone's share plugin opens
+        // the payload connection back to Tumbu when it has the bytes.
+        outgoing.push(PACKET_TYPE_SHARE_REQUEST.to_owned());
     }
     if plugins.is_enabled(Plugin::Commands) {
         // KDE's run-command plugin: the phone sends `.request`, the host
@@ -665,6 +673,7 @@ mod tests {
         assert!(outgoing.contains(&PACKET_TYPE_NOTIFICATION_REQUEST.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_RUNCOMMAND_OUTPUT.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_SHARE_REQUEST.to_owned()));
 
         plugins.set_enabled(Plugin::Battery, false);
         plugins.set_enabled(Plugin::Connectivity, false);
@@ -674,6 +683,7 @@ mod tests {
         plugins.set_enabled(Plugin::Telephony, false);
         plugins.set_enabled(Plugin::Messages, false);
         plugins.set_enabled(Plugin::Commands, false);
+        plugins.set_enabled(Plugin::Share, false);
         let (incoming, outgoing) = capabilities(&plugins);
         assert!(incoming.is_empty());
         assert!(outgoing.is_empty());

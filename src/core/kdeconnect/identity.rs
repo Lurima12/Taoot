@@ -76,6 +76,15 @@ pub struct Packet {
     #[serde(rename = "type")]
     pub kind: String,
     pub body: serde_json::Value,
+    /// Present only on a packet that announces a payload. KDE puts the byte
+    /// count and the transfer info next to `body`, not inside it.
+    #[serde(rename = "payloadSize", skip_serializing_if = "Option::is_none")]
+    pub payload_size: Option<i64>,
+    #[serde(
+        rename = "payloadTransferInfo",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub payload_transfer_info: Option<serde_json::Value>,
 }
 
 impl Packet {
@@ -84,6 +93,8 @@ impl Packet {
             id: now_millis(),
             kind: kind.to_owned(),
             body,
+            payload_size: None,
+            payload_transfer_info: None,
         }
     }
 

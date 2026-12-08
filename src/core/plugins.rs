@@ -26,11 +26,12 @@ pub enum Plugin {
     Commands,
     Messages,
     FindPhone,
+    Share,
     RemoteInput,
 }
 
 impl Plugin {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Battery,
         Self::Connectivity,
         Self::Notifications,
@@ -39,6 +40,7 @@ impl Plugin {
         Self::Commands,
         Self::Messages,
         Self::FindPhone,
+        Self::Share,
         Self::RemoteInput,
     ];
 
@@ -53,6 +55,7 @@ impl Plugin {
             Self::Commands => "commands",
             Self::Messages => "messages",
             Self::FindPhone => "find_phone",
+            Self::Share => "share",
             Self::RemoteInput => "remote_input",
         }
     }
@@ -70,6 +73,7 @@ pub struct Plugins {
     commands: bool,
     messages: bool,
     find_phone: bool,
+    share: bool,
     remote_input: bool,
 }
 
@@ -84,6 +88,7 @@ impl Default for Plugins {
             commands: true,
             messages: true,
             find_phone: true,
+            share: true,
             remote_input: false,
         }
     }
@@ -110,6 +115,7 @@ impl Plugins {
             Plugin::Commands => self.commands,
             Plugin::Messages => self.messages,
             Plugin::FindPhone => self.find_phone,
+            Plugin::Share => self.share,
             Plugin::RemoteInput => self.remote_input,
         }
     }
@@ -124,6 +130,7 @@ impl Plugins {
             Plugin::Commands => self.commands = enabled,
             Plugin::Messages => self.messages = enabled,
             Plugin::FindPhone => self.find_phone = enabled,
+            Plugin::Share => self.share = enabled,
             Plugin::RemoteInput => self.remote_input = enabled,
         }
     }
