@@ -25,7 +25,6 @@ pub struct Sidebar {
 pub struct SidebarCallbacks {
     pub on_info: Rc<dyn Fn()>,
     pub on_live: Rc<dyn Fn()>,
-    pub on_details: Rc<dyn Fn()>,
     pub on_show_transfers: Rc<dyn Fn()>,
     pub on_send_files: Rc<dyn Fn()>,
     pub on_install_apks: Rc<dyn Fn()>,
@@ -41,7 +40,6 @@ impl Sidebar {
         let SidebarCallbacks {
             on_info,
             on_live,
-            on_details,
             on_show_transfers,
             on_send_files,
             on_install_apks,
@@ -53,33 +51,27 @@ impl Sidebar {
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.set_vexpand(true);
 
-        // CR-15: the device popover sits at the top of the sidebar, above the
-        // mockup. It stays a popover (device list + Add device).
-        let switcher_row = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        switcher_row.set_halign(gtk::Align::Center);
-        switcher_row.set_margin_top(12);
-        switcher_row.set_margin_start(12);
-        switcher_row.set_margin_end(12);
-        switcher_row.append(device_switcher);
-
         let center = gtk::Box::new(gtk::Orientation::Vertical, 0);
         center.set_vexpand(true);
         let top_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         top_spacer.set_vexpand(true);
         center.append(&top_spacer);
-        let card = DeviceCard::new(
-            toolchain,
-            state,
-            on_info,
-            on_live,
-            on_details,
-            on_show_transfers,
-        );
+        let card = DeviceCard::new(toolchain, state, on_info, on_live, on_show_transfers);
         card.widget().set_hexpand(true);
         center.append(card.widget());
         let bottom_spacer = gtk::Box::new(gtk::Orientation::Vertical, 0);
         bottom_spacer.set_vexpand(true);
         center.append(&bottom_spacer);
+
+        // CR-29: Ring (bell) on the left of the device switcher; Details moved
+        // into the switcher's per-device rows.
+        let switcher_row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        switcher_row.set_halign(gtk::Align::Center);
+        switcher_row.set_margin_top(12);
+        switcher_row.set_margin_start(12);
+        switcher_row.set_margin_end(12);
+        switcher_row.append(card.ring_widget());
+        switcher_row.append(device_switcher);
 
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         actions.set_halign(gtk::Align::Center);

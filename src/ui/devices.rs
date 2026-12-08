@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use adw::prelude::*;
 use gettextrs::gettext;
 
 use crate::core::adb::{Device, DeviceState};
 
+type DetailsCallback = Rc<dyn Fn(Device)>;
+
 /// The device list shown in the header device menu (CR-1).
 #[derive(Clone)]
 pub struct DeviceList {
     list: gtk::ListBox,
+    on_details: Rc<RefCell<Option<DetailsCallback>>>,
 }
 
 impl DeviceList {
@@ -19,7 +25,10 @@ impl DeviceList {
             .build();
         list.add_css_class("navigation-sidebar");
 
-        Self { list }
+        Self {
+            list,
+            on_details: Rc::new(RefCell::new(None)),
+        }
     }
 
     pub fn widget(&self) -> &gtk::ListBox {
@@ -40,10 +49,24 @@ impl DeviceList {
             .or_else(|| devices.first().map(|device| device.serial.clone()));
 
         let mut selected_row = None;
+        let details = self.on_details.borrow().clone();
 
         for device in devices {
             let row = device_row(device);
             row.set_widget_name(&device.serial);
+            if let Some(callback) = &details {
+                let callback = Rc::clone(callback);
+                let target = device.clone();
+                let info = gtk::Button::builder()
+                    .icon_name("dialog-information-symbolic")
+                    .tooltip_text(gettext("Detail"))
+                    .valign(gtk::Align::Center)
+                    .build();
+                info.add_css_class("flat");
+                info.update_property(&[gtk::accessible::Property::Label(&gettext("Detail"))]);
+                info.connect_clicked(move |_| callback(target.clone()));
+                row.add_suffix(&info);
+            }
             self.list.append(&row);
 
             if selected.as_deref() == Some(device.serial.as_str()) {
@@ -62,6 +85,14 @@ impl DeviceList {
         self.list
             .selected_row()
             .map(|row| row.widget_name().to_string())
+    }
+
+    /// A per-device "Detail" button was pressed.
+    pub fn connect_details<F>(&self, f: F)
+    where
+        F: Fn(Device) + 'static,
+    {
+        *self.on_details.borrow_mut() = Some(Rc::new(f));
     }
 
     /// A user chose a row (single click or Enter), not an automatic

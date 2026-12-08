@@ -46,7 +46,6 @@ pub struct DeviceCard {
     link_connected: Rc<Cell<bool>>,
     on_info: Rc<dyn Fn()>,
     on_live: Rc<dyn Fn()>,
-    on_details: Rc<dyn Fn()>,
     current: Rc<RefCell<Option<Device>>>,
     generation: Rc<Cell<u64>>,
     loading: Rc<Cell<bool>>,
@@ -58,7 +57,6 @@ impl DeviceCard {
         state: SharedState,
         on_info: Rc<dyn Fn()>,
         on_live: Rc<dyn Fn()>,
-        on_details: Rc<dyn Fn()>,
         on_show_transfers: Rc<dyn Fn()>,
     ) -> Self {
         let SharedState {
@@ -146,11 +144,13 @@ impl DeviceCard {
         indicators.append(&row_four);
         content.append(&indicators);
 
-        let ring = gtk::Button::with_label(&gettext("Ring"));
-        ring.set_halign(gtk::Align::Center);
+        let ring = gtk::Button::builder()
+            .icon_name("preferences-system-notifications-symbolic")
+            .tooltip_text(gettext("Ring"))
+            .build();
         ring.add_css_class("flat");
         ring.set_sensitive(false);
-        ring.set_tooltip_text(Some(&gettext("Companion link required")));
+        ring.update_property(&[gtk::accessible::Property::Label(&gettext("Ring"))]);
         ring.connect_clicked({
             let link = Rc::clone(&link);
             let plugins = Rc::clone(&plugins);
@@ -163,13 +163,6 @@ impl DeviceCard {
                 }
             }
         });
-        content.append(&ring);
-
-        let details = gtk::Button::with_label(&gettext("Details"));
-        details.set_halign(gtk::Align::Center);
-        details.add_css_class("flat");
-        content.append(&details);
-
         let transfers_button = gtk::Button::with_label(&gettext("Show transfers"));
         transfers_button.set_halign(gtk::Align::Center);
         transfers_button.add_css_class("flat");
@@ -207,14 +200,10 @@ impl DeviceCard {
             ring,
             on_info,
             on_live,
-            on_details,
             current: Rc::new(RefCell::new(None)),
             generation: Rc::new(Cell::new(0)),
             loading: Rc::new(Cell::new(false)),
         };
-
-        let on_details_for_click = Rc::clone(&card.on_details);
-        details.connect_clicked(move |_| on_details_for_click());
 
         // CR-17: refresh the live indicators while the card is on screen.
         let timer_card = card.clone();
@@ -230,6 +219,11 @@ impl DeviceCard {
 
     pub fn widget(&self) -> &gtk::Box {
         &self.root
+    }
+
+    /// The ring button lives next to the device switcher, outside this card.
+    pub fn ring_widget(&self) -> &gtk::Button {
+        &self.ring
     }
 
     /// Drive the mockup status illustration and its queue shortcut (CR-16).
@@ -454,11 +448,11 @@ impl DeviceCard {
         let enabled = connected && self.plugins.borrow().is_enabled(Plugin::FindPhone);
         self.ring.set_sensitive(enabled);
         let tooltip = if enabled {
-            gettext("Ring the phone")
+            gettext("Ring")
         } else if connected {
-            gettext("Find phone plugin is off")
+            gettext("Ring · find phone plugin is off")
         } else {
-            gettext("Companion link required")
+            gettext("Ring · companion link required")
         };
         self.ring.set_tooltip_text(Some(&tooltip));
     }

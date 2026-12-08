@@ -274,34 +274,25 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let mirror_for_info = mirror.clone();
     let on_info: Rc<dyn Fn()> = Rc::new(move || mirror_for_info.refresh());
 
-    let on_details: Rc<dyn Fn()> = {
-        let window_for_details = window.downgrade();
-        let current_for_details = Rc::clone(&current);
-        let toolchain_for_details = toolchain_for_ui.clone();
-        let info_for_details = Rc::clone(&info);
-        let on_info_for_details = Rc::clone(&on_info);
-
-        Rc::new(move || {
-            let Some(device) = current_for_details
-                .borrow()
-                .clone()
-                .filter(|device| device.state == DeviceState::Ready)
-            else {
+    switcher.connect_details({
+        let window = window.downgrade();
+        let toolchain = toolchain_for_ui.clone();
+        let info = Rc::clone(&info);
+        let on_info = Rc::clone(&on_info);
+        move |device| {
+            let Some(window) = window.upgrade() else {
                 return;
             };
-            let Some(window) = window_for_details.upgrade() else {
-                return;
-            };
-
             device_details::present(
                 &window,
                 device,
-                toolchain_for_details.clone(),
-                Rc::clone(&info_for_details),
-                Rc::clone(&on_info_for_details),
+                toolchain.clone(),
+                Rc::clone(&info),
+                Rc::clone(&on_info),
             );
-        })
-    };
+        }
+    });
+    switcher.update(&devices.borrow());
 
     let toolchain_for_drop = toolchain_for_ui.clone();
 
@@ -373,7 +364,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         SidebarCallbacks {
             on_info: Rc::clone(&on_info),
             on_live: Rc::clone(&on_live),
-            on_details: Rc::clone(&on_details),
             on_show_transfers: Rc::clone(&on_show_transfers),
             on_send_files,
             on_install_apks,

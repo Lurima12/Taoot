@@ -175,6 +175,14 @@ impl DeviceSwitcher {
         });
     }
 
+    /// A per-device "Detail" button inside the popover.
+    pub fn connect_details<F>(&self, f: F)
+    where
+        F: Fn(Device) + 'static,
+    {
+        self.list.connect_details(f);
+    }
+
     pub fn connect_add_device<F>(&self, f: F)
     where
         F: Fn() + 'static,
