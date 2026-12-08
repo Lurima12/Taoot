@@ -25,8 +25,6 @@ pub struct LiveInfo {
     pub wifi_ssid: Option<String>,
     /// Carrier of the SIM carrying mobile data, from `dumpsys isub`.
     pub sim_name: Option<String>,
-    /// Cellular dBm for that SIM's slot.
-    pub cell_dbm: Option<i32>,
     pub bluetooth_on: Option<bool>,
 }
 
@@ -43,7 +41,6 @@ impl LiveInfo {
             wifi_rssi: info.wifi_rssi,
             wifi_ssid: None,
             sim_name: None,
-            cell_dbm: None,
             bluetooth_on: info.bluetooth_on,
         }
     }
@@ -197,9 +194,6 @@ pub fn load(toolchain: &Toolchain, serial: &str, plugins: &Plugins) -> LiveInfo 
             .then(|| device_info::parse_wifi_ssid(&wifi))
             .flatten(),
         sim_name: active_sim.as_ref().map(|sim| sim.name.clone()),
-        cell_dbm: active_sim
-            .as_ref()
-            .and_then(|sim| device_info::parse_cell_dbm(&telephony, sim.slot)),
         bluetooth_on: device_info::parse_switch_setting(&bluetooth),
     }
 }

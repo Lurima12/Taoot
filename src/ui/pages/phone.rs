@@ -45,6 +45,10 @@ pub struct PhonePage {
     /// The same manager, reachable from the window so the transfers dialog
     /// can send files over Wi-Fi without duplicating the link.
     link_handle: Rc<RefCell<Option<Rc<Link>>>>,
+    /// The overview grid and its cards, re-flowed to one column in a narrow
+    /// window where two columns would squeeze the cards.
+    overview: gtk::Grid,
+    overview_cards: Rc<Vec<gtk::Box>>,
     /// Shown only while no phone is paired; its state follows the link.
     banner: adw::Banner,
     pages: Rc<Vec<SubPage>>,
@@ -102,10 +106,9 @@ impl LiveWidgets {
             .and_then(|live| live.network_type.clone())
             .or_else(|| info.and_then(|info| info.network_type.clone()));
         let sim = live.and_then(|live| live.sim_name.clone());
-        let dbm = live.and_then(|live| live.cell_dbm);
         if plugins.is_enabled(Plugin::Connectivity) {
             self.cell_value
-                .set_label(&cell_text(sim.as_deref(), network.as_deref(), dbm));
+                .set_label(&cell_text(sim.as_deref(), network.as_deref()));
         } else {
             self.cell_value.set_label(&off);
         }
@@ -214,7 +217,6 @@ impl PhonePage {
         battery_body.append(&battery_row);
         battery_body.append(&battery_state);
         battery_body.append(&battery_bar);
-        grid.attach(&battery_card, 0, 0, 1, 1);
 
         let (connection_card, connection_body) = card(&gettext("Connection"));
         let wifi_value = gtk::Label::new(Some("—"));
@@ -222,7 +224,6 @@ impl PhonePage {
         connection_body.append(&overview_icon("network-wireless-symbolic"));
         connection_body.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
         connection_body.append(&value_row(&gettext("Cellular"), &cell_value));
-        grid.attach(&connection_card, 1, 0, 1, 1);
 
         let (notifications_card, notifications_body) = card(&gettext("Notifications"));
         let notif_value = gtk::Label::builder().label("—").xalign(0.0).build();
@@ -239,7 +240,6 @@ impl PhonePage {
             &views,
             "notifications",
         ));
-        grid.attach(&notifications_card, 0, 1, 1, 1);
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
         clipboard_body.append(&overview_icon("edit-copy-symbolic"));
@@ -251,7 +251,6 @@ impl PhonePage {
             &views,
             "clipboard",
         ));
-        grid.attach(&clipboard_card, 1, 1, 1, 1);
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
         messages_body.append(&overview_icon("mail-unread-symbolic"));
@@ -263,7 +262,6 @@ impl PhonePage {
             &views,
             "messages",
         ));
-        grid.attach(&messages_card, 0, 2, 1, 1);
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
         calls_body.append(&overview_icon("call-start-symbolic"));
@@ -275,7 +273,15 @@ impl PhonePage {
             &views,
             "telephony",
         ));
-        grid.attach(&calls_card, 1, 2, 1, 1);
+        let overview_cards = vec![
+            battery_card.clone(),
+            connection_card.clone(),
+            notifications_card.clone(),
+            clipboard_card.clone(),
+            messages_card.clone(),
+            calls_card.clone(),
+        ];
+        arrange_overview(&grid, &overview_cards, false);
 
         page.append(&grid);
 
@@ -1376,9 +1382,17 @@ impl PhonePage {
             live_widgets,
             _link: link,
             link_handle: shared_link,
+            overview: grid,
+            overview_cards: Rc::new(overview_cards),
             banner,
             pages,
         }
+    }
+
+    /// Re-flow the overview for the window width. Called by the window's
+    /// compact breakpoint.
+    pub fn set_narrow(&self, narrow: bool) {
+        arrange_overview(&self.overview, &self.overview_cards, narrow);
     }
 
     /// The running companion link, if it started. Needed by the transfers
@@ -2583,6 +2597,25 @@ fn rebuild_link_lists(
     }
 }
 
+/// Two columns on a wide window, one column when narrow.
+fn arrange_overview(grid: &gtk::Grid, cards: &[gtk::Box], narrow: bool) {
+    for card in cards {
+        card.unparent();
+    }
+
+    if narrow {
+        for (row, card) in cards.iter().enumerate() {
+            grid.attach(card, 0, row as i32, 1, 1);
+        }
+        return;
+    }
+
+    let spots = [(0, 0), (1, 0), (0, 1), (1, 1), (0, 2), (1, 2)];
+    for (card, (column, row)) in cards.iter().zip(spots) {
+        grid.attach(card, column, row, 1, 1);
+    }
+}
+
 fn card(title: &str) -> (gtk::Box, gtk::Box) {
     let heading = gtk::Label::builder().label(title).xalign(0.0).build();
     heading.add_css_class("dim-label");
@@ -2670,16 +2703,13 @@ fn wifi_text(on: Option<bool>, ssid: Option<&str>) -> String {
     }
 }
 
-fn cell_text(sim: Option<&str>, network: Option<&str>, dbm: Option<i32>) -> String {
+fn cell_text(sim: Option<&str>, network: Option<&str>) -> String {
     let mut parts: Vec<String> = Vec::new();
     if let Some(sim) = sim {
         parts.push(sim.to_owned());
     }
     if let Some(network) = network {
         parts.push(network.to_owned());
-    }
-    if let Some(dbm) = dbm {
-        parts.push(format!("{dbm} dBm"));
     }
     if parts.is_empty() {
         "—".to_owned()

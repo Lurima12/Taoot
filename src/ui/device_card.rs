@@ -525,9 +525,6 @@ fn cell_line(info: &LiveInfo) -> String {
     if let Some(network) = &info.network_type {
         parts.push(network.clone());
     }
-    if let Some(dbm) = info.cell_dbm {
-        parts.push(format!("{dbm} dBm"));
-    }
     if parts.is_empty() {
         "—".to_owned()
     } else {

@@ -605,39 +605,6 @@ fn field_until(entry: &str, key: &str, stops: &[&str]) -> Option<String> {
     }
 }
 
-/// Cellular dBm for one slot from its `mSignalStrength` line. LTE reports
-/// RSSI; NR reports RSRP. The sentinel 2147483647 means "not available".
-pub(crate) fn parse_cell_dbm(telephony: &str, slot: u8) -> Option<i32> {
-    let lines: Vec<&str> = telephony
-        .lines()
-        .filter(|line| line.contains("mSignalStrength="))
-        .collect();
-    let marker = format!("phoneId={slot},");
-    let block = lines
-        .iter()
-        .find(|line| line.contains(&marker))
-        .or_else(|| lines.first())?;
-
-    let primary = block
-        .split("primary=")
-        .nth(1)
-        .map(|rest| rest.trim())
-        .unwrap_or("");
-
-    let prefer_nr = primary.starts_with("CellSignalStrengthNr");
-    if prefer_nr {
-        return numeric_after(block, "ssRsrp =")
-            .or_else(|| numeric_after(block, "ssRsrp="))
-            .or_else(|| numeric_after(block, "csiRsrp ="));
-    }
-
-    numeric_after(block, "mLte: CellSignalStrengthLte: rssi=")
-        .or_else(|| numeric_after(block, "rsrp="))
-        .or_else(|| numeric_after(block, "mWcdma: CellSignalStrengthWcdma: ss="))
-        .or_else(|| numeric_after(block, "mGsm: CellSignalStrengthGsm: rssi="))
-        .or_else(|| numeric_after(block, "ssRsrp ="))
-}
-
 /// Signal bars 0..4 for one slot; same rule as `parse_signal_level` but the
 /// line is chosen by `phoneId`, so a dual-SIM phone reports the active one.
 pub(crate) fn parse_cell_level(telephony: &str, slot: u8) -> Option<u8> {
@@ -660,19 +627,6 @@ pub(crate) fn parse_cell_level(telephony: &str, slot: u8) -> Option<u8> {
         })
         .max()
         .map(|level| level.min(4))
-}
-
-/// A negative dBm value after `key`; positive sentinels are rejected.
-fn numeric_after(block: &str, key: &str) -> Option<i32> {
-    let rest = block.split(key).nth(1)?.trim_start();
-    let digits: String = rest
-        .chars()
-        .take_while(|character| *character == '-' || character.is_ascii_digit())
-        .collect();
-    digits
-        .parse::<i32>()
-        .ok()
-        .filter(|value| (-140..0).contains(value))
 }
 
 /// A tablet reports `tablet` in `ro.build.characteristics`, otherwise the
@@ -799,8 +753,6 @@ Filesystem      1K-blocks     Used Available Use% Mounted on
                 slot: 0
             })
         );
-        assert_eq!(parse_cell_dbm(registry, 0), Some(-99));
-        assert_eq!(parse_cell_dbm(registry, 1), Some(-103));
         assert_eq!(parse_cell_level(registry, 0), Some(2));
     }
 

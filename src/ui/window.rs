@@ -198,6 +198,73 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     title_stack.add_named(&view_switcher, Some("switcher"));
     title_stack.set_visible_child_name("title");
 
+    // In a narrow window the header switcher folds to icons only; a labeled
+    // bar at the bottom keeps the tab names readable instead.
+    let narrow = Rc::new(Cell::new(false));
+    let narrow_tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    narrow_tabs.set_homogeneous(true);
+    narrow_tabs.set_margin_top(4);
+    narrow_tabs.set_margin_bottom(4);
+    narrow_tabs.set_margin_start(6);
+    narrow_tabs.set_margin_end(6);
+    narrow_tabs.set_visible(false);
+    let tab_names = ["mirror", "phone", "terminal", "logs"];
+    let tab_labels = [
+        gettext("Mirror"),
+        gettext("Phone"),
+        gettext("Terminal"),
+        gettext("Logs"),
+    ];
+    let tab_icons = [
+        "video-display-symbolic",
+        "phone-symbolic",
+        "utilities-terminal-symbolic",
+        "text-x-generic-symbolic",
+    ];
+    let mut tab_buttons: Vec<gtk::ToggleButton> = Vec::new();
+    for index in 0..tab_names.len() {
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 2);
+        content.set_halign(gtk::Align::Center);
+        let icon = gtk::Image::from_icon_name(tab_icons[index]);
+        icon.set_pixel_size(16);
+        let label = gtk::Label::new(Some(&tab_labels[index]));
+        label.add_css_class("caption");
+        content.append(&icon);
+        content.append(&label);
+        let button = gtk::ToggleButton::builder().child(&content).build();
+        button.add_css_class("flat");
+        button.set_hexpand(true);
+        button.set_tooltip_text(Some(&tab_labels[index]));
+        if let Some(first) = tab_buttons.first() {
+            button.set_group(Some(first));
+        }
+        tab_buttons.push(button);
+    }
+    for (index, name) in tab_names.iter().enumerate() {
+        let button = tab_buttons[index].clone();
+        let view_stack = view_stack.clone();
+        let name = (*name).to_owned();
+        button.connect_clicked(move |_| {
+            view_stack.set_visible_child_name(&name);
+        });
+    }
+    {
+        let buttons = tab_buttons.clone();
+        let names: Vec<String> = tab_names.iter().map(|name| (*name).to_owned()).collect();
+        view_stack.connect_notify_local(Some("visible-child-name"), move |stack, _| {
+            let current = stack.visible_child_name().map(|name| name.to_string());
+            for (button, name) in buttons.iter().zip(&names) {
+                button.set_active(current.as_deref() == Some(name.as_str()));
+            }
+        });
+    }
+    if let Some(first) = tab_buttons.first() {
+        first.set_active(true);
+    }
+    for button in &tab_buttons {
+        narrow_tabs.append(button);
+    }
+
     let switcher = DeviceSwitcher::new();
     switcher.connect_add_device({
         let on_add = Rc::clone(&on_add);
@@ -321,6 +388,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let current_for_selection = Rc::clone(&current);
     let sidebar_for_selection = sidebar.clone();
     let mirror_for_selection = mirror.clone();
+    let narrow_for_selection = Rc::clone(&narrow);
     let phone_for_selection = phone.clone();
     switcher.connect_selected(move |serial| {
         let device = serial.as_deref().and_then(|serial| {
@@ -340,6 +408,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
             &title_for_selection,
             &devices_for_selection.borrow(),
             serial.as_deref(),
+            &narrow_for_selection,
         );
     });
 
@@ -505,6 +574,46 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let toolbar = adw::ToolbarView::new();
     toolbar.add_top_bar(&header);
     toolbar.set_content(Some(&split));
+
+    // Two breakpoints: below 550 sp the sidebar collapses; below 720 sp the
+    // header has no room for labeled tabs, so the bottom bar takes over and
+    // the Phone overview becomes one column.
+    let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        adw::BreakpointConditionLengthType::MaxWidth,
+        720.0,
+        adw::LengthUnit::Sp,
+    ));
+    {
+        let narrow = Rc::clone(&narrow);
+        let narrow_tabs = narrow_tabs.clone();
+        let title_stack = title_stack.clone();
+        let phone = phone.clone();
+        compact.connect_apply(move |_| {
+            narrow.set(true);
+            narrow_tabs.set_visible(true);
+            title_stack.set_visible_child_name("title");
+            phone.set_narrow(true);
+        });
+    }
+    {
+        let narrow = Rc::clone(&narrow);
+        let narrow_tabs = narrow_tabs.clone();
+        let title_stack = title_stack.clone();
+        let current = Rc::clone(&current);
+        let phone = phone.clone();
+        compact.connect_unapply(move |_| {
+            narrow.set(false);
+            narrow_tabs.set_visible(false);
+            title_stack.set_visible_child_name(if bottom_narrow_has_device(&current) {
+                "switcher"
+            } else {
+                "title"
+            });
+            phone.set_narrow(false);
+        });
+    }
+    window.add_breakpoint(compact);
+    toolbar.add_bottom_bar(&narrow_tabs);
 
     let drop_overlay = gtk::Overlay::new();
     drop_overlay.set_child(Some(&toolbar));
@@ -688,11 +797,16 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window
 }
 
+fn bottom_narrow_has_device(current: &Rc<RefCell<Option<Device>>>) -> bool {
+    current.borrow().is_some()
+}
+
 fn show_selected(
     stack: &gtk::Stack,
     title_stack: &gtk::Stack,
     devices: &[Device],
     serial: Option<&str>,
+    narrow: &Rc<Cell<bool>>,
 ) {
     let Some(device) = serial.and_then(|serial| devices.iter().find(|d| d.serial == serial)) else {
         title_stack.set_visible_child_name("title");
@@ -700,9 +814,14 @@ fn show_selected(
         return;
     };
 
+    if narrow.get() {
+        title_stack.set_visible_child_name("title");
+    } else {
+        title_stack.set_visible_child_name("switcher");
+    }
+
     match &device.state {
         DeviceState::Ready => {
-            title_stack.set_visible_child_name("switcher");
             stack.set_visible_child_name("main");
         }
         DeviceState::Unauthorized => {
