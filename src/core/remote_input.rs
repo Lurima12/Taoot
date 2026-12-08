@@ -29,7 +29,7 @@ use glib::variant::{ObjectPath, StaticVariantType, ToVariant};
 use serde_json::Value;
 
 use crate::core::kdeconnect::identity::Packet;
-use crate::core::kdeconnect::plugins::PACKET_TYPE_MOUSEPAD_REQUEST;
+use crate::core::kdeconnect::plugins::{PACKET_TYPE_MOUSEPAD_REQUEST, PACKET_TYPE_PRESENTER};
 
 const PORTAL_BUS: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
@@ -200,6 +200,23 @@ pub fn parse(packet: &Packet) -> Option<Vec<MousepadEvent>> {
         None
     } else {
         Some(events)
+    }
+}
+
+/// Turn a `kdeconnect.presenter` packet into pointer motion. The packet only
+/// carries gyroscope deltas or `stop`; slide shortcuts arrive as mousepad
+/// special keys.
+pub fn parse_presenter(packet: &Packet) -> Option<Vec<MousepadEvent>> {
+    if packet.kind != PACKET_TYPE_PRESENTER {
+        return None;
+    }
+    let dx = packet.body.get("dx").and_then(Value::as_f64);
+    let dy = packet.body.get("dy").and_then(Value::as_f64);
+    match (dx, dy) {
+        (Some(dx), Some(dy)) if dx != 0.0 || dy != 0.0 => {
+            Some(vec![MousepadEvent::Move { dx, dy }])
+        }
+        _ => None,
     }
 }
 
@@ -618,6 +635,20 @@ mod tests {
         other.kind = "kdeconnect.other".to_owned();
         assert!(parse(&other).is_none());
         assert!(parse(&packet(serde_json::json!({}))).is_none());
+    }
+
+    #[test]
+    fn parses_presenter_motion() {
+        let mut packet = Packet::new(
+            PACKET_TYPE_PRESENTER,
+            serde_json::json!({"dx": 1.5, "dy": -2.5}),
+        );
+        assert_eq!(
+            parse_presenter(&packet),
+            Some(vec![MousepadEvent::Move { dx: 1.5, dy: -2.5 }])
+        );
+        packet.body = serde_json::json!({"stop": true});
+        assert!(parse_presenter(&packet).is_none());
     }
 
     #[test]

@@ -20,6 +20,7 @@ pub mod cert;
 pub mod discovery;
 pub mod identity;
 pub mod link;
+pub mod mpris;
 pub mod plugins;
 pub mod runcommand;
 pub mod share;

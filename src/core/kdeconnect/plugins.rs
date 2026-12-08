@@ -72,6 +72,11 @@ pub const PACKET_TYPE_SHARE_REQUEST: &str = "kdeconnect.share.request";
 pub const PACKET_TYPE_MOUSEPAD_REQUEST: &str = "kdeconnect.mousepad.request";
 /// Desktop -> phone: whether this side can inject keyboard input.
 pub const PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE: &str = "kdeconnect.mousepad.keyboardstate";
+/// Phone's presenter mode pointer motion.
+pub const PACKET_TYPE_PRESENTER: &str = "kdeconnect.presenter";
+/// Multimedia control: state to the phone and requests back.
+pub const PACKET_TYPE_MPRIS: &str = "kdeconnect.mpris";
+pub const PACKET_TYPE_MPRIS_REQUEST: &str = "kdeconnect.mpris.request";
 
 /// KDE's SMS packet version; both sides send this one.
 pub const SMS_PACKET_VERSION: i64 = 2;
@@ -123,6 +128,13 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
     if plugins.is_enabled(Plugin::RemoteInput) {
         incoming.push(PACKET_TYPE_MOUSEPAD_REQUEST.to_owned());
         outgoing.push(PACKET_TYPE_MOUSEPAD_KEYBOARDSTATE.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Presentation) {
+        incoming.push(PACKET_TYPE_PRESENTER.to_owned());
+    }
+    if plugins.is_enabled(Plugin::Multimedia) {
+        incoming.push(PACKET_TYPE_MPRIS_REQUEST.to_owned());
+        outgoing.push(PACKET_TYPE_MPRIS.to_owned());
     }
     if plugins.is_enabled(Plugin::Commands) {
         // KDE's run-command plugin: the phone sends `.request`, the host
@@ -680,6 +692,9 @@ mod tests {
         assert!(incoming.contains(&PACKET_TYPE_TELEPHONY.to_owned()));
         assert!(incoming.contains(&PACKET_TYPE_SMS_MESSAGES.to_owned()));
         assert!(incoming.contains(&PACKET_TYPE_RUNCOMMAND_REQUEST.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_PRESENTER.to_owned()));
+        assert!(incoming.contains(&PACKET_TYPE_MPRIS_REQUEST.to_owned()));
+        assert!(outgoing.contains(&PACKET_TYPE_MPRIS.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_PING.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_FINDMYPHONE_REQUEST.to_owned()));
         assert!(outgoing.contains(&PACKET_TYPE_NOTIFICATION_REQUEST.to_owned()));
@@ -701,6 +716,9 @@ mod tests {
         plugins.set_enabled(Plugin::Messages, false);
         plugins.set_enabled(Plugin::Commands, false);
         plugins.set_enabled(Plugin::Share, false);
+        plugins.set_enabled(Plugin::RemoteInput, false);
+        plugins.set_enabled(Plugin::Presentation, false);
+        plugins.set_enabled(Plugin::Multimedia, false);
         let (incoming, outgoing) = capabilities(&plugins);
         assert!(incoming.is_empty());
         assert!(outgoing.is_empty());

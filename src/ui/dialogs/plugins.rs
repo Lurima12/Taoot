@@ -129,5 +129,17 @@ fn rows() -> Vec<(Plugin, String, String)> {
             gettext("Remote input"),
             gettext("Use the phone as a trackpad and keyboard"),
         ),
+        (
+            Plugin::Presentation,
+            gettext("Presentation"),
+            gettext(
+                "Move the pointer with the phone's presenter; shares the Remote input permission",
+            ),
+        ),
+        (
+            Plugin::Multimedia,
+            gettext("Multimedia"),
+            gettext("Control this computer's media players from the phone"),
+        ),
     ]
 }

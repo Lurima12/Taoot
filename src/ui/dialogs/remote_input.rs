@@ -64,7 +64,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>, phone: PhonePage) {
     let note = adw::ActionRow::builder()
         .title(gettext("What works"))
         .subtitle(gettext(
-            "Pointer motion, clicks, scrolling and typing. Absolute pointer mode is not supported, and the session ends when the link or the plugin does.",
+            "Pointer motion, clicks, scrolling, typing and Presentation mode (the same permission is reused). Absolute pointer mode is not supported; the session ends when the link or the plugin does.",
         ))
         .subtitle_lines(3)
         .build();

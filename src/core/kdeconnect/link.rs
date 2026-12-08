@@ -35,6 +35,7 @@ use crate::core::kdeconnect::discovery::{self, Discovery, DiscoveryEvent};
 use crate::core::kdeconnect::identity::{
     Identity, PROTOCOL_VERSION, Packet, Peer, TCP_PORT_MAX, TCP_PORT_MIN,
 };
+use crate::core::kdeconnect::mpris;
 use crate::core::kdeconnect::plugins::{
     self, Battery, Call, Connectivity, NotificationUpdate, SmsMessage,
 };
@@ -966,6 +967,10 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
         .map(|mut initialized| initialized.insert(device_id.clone()))
         .unwrap_or(false);
 
+    if first && shared.plugin_enabled(crate::core::plugins::Plugin::Multimedia) {
+        let _ = connection.send(&mpris::player_list_packet());
+    }
+
     if first && shared.plugin_enabled(crate::core::plugins::Plugin::RemoteInput) {
         // Tell the phone this side can inject keyboard input.
         let _ = connection.send(&Packet::new(
@@ -1023,6 +1028,13 @@ fn monitor(shared: &Arc<Shared>, mut connection: Connection, device_id: String) 
                 if packet.kind == plugins::PACKET_TYPE_RUNCOMMAND_REQUEST =>
             {
                 handle_runcommand(shared, &runcommand_host, &device_id, &packet);
+            }
+            Ok(Received::Packet(packet)) if packet.kind == plugins::PACKET_TYPE_MPRIS_REQUEST => {
+                if shared.plugin_enabled(Plugin::Multimedia) {
+                    for reply in mpris::handle_request(&packet) {
+                        let _ = connection.send(&reply);
+                    }
+                }
             }
             Ok(Received::Packet(packet)) => dispatch(shared, &device_id, packet, &connection),
             Ok(Received::Timeout) => {}
@@ -1197,6 +1209,17 @@ fn dispatch(shared: &Arc<Shared>, device_id: &str, packet: Packet, connection: &
                 shared.emit(LinkEvent::Call {
                     device_id: device_id.to_owned(),
                     call,
+                });
+            }
+        }
+        plugins::PACKET_TYPE_PRESENTER => {
+            if !shared.plugin_enabled(Plugin::Presentation) {
+                return;
+            }
+            if let Some(events) = remote_input::parse_presenter(&packet) {
+                shared.emit(LinkEvent::Mousepad {
+                    device_id: device_id.to_owned(),
+                    events,
                 });
             }
         }

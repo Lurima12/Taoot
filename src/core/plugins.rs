@@ -28,10 +28,12 @@ pub enum Plugin {
     FindPhone,
     Share,
     RemoteInput,
+    Presentation,
+    Multimedia,
 }
 
 impl Plugin {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Battery,
         Self::Connectivity,
         Self::Notifications,
@@ -42,6 +44,8 @@ impl Plugin {
         Self::FindPhone,
         Self::Share,
         Self::RemoteInput,
+        Self::Presentation,
+        Self::Multimedia,
     ];
 
     /// Stable key file name; never translated.
@@ -57,6 +61,8 @@ impl Plugin {
             Self::FindPhone => "find_phone",
             Self::Share => "share",
             Self::RemoteInput => "remote_input",
+            Self::Presentation => "presentation",
+            Self::Multimedia => "multimedia",
         }
     }
 }
@@ -75,6 +81,8 @@ pub struct Plugins {
     find_phone: bool,
     share: bool,
     remote_input: bool,
+    presentation: bool,
+    multimedia: bool,
 }
 
 impl Default for Plugins {
@@ -90,6 +98,8 @@ impl Default for Plugins {
             find_phone: true,
             share: true,
             remote_input: false,
+            presentation: true,
+            multimedia: true,
         }
     }
 }
@@ -117,6 +127,8 @@ impl Plugins {
             Plugin::FindPhone => self.find_phone,
             Plugin::Share => self.share,
             Plugin::RemoteInput => self.remote_input,
+            Plugin::Presentation => self.presentation,
+            Plugin::Multimedia => self.multimedia,
         }
     }
 
@@ -132,6 +144,8 @@ impl Plugins {
             Plugin::FindPhone => self.find_phone = enabled,
             Plugin::Share => self.share = enabled,
             Plugin::RemoteInput => self.remote_input = enabled,
+            Plugin::Presentation => self.presentation = enabled,
+            Plugin::Multimedia => self.multimedia = enabled,
         }
     }
 
