@@ -212,6 +212,7 @@ impl PhonePage {
         battery_bar.set_fraction(0.0);
         battery_bar.set_margin_top(4);
         let battery_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        battery_row.set_halign(gtk::Align::Start);
         battery_row.append(&overview_icon("battery-symbolic"));
         battery_row.append(&battery_value);
         battery_body.append(&battery_row);
@@ -221,14 +222,16 @@ impl PhonePage {
         let (connection_card, connection_body) = card(&gettext("Connection"));
         let wifi_value = gtk::Label::new(Some("—"));
         let cell_value = gtk::Label::new(Some("—"));
-        connection_body.append(&overview_icon("network-wireless-symbolic"));
-        connection_body.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
-        connection_body.append(&value_row(&gettext("Cellular"), &cell_value));
+        let (connection_content, connection_values) = icon_content("network-wireless-symbolic");
+        connection_values.append(&value_row(&gettext("Wi-Fi"), &wifi_value));
+        connection_values.append(&value_row(&gettext("Cellular"), &cell_value));
+        connection_body.append(&connection_content);
 
         let (notifications_card, notifications_body) = card(&gettext("Notifications"));
         let notif_value = gtk::Label::builder().label("—").xalign(0.0).build();
         notif_value.add_css_class("title-1");
         let notif_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        notif_row.set_halign(gtk::Align::Start);
         notif_row.append(&overview_icon("preferences-system-notifications-symbolic"));
         notif_row.append(&notif_value);
         notifications_body.append(&notif_row);
@@ -242,37 +245,40 @@ impl PhonePage {
         ));
 
         let (clipboard_card, clipboard_body) = card(&gettext("Clipboard"));
-        clipboard_body.append(&overview_icon("edit-copy-symbolic"));
-        clipboard_body.append(&status_label(&gettext(
+        let (clipboard_content, clipboard_text) = icon_content("edit-copy-symbolic");
+        clipboard_text.append(&status_label(&gettext(
             "Two-way text clipboard over the companion link.",
         )));
-        clipboard_body.append(&overview_button(
+        clipboard_text.append(&overview_button(
             &gettext("Open manager"),
             &views,
             "clipboard",
         ));
+        clipboard_body.append(&clipboard_content);
 
         let (messages_card, messages_body) = card(&gettext("Messages"));
-        messages_body.append(&overview_icon("mail-unread-symbolic"));
-        messages_body.append(&status_label(&gettext(
+        let (messages_content, messages_text) = icon_content("mail-unread-symbolic");
+        messages_text.append(&status_label(&gettext(
             "Read and send SMS over the companion link.",
         )));
-        messages_body.append(&overview_button(
+        messages_text.append(&overview_button(
             &gettext("Open messages"),
             &views,
             "messages",
         ));
+        messages_body.append(&messages_content);
 
         let (calls_card, calls_body) = card(&gettext("Calls"));
-        calls_body.append(&overview_icon("call-start-symbolic"));
-        calls_body.append(&status_label(&gettext(
+        let (calls_content, calls_text) = icon_content("call-start-symbolic");
+        calls_text.append(&status_label(&gettext(
             "Call state and ringer mute over the companion link.",
         )));
-        calls_body.append(&overview_button(
+        calls_text.append(&overview_button(
             &gettext("Open telephony"),
             &views,
             "telephony",
         ));
+        calls_body.append(&calls_content);
         let overview_cards = vec![
             battery_card.clone(),
             connection_card.clone(),
@@ -2645,8 +2651,26 @@ fn overview_icon(name: &str) -> gtk::Image {
     let icon = gtk::Image::from_icon_name(name);
     icon.set_pixel_size(18);
     icon.add_css_class("dim-label");
+    // Without an explicit start alignment the image fills the card width and
+    // GTK draws it in the middle.
+    icon.set_halign(gtk::Align::Start);
     icon.set_valign(gtk::Align::Center);
     icon
+}
+
+/// Icon on the left, the card's text and controls in a column beside it,
+/// matching the Battery and Notifications cards rather than an icon on its
+/// own centered line.
+fn icon_content(icon_name: &str) -> (gtk::Box, gtk::Box) {
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    row.set_halign(gtk::Align::Start);
+    let icon = overview_icon(icon_name);
+    icon.set_valign(gtk::Align::Start);
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    text.set_hexpand(true);
+    row.append(&icon);
+    row.append(&text);
+    (row, text)
 }
 
 /// The card footer is the control; the card itself no longer behaves like a

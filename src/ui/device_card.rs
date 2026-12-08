@@ -33,12 +33,10 @@ pub struct DeviceCard {
     ring: gtk::Button,
     signal_icon: gtk::Image,
     signal_label: gtk::Label,
-    signal_bars: gtk::Image,
     bluetooth_icon: gtk::Image,
     bluetooth_label: gtk::Label,
     wifi_icon: gtk::Image,
     wifi_label: gtk::Label,
-    wifi_bars: gtk::Image,
     toolchain: Option<Toolchain>,
     info: Rc<RefCell<Option<DeviceInfo>>>,
     live: Rc<RefCell<Option<LiveInfo>>>,
@@ -92,19 +90,13 @@ impl DeviceCard {
         let notification_label = gtk::Label::new(Some("—"));
         let signal_icon = gtk::Image::from_icon_name("network-cellular-signal-none-symbolic");
         let signal_label = gtk::Label::new(Some("—"));
-        let signal_bars = gtk::Image::from_icon_name("network-cellular-signal-none-symbolic");
         let bluetooth_icon = gtk::Image::from_icon_name("bluetooth-symbolic");
         let bluetooth_label = gtk::Label::new(Some("—"));
         let wifi_icon = gtk::Image::from_icon_name("network-wireless-symbolic");
         let wifi_label = gtk::Label::new(Some("—"));
-        let wifi_bars = gtk::Image::from_icon_name("network-wireless-signal-none-symbolic");
         let bell_icon = gtk::Image::from_icon_name("preferences-system-notifications-symbolic");
         bell_icon.set_pixel_size(16);
         bell_icon.set_tooltip_text(Some(&gettext("Active notifications")));
-        for bars in [&signal_bars, &wifi_bars] {
-            bars.set_pixel_size(18);
-            bars.set_valign(gtk::Align::Center);
-        }
 
         let indicators = gtk::Box::new(gtk::Orientation::Vertical, 6);
         indicators.set_margin_start(2);
@@ -119,7 +111,6 @@ impl DeviceCard {
 
         let row_two = indicator_row();
         row_two.append(&indicator(&wifi_icon, &wifi_label, &gettext("Wi-Fi")));
-        row_two.append(&wifi_bars);
 
         let row_three = indicator_row();
         row_three.append(&indicator(
@@ -127,7 +118,6 @@ impl DeviceCard {
             &signal_label,
             &gettext("Cellular signal"),
         ));
-        row_three.append(&signal_bars);
 
         let row_four = indicator_row();
         row_four.append(&indicator(
@@ -186,12 +176,10 @@ impl DeviceCard {
             notification_label,
             signal_icon,
             signal_label,
-            signal_bars,
             bluetooth_icon,
             bluetooth_label,
             wifi_icon,
             wifi_label,
-            wifi_bars,
             toolchain,
             info,
             live,
@@ -272,16 +260,12 @@ impl DeviceCard {
                 self.signal_icon
                     .set_icon_name(Some("network-cellular-signal-none-symbolic"));
                 self.signal_label.set_label("—");
-                self.signal_bars
-                    .set_icon_name(Some("network-cellular-signal-none-symbolic"));
                 self.bluetooth_icon
                     .set_icon_name(Some("bluetooth-symbolic"));
                 self.bluetooth_label.set_label("—");
                 self.wifi_icon
                     .set_icon_name(Some("network-wireless-symbolic"));
                 self.wifi_label.set_label("—");
-                self.wifi_bars
-                    .set_icon_name(Some("network-wireless-signal-none-symbolic"));
                 self.mockup.set_form_factor(FormFactor::Phone);
                 self.mockup
                     .set_description(&mockup_description(FormFactor::Phone, &device));
@@ -346,17 +330,15 @@ impl DeviceCard {
                 .unwrap_or_else(|| "—".to_owned()),
         );
 
-        let (wifi_icon, wifi_text) = wifi_display(info);
-        self.wifi_icon.set_icon_name(Some(wifi_icon));
-        self.wifi_label.set_label(&wifi_text);
-        self.wifi_bars
+        // The left icon is the live strength indicator; there is no second
+        // signal icon on the right any more.
+        self.wifi_icon
             .set_icon_name(Some(wifi_bars_icon(info.wifi_on, info.wifi_rssi)));
+        self.wifi_label.set_label(&wifi_text(info));
 
         self.signal_icon
             .set_icon_name(Some(signal_icon_name(info.signal_level)));
         self.signal_label.set_label(&cell_line(info));
-        self.signal_bars
-            .set_icon_name(Some(signal_icon_name(info.signal_level)));
 
         let (bluetooth_icon, bluetooth_text) = match info.bluetooth_on {
             Some(true) => ("bluetooth-active-symbolic", gettext("On")),
@@ -432,9 +414,9 @@ impl DeviceCard {
         if !plugins.is_enabled(Plugin::Connectivity) {
             self.wifi_label.set_label(&off);
             self.signal_label.set_label(&off);
-            self.wifi_bars
+            self.wifi_icon
                 .set_icon_name(Some("network-wireless-signal-none-symbolic"));
-            self.signal_bars
+            self.signal_icon
                 .set_icon_name(Some("network-cellular-signal-none-symbolic"));
         }
         if !plugins.is_enabled(Plugin::Notifications) {
@@ -529,7 +511,9 @@ fn cell_line(info: &LiveInfo) -> String {
 fn wifi_bars_icon(on: Option<bool>, rssi: Option<i32>) -> &'static str {
     match (on, rssi) {
         (Some(true), Some(rssi)) => wifi_signal_icon(rssi),
-        _ => "network-wireless-signal-none-symbolic",
+        (Some(true), None) => "network-wireless-symbolic",
+        (Some(false), _) => "network-wireless-disabled-symbolic",
+        (None, _) => "network-wireless-symbolic",
     }
 }
 
@@ -561,16 +545,12 @@ fn signal_icon_name(level: Option<u8>) -> &'static str {
     }
 }
 
-/// Wi-Fi icon and label: the SSID is the useful line, the bars carry the
-/// strength (the card has no room for a dBm reading as well).
-fn wifi_display(info: &LiveInfo) -> (&'static str, String) {
+/// The label beside the live Wi-Fi strength icon.
+fn wifi_text(info: &LiveInfo) -> String {
     match info.wifi_on {
-        Some(false) => ("network-wireless-disabled-symbolic", gettext("Off")),
-        Some(true) => (
-            "network-wireless-symbolic",
-            info.wifi_ssid.clone().unwrap_or_else(|| gettext("On")),
-        ),
-        None => ("network-wireless-symbolic", "—".to_owned()),
+        Some(false) => gettext("Off"),
+        Some(true) => info.wifi_ssid.clone().unwrap_or_else(|| gettext("On")),
+        None => "—".to_owned(),
     }
 }
 
