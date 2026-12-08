@@ -68,7 +68,7 @@ impl Discovery {
     ///
     /// `tcp_port` is the port the phone should connect to for TLS; it is part
     /// of every announcement.
-    /// `targets` holds addresses Tumbu has already heard from or connected
+    /// `targets` holds addresses Taoot has already heard from or connected
     /// to; they get the announcement directly, because some access points and
     /// phones drop broadcasts.
     pub fn start(
@@ -168,7 +168,7 @@ fn run(
                             continue;
                         };
 
-                        // Answer directly so the phone learns about Tumbu as well.
+                        // Answer directly so the phone learns about Taoot as well.
                         if let std::net::IpAddr::V4(address) = peer.address
                             && !is_local_ipv4(address)
                             && let Ok(mut targets) = targets.lock()

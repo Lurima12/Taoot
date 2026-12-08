@@ -2,7 +2,7 @@
 
 //! KDE Connect companion link (CR-19).
 //!
-//! Tumbu speaks the KDE Connect protocol itself; the GSConnect extension is
+//! Taoot speaks the KDE Connect protocol itself; the GSConnect extension is
 //! not required. The protocol facts here come from the KDE Connect desktop
 //! source (`core/deviceinfo.h`, `core/networkpacket.cpp`,
 //! `core/backends/lan/lanlinkprovider.cpp`) and were confirmed against the

@@ -2,13 +2,13 @@
 
 //! Host side of KDE Connect's RunCommand plugin (CR-20).
 //!
-//! The paired phone lists the commands Tumbu offers and can run one; the
+//! The paired phone lists the commands Taoot offers and can run one; the
 //! command runs here, on the computer. Packet shapes come from KDE's
 //! `runcommandplugin.cpp` / `kdeconnect_runcommand.json`:
 //!
 //! * the phone sends `kdeconnect.runcommand.request` with either
 //!   `requestCommandList: true`, `key: <id>`, `setup: true` or `stop: true`;
-//! * Tumbu answers with `kdeconnect.runcommand` (`commandList` as a JSON
+//! * Taoot answers with `kdeconnect.runcommand` (`commandList` as a JSON
 //!   string, `canAddCommand: true`) and `kdeconnect.runcommand.output`
 //!   (`commandStarted`, `commandOutput`, `commandFinished` with an `id`).
 //!

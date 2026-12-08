@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tumbu's own KDE Connect identity, persisted between runs.
+//! Taoot's own KDE Connect identity, persisted between runs.
 //!
 //! KDE Connect identifies a device by a stable ID of 32–38 characters. The
 //! phone remembers the ID and the TLS certificate of a paired device, so the
@@ -8,8 +8,8 @@
 //! `link.conf`; a missing or invalid ID is replaced, which also means the
 //! phone has to pair again.
 //!
-//! The device name is "Tumbu on <host>", so a phone that also runs GSConnect
-//! (which announces the bare host name) shows Tumbu as a separate computer.
+//! The device name is "Taoot on <host>", so a phone that also runs GSConnect
+//! (which announces the bare host name) shows Taoot as a separate computer.
 //! KDE's filter is applied so the name is valid on the wire.
 //!
 //! Core stays free of GTK imports.
@@ -26,7 +26,7 @@ use crate::core::kdeconnect::identity::{Identity, filter_device_name, is_valid_d
 /// ones are only a hint and are replaced by newer ones.
 const MAX_REMEMBERED_PEERS: usize = 4;
 
-/// Tumbu's identity on the network.
+/// Taoot's identity on the network.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinkSettings {
     pub device_id: String,
@@ -50,7 +50,7 @@ impl LinkSettings {
     }
 
     /// A fresh identity: a random UUID (valid as a KDE Connect device ID) and
-    /// the Tumbu name for this computer.
+    /// the Taoot name for this computer.
     pub fn generate() -> Self {
         Self {
             device_id: glib::uuid_string_random().to_string(),
@@ -140,9 +140,9 @@ impl LinkSettings {
 fn host_device_name() -> String {
     let host = filter_device_name(&glib::host_name());
     if host.is_empty() {
-        "Tumbu".to_owned()
+        "Taoot".to_owned()
     } else {
-        filter_device_name(&format!("Tumbu on {host}"))
+        filter_device_name(&format!("Taoot on {host}"))
     }
 }
 
@@ -157,7 +157,7 @@ mod tests {
     use super::*;
 
     fn temp_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("tumbu-link-{}-{name}.conf", std::process::id()))
+        std::env::temp_dir().join(format!("taoot-link-{}-{name}.conf", std::process::id()))
     }
 
     #[test]

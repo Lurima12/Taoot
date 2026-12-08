@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Tumbu's TLS identity for the companion link.
+//! Taoot's TLS identity for the companion link.
 //!
 //! KDE Connect pairs by exchanging self-signed TLS certificates. Each device
 //! keeps one certificate and pins the other device's certificate after
@@ -26,7 +26,7 @@ use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
 use openssl::x509::{X509, X509NameBuilder};
 
-/// The key pair and certificate Tumbu presents on the link.
+/// The key pair and certificate Taoot presents on the link.
 pub struct Certificate {
     cert: X509,
     key: PKey<Private>,
@@ -61,9 +61,9 @@ impl Certificate {
         let mut name = X509NameBuilder::new().map_err(|error| error.to_string())?;
         name.append_entry_by_text("CN", device_id)
             .map_err(|error| error.to_string())?;
-        name.append_entry_by_text("O", "Tumbu")
+        name.append_entry_by_text("O", "Taoot")
             .map_err(|error| error.to_string())?;
-        name.append_entry_by_text("OU", "Tumbu")
+        name.append_entry_by_text("OU", "Taoot")
             .map_err(|error| error.to_string())?;
         let name = name.build();
 
@@ -249,7 +249,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("tumbu-cert-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("taoot-cert-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         dir
     }

@@ -12,7 +12,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-/// Protocol version Tumbu implements. The phone's KDE Connect app also
+/// Protocol version Taoot implements. The phone's KDE Connect app also
 /// reports 8; the desktop refuses peers below 8.
 pub const PROTOCOL_VERSION: i32 = 8;
 
@@ -128,7 +128,7 @@ impl Packet {
     }
 }
 
-/// What Tumbu calls itself on the network.
+/// What Taoot calls itself on the network.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Identity {
     pub device_id: String,
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn ignores_its_own_announcement() {
-        let me = Identity::new(PHONE_ID.to_owned(), "Tumbu".to_owned());
+        let me = Identity::new(PHONE_ID.to_owned(), "Taoot".to_owned());
         let raw = me.discovery_packet(UDP_PORT).to_bytes();
         assert!(peer_from_discovery(&raw, "127.0.0.1".parse().unwrap(), PHONE_ID).is_none());
     }
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn discovery_packet_carries_the_tcp_port() {
-        let me = Identity::new("a".repeat(32), "Tumbu".to_owned());
+        let me = Identity::new("a".repeat(32), "Taoot".to_owned());
         let packet = me.discovery_packet(1750);
         assert_eq!(packet.kind, PACKET_TYPE_IDENTITY);
         assert_eq!(packet.body_str("deviceId"), Some("a".repeat(32).as_str()));
@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn connection_packet_names_the_target() {
-        let me = Identity::new("a".repeat(32), "Tumbu".to_owned());
+        let me = Identity::new("a".repeat(32), "Taoot".to_owned());
         let packet = me.connection_packet(PHONE_ID, 8);
         assert_eq!(packet.body_str("targetDeviceId"), Some(PHONE_ID));
         assert_eq!(packet.body_i64("targetProtocolVersion"), Some(8));
@@ -368,7 +368,7 @@ mod tests {
 
     #[test]
     fn identity_packet_round_trips_through_a_line() {
-        let mut me = Identity::new("a".repeat(32), "Tumbu".to_owned());
+        let mut me = Identity::new("a".repeat(32), "Taoot".to_owned());
         me.device_type = DeviceType::Desktop;
         me.outgoing_capabilities = vec!["kdeconnect.ping".to_owned()];
         let bytes = me.identity_packet().to_bytes();

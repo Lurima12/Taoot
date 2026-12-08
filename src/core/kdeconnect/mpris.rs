@@ -2,7 +2,7 @@
 
 //! Multimedia control (MPRIS), the desktop half of KDE Connect's plugin.
 //!
-//! The phone is the controller: Tumbu lists the MPRIS players on this
+//! The phone is the controller: Taoot lists the MPRIS players on this
 //! session, sends their state and performs the requested actions. Facts from
 //! `plugins/mpriscontrol/mpriscontrolplugin.cpp`:
 //!

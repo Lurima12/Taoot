@@ -1,4 +1,4 @@
-# DESIGN.md — Tumbu: what the user receives
+# DESIGN.md — Taoot: what the user receives
 
 ## Goals and principles
 - **P1 Native first:** libadwaita widgets, GNOME HIG, follow system light/dark and accent. No custom theme.
@@ -52,7 +52,7 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 - **Two pane headers (CR-30):** each pane owns its `AdwToolbarView`/`AdwHeaderBar`, level with the other. The sidebar header holds [Ring] at the start and the centered device switcher; the content header holds the [Sidebar] toggle at the start, the view tabs centered and [Menu] at the end. The sidebar header shows no window title buttons; the content header keeps them.
 - **Sidebar device popover** (CR-15, supersedes the header menu of CR-1): a flat menu button at the top of the sidebar, above the mockup, shows the selected device's name (or "No device") and opens a popover with the live device list (ready/unauthorized/offline) and "Add device...". Several devices can be listed; one is selected at a time. The selected device's name is no longer printed below the mockup.
 - **Left sidebar** (collapsible): the device popover (CR-15) above the mockup, the mockup, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), two bottom shortcuts: **Send files** and **Install APKs** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). The device name is not repeated under the mockup. The seven info groups live in the **Device details** dialog (CR-5), opened from the (i) button on a device row in the popover (CR-29); [Ring] sits in the sidebar pane header (CR-29/30). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
-- **Content:** `AdwViewSwitcher` pages Mirror, Phone, Terminal, Logs, centered in the content pane header with [Sidebar] at its start. Primary menu [Menu] at the end: Shortcuts (S7), Toolchain (S6), Commands…, Remote input…, Plugins & Advanced…, About Tumbu; the last three open dialogs (CR-18).
+- **Content:** `AdwViewSwitcher` pages Mirror, Phone, Terminal, Logs, centered in the content pane header with [Sidebar] at its start. Primary menu [Menu] at the end: Shortcuts (S7), Toolchain (S6), Commands…, Remote input…, Plugins & Advanced…, About Taoot; the last three open dialogs (CR-18).
 - **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
 
 ## Wireframes (ASCII, structure only)
@@ -60,7 +60,7 @@ The W1-W3 drawings below predate CR-29/CR-30: the built window now has two pane 
 **W1 — wide, sidebar open.** `v` expanded, `>` collapsed. The mockup is an illustration (phone shown; tablet variant below) and can animate for transfer status (CR-16).
 ```
 +------------------------------------------------------------------------------+
-| [Sidebar] Tumbu    Mirror | Terminal | Logs            [Menu]              |
+| [Sidebar] Taoot    Mirror | Terminal | Logs            [Menu]              |
 +------------------------+-----------------------------------------------------+
 |     [My phone ▾]        |                                                     |
 |      .---------.       | Mirror                                              |
@@ -85,7 +85,7 @@ The W1-W3 drawings below predate CR-29/CR-30: the built window now has two pane 
 **W2 — sidebar collapsed** (content takes the full width).
 ```
 +------------------------------------------------------------------------------+
-| [Sidebar] Tumbu    Mirror | Terminal | Logs          [Menu]                 |
+| [Sidebar] Taoot    Mirror | Terminal | Logs          [Menu]                 |
 +------------------------------------------------------------------------------+
 | Mirror   [> Start mirroring]  [Stop]                                         |
 | (options use the full width; [Sidebar] re-opens the sidebar)                 |
@@ -94,7 +94,7 @@ The W1-W3 drawings below predate CR-29/CR-30: the built window now has two pane 
 **W3 — narrow:** content (left); sidebar overlay opened with [Sidebar] (right).
 ```
 +----------------------------+   +----------------------------+
-| [S] Tumbu               [M]|   | [S] Tumbu               [M]|
+| [S] Taoot               [M]|   | [S] Taoot               [M]|
 +----------------------------+   +------------------+---------+
 | Mirror | Terminal | Logs   |   | [My phone ▾]      |:::::::::|
 | [> Start mirroring]        |   |    .-------.     |:::::::::|
@@ -144,20 +144,20 @@ Also: named presets (Save/Load/Delete) stored in a GKeyFile under the app config
 
 ## Companion (M11, approved prototype)
 
-R15, F13, F14. GSConnect is not required: Tumbu implements the KDE Connect protocol over the LAN (CR-19) and falls back to adb polling for indicators when the link is absent.
+R15, F13, F14. GSConnect is not required: Taoot implements the KDE Connect protocol over the LAN (CR-19) and falls back to adb polling for indicators when the link is absent.
 
-**Implementation status (2026-12-03):** the Phone tab overview, the shared live state, the sidebar Ring button and the Plugins & Advanced dialog are built and verified on the phone. Plugin switches persist; switching one off stops its adb polling and shows Off. The overview cards open their own sub-pages (Notifications, Messages, Clipboard Manager, Telephony); each states the missing companion-link part and explains a plugin that is off on its own page. The Commands dialog manages a persisted list and runs a line on the phone through adb (add/delete/run, output in the dialog, destructive lines ask first); the Remote input dialog shows its switch and says the feature is not available yet. The **Link companion** page is built: it announces Tumbu over UDP 1716 from each interface and directly to known addresses, lists phones from their UDP identity or the TCP connection they open, pairs with KDE Connect's TLS exchange (self-signed certificate, pinned peer certificate, verification key shown on both sides) and keeps Pair/Unpair, Connected/Offline and protocol version visible; **Connect by IP** covers networks that drop broadcasts. The link advertises only enabled plugins. Battery, cellular connectivity, the notification inbox (dismiss, reply, clear all), the text clipboard, telephony (call state and ringer mute), SMS (thread list, messages, send) and the Find phone ping are wired end to end, so their pages do real work; commands run over adb and the reverse direction uses KDE Connect's RunCommand plugin (phone triggers, the command runs here), and remote input has a documented portal design but stays disabled until it is built and verified.
+**Implementation status (2026-12-03):** the Phone tab overview, the shared live state, the sidebar Ring button and the Plugins & Advanced dialog are built and verified on the phone. Plugin switches persist; switching one off stops its adb polling and shows Off. The overview cards open their own sub-pages (Notifications, Messages, Clipboard Manager, Telephony); each states the missing companion-link part and explains a plugin that is off on its own page. The Commands dialog manages a persisted list and runs a line on the phone through adb (add/delete/run, output in the dialog, destructive lines ask first); the Remote input dialog shows its switch and says the feature is not available yet. The **Link companion** page is built: it announces Taoot over UDP 1716 from each interface and directly to known addresses, lists phones from their UDP identity or the TCP connection they open, pairs with KDE Connect's TLS exchange (self-signed certificate, pinned peer certificate, verification key shown on both sides) and keeps Pair/Unpair, Connected/Offline and protocol version visible; **Connect by IP** covers networks that drop broadcasts. The link advertises only enabled plugins. Battery, cellular connectivity, the notification inbox (dismiss, reply, clear all), the text clipboard, telephony (call state and ringer mute), SMS (thread list, messages, send) and the Find phone ping are wired end to end, so their pages do real work; commands run over adb and the reverse direction uses KDE Connect's RunCommand plugin (phone triggers, the command runs here), and remote input has a documented portal design but stays disabled until it is built and verified.
 
 ### Navigation
 - Main tabs: Mirror · Phone · Terminal · Logs.
-- Hamburger menu: Shortcuts, Toolchain, **Commands…**, **Remote input…**, **Plugins & Advanced…**, About Tumbu. The last three are dialogs.
+- Hamburger menu: Shortcuts, Toolchain, **Commands…**, **Remote input…**, **Plugins & Advanced…**, About Taoot. The last three are dialogs.
 - Sidebar: device popover, mockup, live indicators, **Ring** above **Details**, Send files/Install APKs. Ring is disabled without the link/ping plugin.
 - Connection status is one line: `My phone · USB · Linked`; only `Link lost` is surfaced as a problem (Opsi B).
 
 ### Phone tab
 - Overview cards (2 columns wide, 1 narrow): Battery (icon + level + charging), Connection (icon; Bluetooth On/Off, Wi-Fi SSID, active SIM carrier + generation with the live strength icon), Notifications (icon + count + latest), Clipboard (icon + preview + button), Messages (icon + button), Calls (icon + state + mute when ringing). Icons sit on their own left-aligned line; Battery and Notifications put theirs beside the number.
 - Pages pushed from the cards: Notifications (dismiss, clear all), Messages (threads + send), Clipboard Manager (history, copy/send/pin/delete/clear), Telephony (call state, mute).
-- Clipboard Manager is a Tumbu-local history of synced items and what you send from here; GNOME Wayland does not let a normal app capture clipboard from other apps in the background.
+- Clipboard Manager is a Taoot-local history of synced items and what you send from here; GNOME Wayland does not let a normal app capture clipboard from other apps in the background.
 - Telephony reports call state and mutes the ringer; it does not answer or hang up.
 
 ### Companion link (Phone tab)
@@ -167,12 +167,12 @@ R15, F13, F14. GSConnect is not required: Tumbu implements the KDE Connect proto
 - Remote input is still disabled with **Not available yet**; everything else on the page is real.
 
 ### Dialogs
-- **Commands**: two lists. **On the phone** — named phone shell lines (`input keyevent 26`); Run splits the line into arguments (no local shell), sends it as `adb shell` to the selected phone, asks first for destructive lines, and streams the output into the dialog. **On this computer** — commands offered to the paired phone through KDE Connect's built-in RunCommand plugin; the phone lists them and triggers one, which runs here as an argv split (never `sh -c`, C3), so pipes/redirection do not work. The phone's `setup` request opens this dialog. Offered commands run inside Tumbu's Flatpak sandbox, so only programs the sandbox provides are available. The Commands plugin switch gates both.
+- **Commands**: two lists. **On the phone** — named phone shell lines (`input keyevent 26`); Run splits the line into arguments (no local shell), sends it as `adb shell` to the selected phone, asks first for destructive lines, and streams the output into the dialog. **On this computer** — commands offered to the paired phone through KDE Connect's built-in RunCommand plugin; the phone lists them and triggers one, which runs here as an argv split (never `sh -c`, C3), so pipes/redirection do not work. The phone's `setup` request opens this dialog. Offered commands run inside Taoot's Flatpak sandbox, so only programs the sandbox provides are available. The Commands plugin switch gates both.
 - **Remote input**: enable switch, permission flow (RemoteDesktop portal on Wayland), status, instructions. The phone controls this computer as a trackpad/keyboard.
 - **Plugins & Advanced**: plugin toggles (Battery, Connectivity, Notifications, Clipboard, Telephony, Commands, Find phone, SMS, Remote input) + device identity (name, ID, port, certificate) + copy fingerprint/reconnect/unpair. Turning a plugin off stops its data/actions and capability, not just the UI.
 
 ### Remote input (planned, not implemented)
-- **Protocol (verified):** with the RemoteInput plugin on, Tumbu advertises `kdeconnect.mousepad.request` as an incoming capability; on connect it sends `kdeconnect.mousepad.keyboardstate` with `{state: <bool>}` to tell the phone whether keyboard input is supported. Each packet carries `dx`/`dy` (float, pointer motion, or scroll amounts when `scroll: true`), the buttons `singleclick`/`doubleclick`/`middleclick`/`rightclick`/`singlehold`/`singlerelease`, `x`/`y` (absolute pointer), `key` (text to type), `specialKey` (index into KDE's key map) and the modifiers `alt`/`super`/`ctrl`/`shift`.
+- **Protocol (verified):** with the RemoteInput plugin on, Taoot advertises `kdeconnect.mousepad.request` as an incoming capability; on connect it sends `kdeconnect.mousepad.keyboardstate` with `{state: <bool>}` to tell the phone whether keyboard input is supported. Each packet carries `dx`/`dy` (float, pointer motion, or scroll amounts when `scroll: true`), the buttons `singleclick`/`doubleclick`/`middleclick`/`rightclick`/`singlehold`/`singlerelease`, `x`/`y` (absolute pointer), `key` (text to type), `specialKey` (index into KDE's key map) and the modifiers `alt`/`super`/`ctrl`/`shift`.
 - **Injection:** through the `org.freedesktop.portal.RemoteDesktop` portal, which the GNOME runtime already provides: `CreateSession`, `SelectDevices` (pointer + keyboard), `Start` (with the window as parent, so the user sees one consent dialog), then `NotifyPointerMotion`, `NotifyPointerMotionAbsolute`, `NotifyPointerButton`, `NotifyPointerAxis(Discrete)`, `NotifyKeyboardKeycode`/`Keysym` (and `NotifyTouch*` if wanted). `ConnectToEIS` is the libei alternative. Talking to the portal needs either a small crate or GDBus; the choice is part of the implementation stage.
 - **Safety:** inject only while the plugin switch is on and a portal session is active; end the session when the plugin is switched off, the link drops or the window closes. The switch stays disabled with **Not available yet** until this is implemented and verified on the phone.
 - **Mapping:** motion/scroll/buttons/keys above map one-to-one to portal calls; `specialKey` uses the same key table as KDE's plugin so the phone's arrow/Home/Back/Close keys behave as expected.
@@ -187,12 +187,12 @@ R15, F13, F14. GSConnect is not required: Tumbu implements the KDE Connect proto
 | --- | --- |
 | adb/scrcpy missing or broken | Banner with cause + details; actions disabled |
 | Device `unauthorized` / offline | Unauthorized: row + sidebar say "Allow USB debugging on the phone". Offline: row greyed, running session ends cleanly with a message |
-| Option needs a sandbox permission (v4l2 sink; OTG if USB access proves insufficient) | Option stays visible, flagged; `AdwBanner`/dialog explains and shows a copyable `flatpak override --user --device=all io.github.Lurima12.Tumbu`, then "restart the app". The app never changes permissions itself |
+| Option needs a sandbox permission (v4l2 sink; OTG if USB access proves insufficient) | Option stays visible, flagged; `AdwBanner`/dialog explains and shows a copyable `flatpak override --user --device=all io.github.Lurima12.Taoot`, then "restart the app". The app never changes permissions itself |
 | Wireless IP/port changed | "Reconnect" in row menu; saved devices keep the name only, never the pairing code |
 | scrcpy exit non-zero / install fails / adb server clash | Toast + Logs entry: exit code or adb's reason verbatim; clash gets its own message (K1, D7) |
 | Plugin switched off | Its capability is not advertised, packets are ignored, background pollers/sessions stop, and its entry shows "plugin off" with a reason; never fake data |
 | Companion link disconnected | Indicators fall back to adb where possible; link-only features are disabled with "Link companion"; the status line shows "Link lost" only when a link existed |
-| Wayland clipboard / remote input | Clipboard history is Tumbu-local and captures only synced items + manual sends; remote input uses the RemoteDesktop portal and needs a one-time user consent |
+| Wayland clipboard / remote input | Clipboard history is Taoot-local and captures only synced items + manual sends; remote input uses the RemoteDesktop portal and needs a one-time user consent |
 
 ## Accessibility and copy
 Full keyboard navigation (sidebar toggle included); labels on icon-only buttons; mockup has an accessible description (form factor, model, connection); no meaning by colour alone. Copy is English only, gettext-wrapped (`po/`).

@@ -5,7 +5,7 @@
 //! Pairing pins the phone's TLS certificate. The device ID and certificate are
 //! kept in `trusted.conf` so a restart stays paired; the certificate is stored
 //! as PEM and its fingerprint is derived when needed. Unpairing removes the
-//! entry, which is also what makes Tumbu reject that certificate later.
+//! entry, which is also what makes Taoot reject that certificate later.
 //!
 //! Core stays free of GTK imports.
 
@@ -128,7 +128,7 @@ mod tests {
     use crate::core::kdeconnect::cert::Certificate;
 
     fn temp_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("tumbu-trust-{}-{name}.conf", std::process::id()))
+        std::env::temp_dir().join(format!("taoot-trust-{}-{name}.conf", std::process::id()))
     }
 
     fn device(id: &str, name: &str) -> TrustedDevice {

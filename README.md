@@ -1,8 +1,8 @@
-# Tumbu
+# Taoot
 
 A native GNOME front-end for [scrcpy](https://github.com/Genymobile/scrcpy).
 
-Tumbu lists the Android devices attached to your computer, shows their state, and
+Taoot lists the Android devices attached to your computer, shows their state, and
 launches scrcpy in its own window. It does not re-implement mirroring: it builds
 scrcpy's command line and shows the output. On top of that it offers a device
 panel with live phone data and a companion link that speaks the KDE Connect
@@ -33,7 +33,7 @@ protocol, so the GSConnect extension is not required.
 - **Phone tab** — an overview of battery, connection and notifications, plus
   sub-pages for the notification inbox (dismiss / reply / clear), messages
   (threads and sending), the clipboard, and call state with ringer mute.
-- **Companion link** — Tumbu implements KDE Connect itself (discovery, TLS
+- **Companion link** — Taoot implements KDE Connect itself (discovery, TLS
   pairing with a pinned certificate and a shared verification key, capability
   negotiation) for battery, connectivity, notifications, clipboard, telephony,
   SMS and Find phone. Phones are also reachable with **Connect by IP** when a
@@ -61,33 +61,33 @@ flatpak install --user org.gnome.Platform//50 org.gnome.Sdk//50 \
   org.freedesktop.Sdk.Extension.rust-stable//25.08
 
 flatpak-builder --user --install --force-clean \
-  --state-dir=/tmp/tumbu-state --repo=/tmp/tumbu-repo \
-  /tmp/tumbu-build build-aux/io.github.Lurima12.Tumbu.json
+  --state-dir=/tmp/taoot-state --repo=/tmp/taoot-repo \
+  /tmp/taoot-build build-aux/io.github.Lurima12.Taoot.json
 
-flatpak run io.github.Lurima12.Tumbu
+flatpak run io.github.Lurima12.Taoot
 ```
 
 The first install downloads the pinned scrcpy release tarball (sha256 verified)
 and unpacks it into `/app/extra`. The application build itself runs offline from
 `build-aux/cargo-sources.json`.
 
-`scripts/build-flatpak.sh` runs the same build and writes a `Tumbu.flatpak`
+`scripts/build-flatpak.sh` runs the same build and writes a `Taoot.flatpak`
 bundle you can copy to another machine (which still needs
 `org.gnome.Platform//50`):
 
 ```sh
 scripts/build-flatpak.sh
-flatpak install --user ./Tumbu.flatpak
+flatpak install --user ./Taoot.flatpak
 ```
 
-Uninstall with `flatpak uninstall --user io.github.Lurima12.Tumbu`.
+Uninstall with `flatpak uninstall --user io.github.Lurima12.Taoot`.
 
 ## Companion link
 
-The companion link is Tumbu's own implementation of the KDE Connect protocol. It
+The companion link is Taoot's own implementation of the KDE Connect protocol. It
 does not call GSConnect, and the GSConnect extension can stay installed — but a
 phone keeps one companion link busy, so **disable GSConnect or KDE Connect on this
-computer while pairing with Tumbu**, and re-enable it afterwards if you want it.
+computer while pairing with Taoot**, and re-enable it afterwards if you want it.
 
 - Discovery uses UDP 1716 from every local interface and repeats the
   announcement directly to addresses that answered before; **Connect by IP** on
@@ -97,7 +97,7 @@ computer while pairing with Tumbu**, and re-enable it afterwards if you want it.
 - The identity advertises only the packet types of the plugins you enable in
   **Plugins & Advanced**, and switching a plugin off stops its work.
 - Commands offered to the phone run **inside the Flatpak sandbox**, so only
-  programs the sandbox provides are available, and — because Tumbu never uses a
+  programs the sandbox provides are available, and — because Taoot never uses a
   shell — pipes and redirection are not supported.
 
 ## Sandbox permissions
@@ -112,11 +112,11 @@ computer while pairing with Tumbu**, and re-enable it afterwards if you want it.
 | `--share=ipc` | shared memory for the display |
 | `--talk-name=org.mpris.MediaPlayer2.*` | Multimedia control lists and drives the desktop's MPRIS players for the phone |
 
-Tumbu uses adb's standard port 5037. Only one adb server can own a USB device, so
-Tumbu shares the port with any adb server you already run, and adb replaces a
+Taoot uses adb's standard port 5037. Only one adb server can own a USB device, so
+Taoot shares the port with any adb server you already run, and adb replaces a
 server whose version differs. Any local process that can reach
 `127.0.0.1:5037` can control the phone — that is how adb works, not something
-specific to Tumbu.
+specific to Taoot.
 
 ## Development
 
@@ -125,7 +125,7 @@ Flatpak. The checks are offline once the crate cache exists:
 
 ```sh
 flatpak run --user --filesystem=$PWD --filesystem=/tmp --command=sh org.gnome.Sdk//50 -c \
-  'export PATH=/usr/lib/sdk/rust-stable/bin:$PATH; export CARGO_HOME=/tmp/tumbu-cargo-home; \
+  'export PATH=/usr/lib/sdk/rust-stable/bin:$PATH; export CARGO_HOME=/tmp/taoot-cargo-home; \
    cd '"$PWD"'; cargo fmt --check && cargo clippy --all-targets --offline -- -D warnings && cargo test --offline'
 ```
 
@@ -147,7 +147,7 @@ The spec pack lives next to the code: [`AGENTS.md`](AGENTS.md) (rules),
 - `adb` comes from Android platform-tools (Google).
 - Built with GTK 4 and libadwaita.
 
-Tumbu is an unofficial front-end. It is not affiliated with or endorsed by
+Taoot is an unofficial front-end. It is not affiliated with or endorsed by
 Genymobile or Google. Android is a trademark of Google LLC.
 
 ## License

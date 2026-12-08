@@ -2,7 +2,7 @@
 
 //! The companion link: discovery, TLS pairing and the connected phone.
 //!
-//! This is the manager the UI talks to. It owns Tumbu's identity and
+//! This is the manager the UI talks to. It owns Taoot's identity and
 //! certificate, announces the TCP port the phone should connect to, accepts
 //! incoming links, starts outgoing pairing, and keeps pairing state in
 //! [`TrustedDevices`]. Every fact about the wire protocol comes from the KDE
@@ -65,14 +65,14 @@ const LINK_READ_TIMEOUT: Duration = Duration::from_secs(1);
 pub enum LinkEvent {
     /// A device announced itself on the network.
     Peer(Peer),
-    /// Tumbu asked the phone to pair and is waiting for the answer. The
+    /// Taoot asked the phone to pair and is waiting for the answer. The
     /// verification key is the same eight hex digits the phone shows; the
     /// user compares them before accepting.
     Pairing {
         device_name: String,
         verification_key: String,
     },
-    /// The phone asks whether Tumbu may pair with it.
+    /// The phone asks whether Taoot may pair with it.
     PairRequest {
         device_id: String,
         device_name: String,
@@ -334,7 +334,7 @@ impl Link {
         }
     }
 
-    /// Follow the plugin switches: advertise only the packet types Tumbu
+    /// Follow the plugin switches: advertise only the packet types Taoot
     /// really handles, and stop handling the others immediately.
     pub fn set_plugins(&self, plugins: Plugins) {
         let unchanged = self
@@ -545,7 +545,7 @@ impl Link {
             .unwrap_or(false);
         if !requested {
             self.shared.emit(LinkEvent::PairFailed {
-                message: "The phone is not connected to Tumbu right now; open KDE Connect on it and try again."
+                message: "The phone is not connected to Taoot right now; open KDE Connect on it and try again."
                     .to_owned(),
             });
         }
@@ -668,7 +668,7 @@ fn pair_with(shared: &Arc<Shared>, peer: Peer) {
 
 /// Ask the phone to pair over an open link and wait for its answer. Both
 /// sides call [`finish_pairing`] after accepting, so the same exchange works
-/// whether Tumbu or the phone opened the connection.
+/// whether Taoot or the phone opened the connection.
 fn perform_pairing(
     shared: &Arc<Shared>,
     connection: &mut Connection,
@@ -770,7 +770,7 @@ fn incoming(shared: &Arc<Shared>, tcp: TcpStream) {
         // instead of sending its own identity back over UDP (see
         // `LanLinkProvider.udpPacketReceived`), so the phone is known here
         // first. Its KDE Connect app listens on a port from the UDP identity
-        // packet, which Tumbu has not seen yet: tcp_port 0 means "pair from
+        // packet, which Taoot has not seen yet: tcp_port 0 means "pair from
         // the phone".
         shared.emit(LinkEvent::Peer(Peer {
             identity: connection.peer().clone(),

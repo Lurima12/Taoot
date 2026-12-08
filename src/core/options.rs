@@ -574,13 +574,13 @@ mod tests {
     #[test]
     fn preview_quotes_only_what_needs_it() {
         let options = ScrcpyOptions {
-            window_title: Some("Tumbu's phone".to_owned()),
+            window_title: Some("Taoot's phone".to_owned()),
             ..ScrcpyOptions::default()
         };
 
         assert_eq!(
             options.preview("/app/extra/scrcpy", Some("ABC123DEF456")),
-            "/app/extra/scrcpy -s ABC123DEF456 '--window-title=Tumbu'\\''s phone'"
+            "/app/extra/scrcpy -s ABC123DEF456 '--window-title=Taoot'\\''s phone'"
         );
     }
 

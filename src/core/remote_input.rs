@@ -557,7 +557,7 @@ fn empty_options() -> HashMap<String, glib::Variant> {
 fn next_token(prefix: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     format!(
-        "tumbu_{prefix}_{}_{}",
+        "taoot_{prefix}_{}_{}",
         std::process::id(),
         COUNTER.fetch_add(1, Ordering::Relaxed)
     )

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
-  <schema id="io.github.Lurima12.Tumbu" path="/io/github/Lurima12/Tumbu/">
+  <schema id="io.github.Lurima12.Taoot" path="/io/github/Lurima12/Taoot/">
     <key name="window-width" type="i">
       <default>1000</default>
       <summary>Window width</summary>

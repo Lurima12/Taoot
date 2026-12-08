@@ -56,7 +56,7 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
 
     let update_hint = gtk::Label::builder()
         .label(gettext(
-            "Downloads the official release into this app's data; restart Tumbu to use it.",
+            "Downloads the official release into this app's data; restart Taoot to use it.",
         ))
         .xalign(0.0)
         .wrap(true)
@@ -123,11 +123,11 @@ pub fn present(parent: &impl IsA<gtk::Widget>) {
                 match result {
                     Ok(Ok(_)) => {
                         release_slot.borrow_mut().take();
-                        button.set_label(&gettext("Updated; restart Tumbu"));
+                        button.set_label(&gettext("Updated; restart Taoot"));
                         row.set_subtitle(&format!(
-                            "scrcpy {version} is installed; restart Tumbu to use it"
+                            "scrcpy {version} is installed; restart Taoot to use it"
                         ));
-                        banner.set_title(&format!("scrcpy {version} installed; restart Tumbu"));
+                        banner.set_title(&format!("scrcpy {version} installed; restart Taoot"));
                         banner.set_revealed(true);
                     }
                     Ok(Err(err)) => {

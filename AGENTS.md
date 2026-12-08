@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**Project:** Tumbu (`io.github.Lurima12.Tumbu`, GPL-3.0) — a native GNOME GUI for scrcpy.
+**Project:** Taoot (`io.github.Lurima12.Taoot`, GPL-3.0) — a native GNOME GUI for scrcpy.
 **Stack:** Rust + GTK4 + libadwaita. **Ship:** Flatpak (local `.flatpak` first, Flathub later).
 **Audience:** Linux/GNOME users who mirror and control Android phones with scrcpy and adb.
 **Your role:** build it one milestone at a time, keep the spec and the code in agreement.
@@ -16,7 +16,7 @@ Skip files the task does not touch. `CHANGELOG.md` is history only.
 - Mirroring runs scrcpy as a **separate window**; this app is launcher + controls. No embedded video.
 - Distribution: local `.flatpak` / own repo first; Flathub is a later milestone.
 - UI language: English only (strings wrapped so i18n can be added later).
-- Name Tumbu; app ID `io.github.Lurima12.Tumbu`; licence GPL-3.0 (SPDX or-later vs only: default or-later, see D4).
+- Name Taoot; app ID `io.github.Lurima12.Taoot`; licence GPL-3.0 (SPDX or-later vs only: default or-later, see D4).
 - One phone and one mirroring session at a time. No interactive `adb shell` in v1 (console only).
 - Sandbox-restricted scrcpy options are not enabled by us: show a warning with the `flatpak override` command; the user applies it.
 - An AI agent writes the code; the user reviews. Keep steps small and reviewable.
@@ -62,5 +62,5 @@ When code and spec disagree, fix one and update the other in the same change.
 - Secrets stay out of files: never store or log Wi-Fi pairing codes; keep adb keys out of the repo.
 - Tracked files, commit messages and the changelog must never contain the real phone model/serial, a KDE device ID, a local IP address or the machine host name: write "the phone" or a documentation address (`192.0.2.x`). Live-verification notes are the usual leak; check `git diff` for these before every commit.
 - adb gives full control of a phone: confirm destructive commands (see DESIGN S4); never auto-run commands on a device the user did not pick.
-- Licences: Tumbu is GPL-3.0 (LICENSE file + SPDX header per source file); scrcpy is Apache-2.0 (verified), run as a separate process; ship its notice. Android platform-tools terms are `unverified` (see D3). Do not use Genymobile/Google logos or imply endorsement.
+- Licences: Taoot is GPL-3.0 (LICENSE file + SPDX header per source file); scrcpy is Apache-2.0 (verified), run as a separate process; ship its notice. Android platform-tools terms are `unverified` (see D3). Do not use Genymobile/Google logos or imply endorsement.
 - Parallel workers: one owner per file, one branch per milestone.

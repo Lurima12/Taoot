@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Locating and inspecting the external tools Tumbu drives (scrcpy and adb).
+//! Locating and inspecting the external tools Taoot drives (scrcpy and adb).
 //!
 //! This module must stay free of GTK imports; the UI calls into it from a
 //! worker thread and receives plain data back.
@@ -14,7 +14,7 @@ use std::process::Command;
 /// The first plan used a private port (5038) to stay out of the way of a host
 /// adb server, but adb only lets one server own a USB device: with a host
 /// server on 5037 running, a second server on 5038 never sees the phone. adb
-/// uses 5037 by default, so Tumbu shares it and lets adb replace a mismatched
+/// uses 5037 by default, so Taoot shares it and lets adb replace a mismatched
 /// host server. The value is set explicitly to override a stray
 /// `ANDROID_ADB_SERVER_PORT` from the environment.
 pub const ADB_SERVER_PORT: u16 = 5037;

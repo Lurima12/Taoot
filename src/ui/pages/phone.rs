@@ -348,7 +348,7 @@ impl PhonePage {
             sub_page(&views, "clipboard", &gettext("Clipboard Manager"));
         let clipboard_history = Rc::new(RefCell::new(ClipboardHistory::load()));
         let clipboard_status = status_label(&gettext(
-            "Texts that pass through Tumbu are kept as a list: what the phone copies, what you send, and what you copy again. Every desktop copy is not captured; reading the system clipboard continuously is not reliable on Wayland.",
+            "Texts that pass through Taoot are kept as a list: what the phone copies, what you send, and what you copy again. Every desktop copy is not captured; reading the system clipboard continuously is not reliable on Wayland.",
         ));
         clipboard_body.append(&clipboard_status);
 
@@ -555,7 +555,7 @@ impl PhonePage {
         devices_body.append(&link_scan);
 
         // Some access points drop the discovery broadcast. A phone's address
-        // typed once is then enough: Tumbu keeps announcing to it directly
+        // typed once is then enough: Taoot keeps announcing to it directly
         // and remembers it for the rest of the session.
         let connect_row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         connect_row.set_margin_top(6);
@@ -2646,7 +2646,7 @@ fn rebuild_link_lists(
     empty.set_visible(unpaired.is_empty());
     for peer in unpaired {
         // The phone's own listening port is only known from its UDP
-        // announcement. When it connected to Tumbu first, Pair goes over that
+        // announcement. When it connected to Taoot first, Pair goes over that
         // open connection instead of dialing the phone.
         let subtitle = if peer.tcp_port != 0 {
             format!(

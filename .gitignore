@@ -8,7 +8,7 @@ vendor/
 .cargo-home/
 /.cargo/
 
-# Workbench artifacts (not part of Tumbu)
+# Workbench artifacts (not part of Taoot)
 jsconfig.json
 settings
 

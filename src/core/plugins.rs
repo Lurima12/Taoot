@@ -190,7 +190,7 @@ mod tests {
     use super::*;
 
     fn temp_path(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("tumbu-plugins-{}-{name}.conf", std::process::id()))
+        std::env::temp_dir().join(format!("taoot-plugins-{}-{name}.conf", std::process::id()))
     }
 
     #[test]

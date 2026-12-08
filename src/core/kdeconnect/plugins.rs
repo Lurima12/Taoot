@@ -2,7 +2,7 @@
 
 //! Companion plugin packets (CR-19 stage C).
 //!
-//! Each KDE Connect plugin is a packet type. Tumbu advertises only the types
+//! Each KDE Connect plugin is a packet type. Taoot advertises only the types
 //! it really handles and only while the matching plugin switch is on, so
 //! turning a switch off stops the phone from sending that data (M11 rule).
 //!
@@ -30,7 +30,7 @@
 //!   `addresses`, `date`, `type`, `thread_id`, `sub_id`, `read`, an `event`
 //!   bitmask and, for MMS/RCS, `attachments` (each with `part_id`,
 //!   `mime_type`, an optional base64 `encoded_thumbnail` and a
-//!   `unique_identifier`); Tumbu asks with
+//!   `unique_identifier`); Taoot asks with
 //!   `kdeconnect.sms.request_conversations` or
 //!   `kdeconnect.sms.request_conversation` and sends with
 //!   `kdeconnect.sms.request` (version 2, `addresses`, `messageBody`, `subID`).
@@ -81,7 +81,7 @@ pub const PACKET_TYPE_MPRIS_REQUEST: &str = "kdeconnect.mpris.request";
 /// KDE's SMS packet version; both sides send this one.
 pub const SMS_PACKET_VERSION: i64 = 2;
 
-/// The packet types Tumbu can accept and send for the enabled plugins. The
+/// The packet types Taoot can accept and send for the enabled plugins. The
 /// phone sends a plugin's packets only when the type is in our incoming
 /// capabilities, and reads ours only from the outgoing list.
 pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
@@ -121,8 +121,8 @@ pub fn capabilities(plugins: &Plugins) -> (Vec<String>, Vec<String>) {
         outgoing.push(PACKET_TYPE_SMS_REQUEST_CONVERSATION.to_owned());
     }
     if plugins.is_enabled(Plugin::Share) {
-        // One-way for now: Tumbu sends files. The phone's share plugin opens
-        // the payload connection back to Tumbu when it has the bytes.
+        // One-way for now: Taoot sends files. The phone's share plugin opens
+        // the payload connection back to Taoot when it has the bytes.
         outgoing.push(PACKET_TYPE_SHARE_REQUEST.to_owned());
     }
     if plugins.is_enabled(Plugin::RemoteInput) || plugins.is_enabled(Plugin::Presentation) {
@@ -184,7 +184,7 @@ pub struct Connectivity {
 }
 
 impl Connectivity {
-    /// KDE reports one entry per SIM and shows the strongest; Tumbu does the
+    /// KDE reports one entry per SIM and shows the strongest; Taoot does the
     /// same so the sidebar matches the phone's own status bar.
     pub fn parse(packet: &Packet) -> Option<Self> {
         if packet.kind != PACKET_TYPE_CONNECTIVITY {
@@ -458,7 +458,7 @@ impl SmsMessage {
 /// example `sample_bank_abc12345_agent@rbm.goog`. The domain, the `_agent`
 /// suffix and the eight-character random token before it carry no meaning to
 /// a person, so they are dropped and the slug becomes words. The result is
-/// derived from the id alone; Tumbu does not guess a brand's real wordmark.
+/// derived from the id alone; Taoot does not guess a brand's real wordmark.
 pub fn business_name(agent: &str) -> String {
     let slug = agent.split('@').next().unwrap_or(agent);
     let slug = slug.strip_suffix("_agent").unwrap_or(slug);

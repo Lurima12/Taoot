@@ -1,8 +1,8 @@
 [Desktop Entry]
-Name=Tumbu
+Name=Taoot
 Comment=Mirror and control Android phones with scrcpy
-Exec=tumbu
-Icon=io.github.Lurima12.Tumbu
+Exec=taoot
+Icon=io.github.Lurima12.Taoot
 Terminal=false
 Type=Application
 Categories=Utility;GTK;

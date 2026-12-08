@@ -2,7 +2,7 @@
 
 //! Clipboard history (M11 follow-up).
 //!
-//! Tumbu only sees texts that pass through it: phone -> computer clipboard
+//! Taoot only sees texts that pass through it: phone -> computer clipboard
 //! events, texts sent from here, and copies made from the list. It is not a
 //! system-wide clipboard manager: reading every desktop copy is not reliable
 //! on Wayland, so claiming it would be dishonest.
@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn persists_only_when_opted_in() {
         let path =
-            std::env::temp_dir().join(format!("tumbu-clipboard-test-{}.json", std::process::id()));
+            std::env::temp_dir().join(format!("taoot-clipboard-test-{}.json", std::process::id()));
         let _ = fs::remove_file(&path);
 
         let mut history = history();

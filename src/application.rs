@@ -38,7 +38,7 @@ fn about_action(app: &adw::Application) -> gio::SimpleAction {
             .application_icon(config::APP_ID)
             .version(config::VERSION)
             .comments(gettext(
-                "Tumbu is an unofficial GNOME front-end for scrcpy. \
+                "Taoot is an unofficial GNOME front-end for scrcpy. \
                  Mirroring runs in scrcpy's own window.",
             ))
             .build();

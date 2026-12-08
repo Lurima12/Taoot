@@ -3,13 +3,13 @@
 Source: `docs/scrcpy-help-5.0.txt`, copied from the bundled binary:
 
 ```
-flatpak run --command=sh io.github.Lurima12.Tumbu -c '/app/extra/scrcpy --help' > docs/scrcpy-help-5.0.txt
+flatpak run --command=sh io.github.Lurima12.Taoot -c '/app/extra/scrcpy --help' > docs/scrcpy-help-5.0.txt
 ```
 
 C2 gate: `python3 scripts/check_option_matrix.py` fails when a long option in the help has no row (or a row is stale).
 
 - **UI** — dedicated control in the Mirror page.
-- **app** — used by Tumbu itself (version check, help).
+- **app** — used by Taoot itself (version check, help).
 - **raw** — reachable through the Advanced → Additional arguments field (shell-like split, never a shell).
 
 | Option | Control | Status |

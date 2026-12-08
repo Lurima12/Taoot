@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The TLS connection between Tumbu and the phone.
+//! The TLS connection between Taoot and the phone.
 //!
 //! The handshake follows KDE Connect's LAN link, including its unusual TLS
 //! roles (`LanLinkProvider::tcpSocketConnected`): the side that opens the TCP
@@ -272,7 +272,7 @@ pub fn accept_as_responder(
     let protocol = packet.body_i64("protocolVersion").unwrap_or(0);
     if protocol < i64::from(PROTOCOL_VERSION) {
         return Err(format!(
-            "the peer uses protocol {protocol}; Tumbu needs {PROTOCOL_VERSION}"
+            "the peer uses protocol {protocol}; Taoot needs {PROTOCOL_VERSION}"
         ));
     }
 
@@ -345,7 +345,7 @@ fn finish(
     }
     if peer.protocol_version < PROTOCOL_VERSION {
         return Err(format!(
-            "the phone uses protocol {}; Tumbu needs {PROTOCOL_VERSION}",
+            "the phone uses protocol {}; Taoot needs {PROTOCOL_VERSION}",
             peer.protocol_version
         ));
     }
@@ -467,7 +467,7 @@ mod tests {
         let connector = connector.build();
 
         let tcp = TcpStream::connect(address).expect("connect");
-        let mut stream = connector.connect("tumbu", tcp).expect("tls");
+        let mut stream = connector.connect("taoot", tcp).expect("tls");
         stream.write_all(b"hello").expect("write");
         stream.flush().expect("flush");
 
@@ -502,7 +502,7 @@ mod tests {
         let tcp = TcpStream::connect(address).expect("connect");
         // The client may see the close before it finishes writing; either way
         // the server must reject the certificate.
-        let _ = connector.connect("tumbu", tcp);
+        let _ = connector.connect("taoot", tcp);
 
         assert!(server.join().expect("join").is_err());
     }

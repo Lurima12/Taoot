@@ -13,7 +13,7 @@ Never invent a number. Where a limit needs a figure, measure a baseline first (s
 | C6 | Safety: destructive adb commands confirmed; pairing codes never logged or saved; no telemetry; no network use except adb | Test + log inspection + grep | R3, R7 |
 | C7 | Process hygiene: no orphan scrcpy/adb children after window close, crash of a child, or app quit | Manual + automated test that counts child processes | R11 |
 | C8 | Accessibility: keyboard-only flow for add device -> mirror -> terminal -> install; labels on icon buttons | Manual keyboard run incl. sidebar toggle; Accessibility inspector pass (verify tool) | R1 |
-| C9 | Licensing/metadata: scrcpy Apache-2.0 notice shipped; adb provisioning matches D3; `metainfo.xml` valid; GPL-3.0: `LICENSE` file + SPDX headers present; metainfo says Tumbu is an unofficial front-end for scrcpy | `appstreamcli validate`; licence file review | R9 |
+| C9 | Licensing/metadata: scrcpy Apache-2.0 notice shipped; adb provisioning matches D3; `metainfo.xml` valid; GPL-3.0: `LICENSE` file + SPDX headers present; metainfo says Taoot is an unofficial front-end for scrcpy | `appstreamcli validate`; licence file review | R9 |
 | C10 | Tested on real hardware: >= 1 physical phone over USB and wireless; Android version + model recorded; test a tablet too if available, else mark tablet detection unverified | Verification log in PROGRESS | R6, R7, R8 |
 
 ## Rules turned from user wishes

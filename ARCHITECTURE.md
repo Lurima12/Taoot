@@ -34,7 +34,7 @@ src/
     session.rs  one scrcpy child, output stream and cleanup (M4)
     wireless.rs  adb mdns/pair/connect/tcpip helpers (M6)
 data/   *.desktop  *.metainfo.xml  *.gschema.xml  icons/
-build-aux/  io.github.Lurima12.Tumbu.json (Flatpak manifest), cargo-sources.json
+build-aux/  io.github.Lurima12.Taoot.json (Flatpak manifest), cargo-sources.json
 po/  docs/  (OPTION-MATRIX.md, notes)
 ```
 
@@ -56,7 +56,7 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 ## Flatpak plan
 **Provisioning (D3, closed):** the official scrcpy Linux tarball (v5.0, 17,883,086 bytes, sha256 `f052ad9e…6549baed`; contains scrcpy, scrcpy-server and adb; verified) is downloaded as Flatpak `extra-data` at install time and unpacked by `apply_extra` into `/app/extra`, so the app does not redistribute it. Source-building scrcpy (SDL3, FFmpeg, libusb, server jar) is the Flathub-friendly path and is postponed.
 
-**Runtime updates (CR-14):** the Toolchain dialog checks the latest official GitHub release, downloads `scrcpy-linux-x86_64-vX.tar.gz`, verifies it against the release `SHA256SUMS.txt`, and extracts it into `$XDG_DATA_HOME/io.github.Lurima12.Tumbu/tools/<version>` with a `current` symlink. `Toolchain::locate` prefers that directory over `/app/extra`; the app restarts to use it. This keeps the Flatpak deployment read-only and needs no extra permissions; the pinned extra-data remains the fallback.
+**Runtime updates (CR-14):** the Toolchain dialog checks the latest official GitHub release, downloads `scrcpy-linux-x86_64-vX.tar.gz`, verifies it against the release `SHA256SUMS.txt`, and extracts it into `$XDG_DATA_HOME/io.github.Lurima12.Taoot/tools/<version>` with a `current` symlink. `Toolchain::locate` prefers that directory over `/app/extra`; the app restarts to use it. This keeps the Flatpak deployment read-only and needs no extra permissions; the pinned extra-data remains the fallback.
 
 **Proposed `finish-args`** (each needs a written reason, C5):
 | Permission | Reason | Label |
@@ -68,7 +68,7 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 | `--socket=pulseaudio` | scrcpy audio playback | approx |
 | no `--filesystem=home` | APKs come via drag-drop/portal; add a narrower grant only if M7 proves it necessary | decision |
 
-**Optional, user-enabled permission:** `--device=all` (needed for `--v4l2-sink`; OTG only if `devices=usb` proves insufficient, unverified). The manifest ships without it. The app detects the missing permission (read the `[Context]` section of `/.flatpak-info`, which exists inside the sandbox: verified; exact parsing approx) and shows the DESIGN States warning with `flatpak override --user --device=all io.github.Lurima12.Tumbu` (command form verified). The app never changes permissions.
+**Optional, user-enabled permission:** `--device=all` (needed for `--v4l2-sink`; OTG only if `devices=usb` proves insufficient, unverified). The manifest ships without it. The app detects the missing permission (read the `[Context]` section of `/.flatpak-info`, which exists inside the sandbox: verified; exact parsing approx) and shows the DESIGN States warning with `flatpak override --user --device=all io.github.Lurima12.Taoot` (command form verified). The app never changes permissions.
 Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; scrcpy falls back to software (verified fallback behaviour), so this is not a blocker.
 
 ## Risks
@@ -85,10 +85,10 @@ Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; s
 | D1 | ~~Mockup screen content~~ | closed: static phone/tablet illustration (user) | - |
 | D2 | ~~Terminal engine~~ | closed: line console only; no VTE, no interactive shell in v1 (user) | - |
 | D3 | ~~scrcpy + adb provisioning~~ | closed: extra-data tarball v5.0 with pinned sha256; source build before Flathub | - |
-| D4 | ~~Name, app ID, licence~~ | closed: Tumbu, `io.github.Lurima12.Tumbu` (GitHub account confirmed), GPL-3.0-or-later (user). Name conflicts still unverified | - |
+| D4 | ~~Name, app ID, licence~~ | closed: Taoot, `io.github.Lurima12.Taoot` (GitHub account confirmed), GPL-3.0-or-later (user). Name conflicts still unverified | - |
 | D5 | ~~GNOME runtime version~~ | closed: `org.gnome.Platform` 50, host-matching (GTK 4.22.5, libadwaita 1.9.4, verified) | - |
 | D6 | Architectures | x86_64 only vs. + aarch64 | x86_64 only |
 | D7 | ~~adb server port~~ | closed: adb's standard port 5037, shared with the host. A private port (5038) was tested and rejected: adb only lets one server own a USB device, so the second server never saw the phone (verified) | - |
 
 ## Confirmed plan
-Approved by the user 2026-11-29. Repo at `~/Documents/OpenCode/Profiles/Hobby/tumbu`. M0 (scaffold) done; milestones live in `PROGRESS.md`.
+Approved by the user 2026-11-29. Repo at `~/Documents/OpenCode/Profiles/Hobby/taoot`. M0 (scaffold) done; milestones live in `PROGRESS.md`.

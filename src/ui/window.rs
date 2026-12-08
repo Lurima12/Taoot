@@ -358,7 +358,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     menu.append(Some(&gettext("Commands")), Some("app.commands"));
     menu.append(Some(&gettext("Remote input")), Some("app.remote-input"));
     menu.append(Some(&gettext("Plugins & Advanced")), Some("app.plugins"));
-    menu.append(Some(&gettext("About Tumbu")), Some("app.about"));
+    menu.append(Some(&gettext("About Taoot")), Some("app.about"));
 
     let shortcuts_action = gio::SimpleAction::new("shortcuts", None);
     let window_for_shortcuts = window.downgrade();

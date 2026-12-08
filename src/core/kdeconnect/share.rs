@@ -16,7 +16,7 @@
 //!   creates it empty.
 //!
 //! The phone chooses where the file lands (its share plugin uses Downloads);
-//! Tumbu cannot pick a folder over this plugin. Core stays free of GTK.
+//! Taoot cannot pick a folder over this plugin. Core stays free of GTK.
 
 use std::fs::File;
 use std::io::{Read, Write};
@@ -270,7 +270,7 @@ fn modified_millis(path: &Path) -> Option<u64> {
         })
 }
 
-/// Only the base name goes on the wire: the phone never sees Tumbu's local
+/// Only the base name goes on the wire: the phone never sees Taoot's local
 /// directories, and no path separator can be injected into its filename.
 fn display_name(path: &Path) -> String {
     path.file_name()
@@ -289,8 +289,8 @@ mod tests {
     #[test]
     fn sends_a_file_to_a_tls_receiver() {
         let path =
-            std::env::temp_dir().join(format!("tumbu-share-test-{}.txt", std::process::id()));
-        std::fs::write(&path, b"hello from Tumbu").expect("write");
+            std::env::temp_dir().join(format!("taoot-share-test-{}.txt", std::process::id()));
+        std::fs::write(&path, b"hello from Taoot").expect("write");
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
@@ -328,7 +328,7 @@ mod tests {
                 connector.set_verify(SslVerifyMode::NONE);
                 let connector = connector.build();
                 let tcp = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-                let mut stream = connector.connect("tumbu", tcp).expect("tls");
+                let mut stream = connector.connect("taoot", tcp).expect("tls");
                 let mut data = Vec::new();
                 stream.read_to_end(&mut data).expect("read");
                 data
@@ -343,7 +343,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
 
         let handle = receiver.borrow_mut().take().expect("receiver started");
-        assert_eq!(handle.join().expect("join"), b"hello from Tumbu");
+        assert_eq!(handle.join().expect("join"), b"hello from Taoot");
 
         let mut saw_sent = false;
         while let Ok(update) = receiver_updates.try_recv() {

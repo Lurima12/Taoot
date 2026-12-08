@@ -39,7 +39,7 @@ pub fn parse(line: &str, serial: &str) -> Result<Option<CommandSpec>, String> {
     }
     if parts[0].starts_with('-') {
         return Err(
-            "adb global options are not allowed here; select the device in Tumbu instead"
+            "adb global options are not allowed here; select the device in Taoot instead"
                 .to_owned(),
         );
     }
