@@ -17,7 +17,7 @@ use crate::ui::widgets::device_mockup::TransferStatus;
 
 #[derive(Clone)]
 pub struct Sidebar {
-    root: gtk::Box,
+    root: adw::ToolbarView,
     card: DeviceCard,
 }
 
@@ -45,8 +45,7 @@ impl Sidebar {
             on_install_apks,
         } = callbacks;
 
-        let root = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        root.add_css_class("background");
+        let root = adw::ToolbarView::new();
 
         let column = gtk::Box::new(gtk::Orientation::Vertical, 0);
         column.set_vexpand(true);
@@ -63,15 +62,14 @@ impl Sidebar {
         bottom_spacer.set_vexpand(true);
         center.append(&bottom_spacer);
 
-        // CR-29: Ring (bell) on the left of the device switcher; Details moved
-        // into the switcher's per-device rows.
-        let switcher_row = gtk::Box::new(gtk::Orientation::Horizontal, 4);
-        switcher_row.set_halign(gtk::Align::Center);
-        switcher_row.set_margin_top(12);
-        switcher_row.set_margin_start(12);
-        switcher_row.set_margin_end(12);
-        switcher_row.append(card.ring_widget());
-        switcher_row.append(device_switcher);
+        // CR-30: Ring and the device switcher live in this pane's own header
+        // bar, level with the content pane's sidebar toggle and tabs.
+        let header = adw::HeaderBar::new();
+        header.set_show_start_title_buttons(false);
+        header.set_show_end_title_buttons(false);
+        header.pack_start(card.ring_widget());
+        header.set_title_widget(Some(device_switcher));
+        root.add_top_bar(&header);
 
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         actions.set_halign(gtk::Align::Center);
@@ -97,11 +95,9 @@ impl Sidebar {
         actions.append(&send);
         actions.append(&install);
 
-        column.append(&switcher_row);
         column.append(&center);
         column.append(&actions);
-        root.append(&column);
-        root.append(&gtk::Separator::new(gtk::Orientation::Vertical));
+        root.set_content(Some(&column));
 
         Self { root, card }
     }
@@ -110,7 +106,7 @@ impl Sidebar {
         self.card.refresh_plugins();
     }
 
-    pub fn widget(&self) -> &gtk::Box {
+    pub fn widget(&self) -> &adw::ToolbarView {
         &self.root
     }
 

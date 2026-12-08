@@ -197,11 +197,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .policy(adw::ViewSwitcherPolicy::Wide)
         .build();
 
-    let title_stack = gtk::Stack::new();
-    title_stack.add_named(&adw::WindowTitle::new(config::APP_NAME, ""), Some("title"));
-    title_stack.add_named(&view_switcher, Some("switcher"));
-    title_stack.set_visible_child_name("title");
-
     let switcher = DeviceSwitcher::new();
     switcher.connect_add_device({
         let on_add = Rc::clone(&on_add);
@@ -310,7 +305,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     *sidebar_slot.borrow_mut() = Some(sidebar.clone());
 
     let stack_for_selection = stack.clone();
-    let title_for_selection = title_stack.clone();
     let devices_for_selection = Rc::clone(&devices);
     let current_for_selection = Rc::clone(&current);
     let sidebar_for_selection = sidebar.clone();
@@ -331,7 +325,6 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         mirror_for_selection.refresh();
         show_selected(
             &stack_for_selection,
-            &title_for_selection,
             &devices_for_selection.borrow(),
             serial.as_deref(),
         );
@@ -349,15 +342,15 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         }
     });
 
-    let header = adw::HeaderBar::new();
+    let content_header = adw::HeaderBar::new();
 
     let sidebar_button = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
         .tooltip_text(gettext("Show Sidebar"))
         .build();
-    header.pack_start(&sidebar_button);
+    content_header.pack_start(&sidebar_button);
 
-    header.set_title_widget(Some(&title_stack));
+    content_header.set_title_widget(Some(&view_switcher));
 
     let menu = gio::Menu::new();
     menu.append(Some(&gettext("Shortcuts")), Some("app.shortcuts"));
@@ -454,11 +447,15 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         .menu_model(&menu)
         .tooltip_text(gettext("Main Menu"))
         .build();
-    header.pack_end(&menu_button);
+    content_header.pack_end(&menu_button);
+
+    let content_view = adw::ToolbarView::new();
+    content_view.add_top_bar(&content_header);
+    content_view.set_content(Some(&stack));
 
     let split = adw::OverlaySplitView::builder()
         .sidebar(sidebar.widget())
-        .content(&stack)
+        .content(&content_view)
         .min_sidebar_width(260.0)
         .max_sidebar_width(320.0)
         .show_sidebar(settings.boolean("sidebar-visible"))
@@ -496,13 +493,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window.add_action(&open_link);
     app.set_accels_for_action("win.open-link", &["<Control><Shift>L"]);
 
-    let toolbar = adw::ToolbarView::new();
-    toolbar.add_top_bar(&header);
-    toolbar.set_content(Some(&split));
-
     // Two breakpoints: below 550 sp the sidebar collapses; below 900 sp the
-    // header starts squeezing the tab labels away, so a labeled tab row takes
-    // over just below the header and the Phone overview becomes one column.
+    // Phone overview becomes one column.
     let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
         900.0,
@@ -523,7 +515,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window.add_breakpoint(compact);
 
     let drop_overlay = gtk::Overlay::new();
-    drop_overlay.set_child(Some(&toolbar));
+    drop_overlay.set_child(Some(&split));
 
     let drop_hint = gtk::Box::new(gtk::Orientation::Vertical, 8);
     drop_hint.add_css_class("osd");
@@ -704,34 +696,23 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window
 }
 
-fn show_selected(
-    stack: &gtk::Stack,
-    title_stack: &gtk::Stack,
-    devices: &[Device],
-    serial: Option<&str>,
-) {
+fn show_selected(stack: &gtk::Stack, devices: &[Device], serial: Option<&str>) {
     let Some(device) = serial.and_then(|serial| devices.iter().find(|d| d.serial == serial)) else {
-        title_stack.set_visible_child_name("title");
         stack.set_visible_child_name("empty");
         return;
     };
-
-    title_stack.set_visible_child_name("switcher");
 
     match &device.state {
         DeviceState::Ready => {
             stack.set_visible_child_name("main");
         }
         DeviceState::Unauthorized => {
-            title_stack.set_visible_child_name("title");
             stack.set_visible_child_name("unauthorized");
         }
         DeviceState::Offline => {
-            title_stack.set_visible_child_name("title");
             stack.set_visible_child_name("offline");
         }
         DeviceState::Other(_) => {
-            title_stack.set_visible_child_name("title");
             stack.set_visible_child_name("empty");
         }
     }
