@@ -360,6 +360,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     menu.append(Some(&gettext("Remote input")), Some("app.remote-input"));
     menu.append(Some(&gettext("Plugins & Advanced")), Some("app.plugins"));
     menu.append(Some(&gettext("About Taoot")), Some("app.about"));
+    menu.append(Some(&gettext("Quit Taoot")), Some("app.quit-taoot"));
 
     let shortcuts_action = gio::SimpleAction::new("shortcuts", None);
     let window_for_shortcuts = window.downgrade();
@@ -681,6 +682,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let session_for_close = session.clone();
     let terminal_for_close = terminal.clone();
     let phone_for_close = phone.clone();
+    let app_for_close = app.clone();
     window.connect_close_request(move |window| {
         // C7: never leave scrcpy or a console command running after the window.
         session_for_close.stop();
@@ -694,7 +696,19 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         }
         let _ = settings_for_close.set_int("window-width", window.width());
         let _ = settings_for_close.set_int("window-height", window.height());
-        glib::Propagation::Proceed
+
+        // Keep the companion link alive: hide the window instead of closing
+        // it, and offer Open/Quit from a notification. The mirroring session,
+        // console and portal input are still stopped above.
+        window.set_visible(false);
+        let notification = gtk::gio::Notification::new(&gettext("Taoot is running in the background"));
+        notification.set_body(Some(&gettext(
+            "The companion link stays connected. Open Taoot from here or the app icon; use Quit Taoot to stop it.",
+        )));
+        notification.add_button(&gettext("Open"), "app.open");
+        notification.add_button(&gettext("Quit"), "app.quit-taoot");
+        app_for_close.send_notification(Some("background"), &notification);
+        glib::Propagation::Stop
     });
 
     window
