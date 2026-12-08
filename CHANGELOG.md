@@ -5,29 +5,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 
 ## [Unreleased]
 
-### Security
-- 2026-12-03: before publication, the git history was rewritten to replace the test phone's model, KDE Connect device ID, local IP addresses and the test APK package with documentation values; no device identifiers remain in any commit. A backup bundle stays outside the repository.
-
-### Planned
-- 2026-12-08: milestone only, no code yet: composing a new SMS conversation (choosing a recipient) and starting an outgoing call. Replying inside an existing thread and muting an incoming call already exist; starting either from scratch is a later change request.
-- 2026-12-01: CR-18 in progress: plugin switches persist and gate the sidebar/Phone data; the Phone tab overview (battery/connection/notifications from the live adb state), a shared LiveInfo, and Ring above Details in the sidebar (disabled until the KDE Connect link). Verified live (75%→55%→75%, Wi-Fi RSSI, 4G · 3/4, notification count); fmt, clippy -D warnings and 46 tests pass. The sub-pages and the Commands/Remote input/Plugins & Advanced dialogs remain.
-- 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
-
-### Fixed
-- 2026-12-08: opening a conversation could stay on "Loading conversation…" forever. The phone's answer often repeats messages the list already had, and the thread was only redrawn when a batch added something new. Any batch for the open thread now redraws it, and a silent link shows the same 10 s "The phone did not answer. Check that KDE Connect is connected on it." message as the conversation list.
-- 2026-12-08: message bubbles had no padding of their own, so the text sat flush against the rounded card edge; each bubble now has an inner margin.
-- 2026-12-08: a notification whose text carries its own line breaks was shown in full: the line limit only cuts wrapped lines. The collapsed row now flattens the text to three lines and offers a chevron button beside the dismiss cross to show the whole message and fold it again.
-- 2026-12-08: notifications and conversations were rows in one long boxed list. Each one is now its own card; a notification's **Reply** button stays hidden until the row is hovered (or reached by keyboard), so the cards read quietly.
-- 2026-12-08: the Messages request status could hang forever. When the link looked connected but the phone did not answer (another companion such as GSConnect holding the phone's attention, or a replaced socket), "Asking the phone for conversations…" stayed on screen. After 10 s it now becomes "The phone did not answer. Check that KDE Connect is connected on it."; any real response still replaces it as before.
-- 2026-12-08: a moment with no ready adb device (reconnect, replug, a failed state read) sent the Phone tab back to the overview, losing the page being read. The placeholder already hides the content, so the sub-navigation now stays where it was.
-- 2026-12-04: the Messages page kept saying "Asking the phone for conversations..." after the list arrived; the status now clears as soon as messages are added, independent of the rebuild coalescing.
-- 2026-12-04: **Ring** sent `kdeconnect.ping` (the phone-to-computer notification) instead of `kdeconnect.findmyphone.request`, so the phone never rang; the packet type and the advertised capability are fixed and verified live.
-- 2026-12-04: the phone swaps its TCP socket on every discovery announcement, and Tumbu asked for the SMS conversations and the notification list again each time; on a phone with many threads that produced hundreds of repeated packets and an unresponsive UI. The bulk requests now run once per real connection, and the SMS view coalesces its rebuild into 400 ms with a desktop notification only for a new, unread, recent message.
-- 2026-12-04: the "No phone paired yet" banner on the Phone tab now follows the link state on every refresh instead of only on pairing events.
-- 2026-12-04: the companion link dropped to "waiting for the phone" after pairing because Android opens a new TCP link on every announcement and closes the old one: the closing connection removed the new sender and reported Disconnected. Links are now tracked with a per-device generation, so an old connection can neither remove the new sender nor report the phone offline. Verified live (14/15 samples Connected over 30 s; the phone closes only the replaced socket).
-- 2026-12-01: the adb RSA key is kept under the app's data directory (`adb-home`) instead of the unwritable sandbox home, so the phone is authorised once and stays authorised after adb server restarts.
-- 2026-12-01: after `adb track-devices` restarted, an unchanged device list was not delivered again and the window stayed on “Device discovery failed”; the monitor now resends the first frame.
-
 ### Added
 - 2026-12-08: the Clipboard Manager keeps a list instead of one slot: newest first, identical texts move to the top, at most 50 entries, with Copy and Remove per entry and Clear history. Saving the list is opt-in and plain text; switching it off deletes the file. Only texts that pass through Tumbu are captured (phone events, sends, copies from the list); reading every desktop copy is not reliable on Wayland.
 - 2026-12-08: notification rows show the app icon the phone sends as a payload (cached by `payloadHash`, with a 3 s cap so a silent phone cannot stall other packets), with a generic symbolic placeholder when the phone sends none; SMS conversation rows use an `AdwAvatar` with the sender's initials, since the SMS plugin carries no contact photo.
@@ -98,15 +75,6 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-12-04: accessibility pass (M9): the Link page IP entry, the message box and the notification reply box now carry an accessible label; the terminal command entry already had one. An AT-SPI audit of the pages reachable without a phone finds no unnamed interactive control.
 - 2026-12-04: release tooling: `scripts/build-flatpak.sh` builds, installs and bundles the app into a local `Tumbu.flatpak` (731 KB; scrcpy and adb still arrive through `extra-data` at install); the option-matrix helper script gained its SPDX header.
 - 2026-12-04: the README was rewritten for the 0.1.0 preview (feature list, companion-link notes, sandbox permissions, offline development checks); the AppStream metadata gained a developer entry, homepage/bugtracker links, a category and a 0.1.0 release. `appstreamcli validate` and `desktop-file-validate` pass.
-
-### Fixed
-- 2026-11-30: The Shortcuts dialog had both a custom Close button and the window close control; the custom one was removed.
-- 2026-11-30: The header "Add device" row did not react to clicks because `AdwActionRow` is not activatable inside a `GtkListBox` by default; it is activatable now, and the main menu has an "Add device…" action as a keyboard path.
-- 2026-11-30: Option rows are insensitive while a scrcpy session runs, with the status text saying to stop before changing options; previously a toggle changed nothing because options only apply at Start. The Toolchain dialog now escapes Pango markup in the version subtitles (the scrcpy URL used to trigger a markup warning).
-- 2026-11-30: The header device menu closed as soon as it opened. `GtkListBox` emits `row-selected` when the popover maps, and the handler popped the popover down on every selection. It now closes on `row-activated` (single click or Enter), and `update()` emits the selection explicitly once per device-list change.
-- 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
-
-### Changed
 - 2026-12-01: CR-15: the device popover (with Add device) moved from the header into the sidebar above the mockup; the selected device name is no longer printed under the mockup.
 - 2026-12-01: Action labels no longer end with an ellipsis: the header menu shows Shortcuts and Toolchain, and the sidebar buttons show Send files and Install APKs; DESIGN updated to match.
 - 2026-11-30: CR-6: the sidebar card now shows battery (icon + %), connection and active-notification indicators; the mockup is larger (132×272 phone, 180×240 tablet) and centred vertically/horizontally. The "Device details" row was removed from the header menu because it did not activate; the sidebar Details button remains.
@@ -131,3 +99,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: mockup is now a static phone/tablet illustration (form-factor detection), not a screenshot; decision D1 closed.
 - 2026-11-29: collapsible sidebar moved from the right to the LEFT and merged with the device list (one `AdwOverlaySplitView` sidebar: devices, mockup, info); wireframes W1-W3 redrawn.
 - 2026-11-29: project named Tumbu (`io.github.Lurima12.Tumbu`, GPL-3.0); one phone/session at a time; terminal is console-only in v1 (D1, D2, D4 closed); sandbox-permission warning added for options that need `--device=all`.
+
+### Fixed
+- 2026-12-08: opening a conversation could stay on "Loading conversation…" forever. The phone's answer often repeats messages the list already had, and the thread was only redrawn when a batch added something new. Any batch for the open thread now redraws it, and a silent link shows the same 10 s "The phone did not answer. Check that KDE Connect is connected on it." message as the conversation list.
+- 2026-12-08: message bubbles had no padding of their own, so the text sat flush against the rounded card edge; each bubble now has an inner margin.
+- 2026-12-08: a notification whose text carries its own line breaks was shown in full: the line limit only cuts wrapped lines. The collapsed row now flattens the text to three lines and offers a chevron button beside the dismiss cross to show the whole message and fold it again.
+- 2026-12-08: notifications and conversations were rows in one long boxed list. Each one is now its own card; a notification's **Reply** button stays hidden until the row is hovered (or reached by keyboard), so the cards read quietly.
+- 2026-12-08: the Messages request status could hang forever. When the link looked connected but the phone did not answer (another companion such as GSConnect holding the phone's attention, or a replaced socket), "Asking the phone for conversations…" stayed on screen. After 10 s it now becomes "The phone did not answer. Check that KDE Connect is connected on it."; any real response still replaces it as before.
+- 2026-12-08: a moment with no ready adb device (reconnect, replug, a failed state read) sent the Phone tab back to the overview, losing the page being read. The placeholder already hides the content, so the sub-navigation now stays where it was.
+- 2026-12-04: the Messages page kept saying "Asking the phone for conversations..." after the list arrived; the status now clears as soon as messages are added, independent of the rebuild coalescing.
+- 2026-12-04: **Ring** sent `kdeconnect.ping` (the phone-to-computer notification) instead of `kdeconnect.findmyphone.request`, so the phone never rang; the packet type and the advertised capability are fixed and verified live.
+- 2026-12-04: the phone swaps its TCP socket on every discovery announcement, and Tumbu asked for the SMS conversations and the notification list again each time; on a phone with many threads that produced hundreds of repeated packets and an unresponsive UI. The bulk requests now run once per real connection, and the SMS view coalesces its rebuild into 400 ms with a desktop notification only for a new, unread, recent message.
+- 2026-12-04: the "No phone paired yet" banner on the Phone tab now follows the link state on every refresh instead of only on pairing events.
+- 2026-12-04: the companion link dropped to "waiting for the phone" after pairing because Android opens a new TCP link on every announcement and closes the old one: the closing connection removed the new sender and reported Disconnected. Links are now tracked with a per-device generation, so an old connection can neither remove the new sender nor report the phone offline. Verified live (14/15 samples Connected over 30 s; the phone closes only the replaced socket).
+- 2026-12-01: the adb RSA key is kept under the app's data directory (`adb-home`) instead of the unwritable sandbox home, so the phone is authorised once and stays authorised after adb server restarts.
+- 2026-12-01: after `adb track-devices` restarted, an unchanged device list was not delivered again and the window stayed on “Device discovery failed”; the monitor now resends the first frame.
+- 2026-11-30: The Shortcuts dialog had both a custom Close button and the window close control; the custom one was removed.
+- 2026-11-30: The header "Add device" row did not react to clicks because `AdwActionRow` is not activatable inside a `GtkListBox` by default; it is activatable now, and the main menu has an "Add device…" action as a keyboard path.
+- 2026-11-30: Option rows are insensitive while a scrcpy session runs, with the status text saying to stop before changing options; previously a toggle changed nothing because options only apply at Start. The Toolchain dialog now escapes Pango markup in the version subtitles (the scrcpy URL used to trigger a markup warning).
+- 2026-11-30: The header device menu closed as soon as it opened. `GtkListBox` emits `row-selected` when the popover maps, and the handler popped the popover down on every selection. It now closes on `row-activated` (single click or Enter), and `update()` emits the selection explicitly once per device-list change.
+- 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
+
+### Security
+- 2026-12-03: before publication, the git history was rewritten to replace the test phone's model, KDE Connect device ID, local IP addresses and the test APK package with documentation values; no device identifiers remain in any commit. A backup bundle stays outside the repository.
+
+### Planned
+- 2026-12-08: milestone only, no code yet: composing a new SMS conversation (choosing a recipient) and starting an outgoing call. Replying inside an existing thread and muting an incoming call already exist; starting either from scratch is a later change request.
+- 2026-12-01: CR-18 in progress: plugin switches persist and gate the sidebar/Phone data; the Phone tab overview (battery/connection/notifications from the live adb state), a shared LiveInfo, and Ring above Details in the sidebar (disabled until the KDE Connect link). Verified live (75%→55%→75%, Wi-Fi RSSI, 4G · 3/4, notification count); fmt, clippy -D warnings and 46 tests pass. The sub-pages and the Commands/Remote input/Plugins & Advanced dialogs remain.
+- 2026-12-01: Companion (M11) approved from the prototype: real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input and plugin settings, backed by a KDE Connect link so the GSConnect extension is not required. Implementation starts with live indicators (CR-17), then the Phone tab (CR-18) and the link (CR-19).
