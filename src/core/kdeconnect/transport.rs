@@ -204,9 +204,14 @@ pub fn connect_payload(
     size: usize,
 ) -> Result<Vec<u8>, String> {
     let target = SocketAddr::new(address.ip(), port);
-    let tcp = TcpStream::connect_timeout(&target, HANDSHAKE_TIMEOUT)
+    // An icon is small and optional; do not let a silent phone stall the
+    // packet loop for the general handshake timeout.
+    let timeout = Duration::from_secs(3);
+    let tcp = TcpStream::connect_timeout(&target, timeout)
         .map_err(|error| format!("connect to the payload: {error}"))?;
     configure(&tcp)?;
+    let _ = tcp.set_read_timeout(Some(timeout));
+    let _ = tcp.set_write_timeout(Some(timeout));
 
     let mut connector =
         SslConnector::builder(SslMethod::tls()).map_err(|error| error.to_string())?;
