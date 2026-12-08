@@ -567,10 +567,23 @@ impl PhonePage {
             let link = link.clone();
             let status = conversations_status.clone();
             move |_| {
-                if let Some(link) = &link {
-                    link.request_conversations();
-                    status.set_label(&gettext("Asking the phone for conversations…"));
-                }
+                let Some(link) = &link else {
+                    return;
+                };
+                link.request_conversations();
+                let asking = gettext("Asking the phone for conversations…");
+                status.set_label(&asking);
+                // A link that says connected can still be silent (the phone
+                // may have replaced it); do not leave the request status
+                // hanging forever.
+                let status = status.clone();
+                glib::timeout_add_seconds_local_once(10, move || {
+                    if status.text() == asking {
+                        status.set_label(&gettext(
+                            "The phone did not answer. Check that KDE Connect is connected on it.",
+                        ));
+                    }
+                });
             }
         });
 
@@ -1307,11 +1320,9 @@ impl PhonePage {
             "placeholder"
         });
         if !ready {
-            // The companion link page does not need adb; leave it open if the
-            // user is pairing while no phone is selected.
-            if !on_link {
-                self.views.set_visible_child_name("overview");
-            }
+            // The placeholder replaces the content, so the sub-navigation can
+            // stay where it is: a phone that is briefly offline should not
+            // throw the user out of the page they were reading.
             return;
         }
 
