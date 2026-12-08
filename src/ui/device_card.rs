@@ -145,7 +145,7 @@ impl DeviceCard {
         content.append(&indicators);
 
         let ring = gtk::Button::builder()
-            .icon_name("preferences-system-notifications-symbolic")
+            .icon_name("tumbu-ring-symbolic")
             .tooltip_text(gettext("Ring"))
             .build();
         ring.add_css_class("flat");

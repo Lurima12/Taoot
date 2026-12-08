@@ -36,6 +36,7 @@
         "install -Dm644 data/io.github.Lurima12.Tumbu.gschema.xml /app/share/glib-2.0/schemas/io.github.Lurima12.Tumbu.gschema.xml",
         "glib-compile-schemas /app/share/glib-2.0/schemas",
         "install -Dm644 data/icons/hicolor/scalable/apps/io.github.Lurima12.Tumbu.svg /app/share/icons/hicolor/scalable/apps/io.github.Lurima12.Tumbu.svg",
+        "install -Dm644 data/icons/hicolor/scalable/actions/tumbu-ring-symbolic.svg /app/share/icons/hicolor/scalable/actions/tumbu-ring-symbolic.svg",
         "install -Dm644 LICENSE /app/share/licenses/io.github.Lurima12.Tumbu/LICENSE",
         "install -Dm755 apply_extra /app/bin/apply_extra"
       ],
