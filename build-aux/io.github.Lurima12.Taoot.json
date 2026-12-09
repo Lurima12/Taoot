@@ -15,7 +15,8 @@
     "--device=usb",
     "--share=network",
     "--socket=pulseaudio",
-    "--talk-name=org.mpris.MediaPlayer2.*"
+    "--talk-name=org.mpris.MediaPlayer2.*",
+    "--require-version=1.16.0"
   ],
   "modules": [
     {
@@ -30,8 +31,7 @@
         {
           "type": "archive",
           "url": "https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protobuf-all-21.12.tar.gz",
-          "sha256": "2c6a36c7b5a55accae063667ef3c55f2642e67476d96d355ff0acb13dbb47f09",
-          "size": 7649074
+          "sha256": "2c6a36c7b5a55accae063667ef3c55f2642e67476d96d355ff0acb13dbb47f09"
         }
       ]
     },
@@ -46,8 +46,7 @@
         {
           "type": "archive",
           "url": "https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz",
-          "sha256": "7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926",
-          "size": 872667
+          "sha256": "7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926"
         }
       ]
     },
@@ -76,7 +75,6 @@
           "type": "archive",
           "url": "https://github.com/nmeum/android-tools/releases/download/37.0.1/android-tools-37.0.1.tar.xz",
           "sha256": "bf9647dd9cdfebf9540765c075c002b4a562bae911d226ef47be4db38a37cc03",
-          "size": 19268168,
           "only-arches": [
             "x86_64"
           ]
@@ -85,7 +83,6 @@
           "type": "archive",
           "url": "https://github.com/nmeum/android-tools/releases/download/37.0.1/android-tools-37.0.1-vendor.tar.xz",
           "sha256": "172a9a2eff15ab9c27dc690c90c7c3aa5f484789ae64afcccf45b9d5bd50c32f",
-          "size": 13177384,
           "strip-components": 0,
           "only-arches": [
             "x86_64"
@@ -103,14 +100,12 @@
         {
           "type": "archive",
           "url": "https://github.com/Genymobile/scrcpy/archive/refs/tags/v5.0.tar.gz",
-          "sha256": "a431f6ed9e63629938464bbfe92b022d6dddf09d7e1d52758b3fc5b52d4c4b03",
-          "size": 513272
+          "sha256": "a431f6ed9e63629938464bbfe92b022d6dddf09d7e1d52758b3fc5b52d4c4b03"
         },
         {
           "type": "file",
           "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.0/scrcpy-server-v5.0",
-          "sha256": "26cbc9ad0aced6c2282455bef4fb43462605c1f8758c74b4ab1dbf818c229daa",
-          "size": 733974
+          "sha256": "26cbc9ad0aced6c2282455bef4fb43462605c1f8758c74b4ab1dbf818c229daa"
         }
       ]
     },

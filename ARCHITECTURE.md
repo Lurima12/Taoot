@@ -65,7 +65,7 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 | --- | --- | --- |
 | `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc` | UI and scrcpy's window | approx |
 | `--device=dri` | GPU for scrcpy hardware decoding | verify |
-| `--device=usb` (Flatpak >= 1.15.11), else `--device=all` | adb over USB | verified |
+| `--device=usb` + `--require-version=1.16.0` | adb over USB; the linter requires the minimum version for `--device=usb` (its check wants >= 1.16.0) | verified |
 | `--share=network` | adb TCP/IP, wireless debugging, mDNS | approx |
 | `--socket=pulseaudio` | scrcpy audio playback | approx |
 | no `--filesystem=home` | APKs come via drag-drop/portal; add a narrower grant only if M7 proves it necessary | decision |
@@ -89,7 +89,7 @@ Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; s
 | D3 | ~~scrcpy + adb provisioning~~ | closed for M10: the manifest builds scrcpy 5.0 and android-tools 37.0.1 from source (protobuf + googletest added); the device-side server jar stays the official prebuilt file, an exception to request at submission | - |
 | D4 | ~~Name, app ID, licence~~ | closed: Taoot, `io.github.Lurima12.Taoot` (GitHub account confirmed), GPL-3.0-or-later (user). Name conflicts still unverified | - |
 | D5 | ~~GNOME runtime version~~ | closed: `org.gnome.Platform` 50, host-matching (GTK 4.22.5, libadwaita 1.9.4, verified) | - |
-| D6 | Architectures | x86_64 only vs. + aarch64 | x86_64 only |
+| D6 | Architectures | x86_64 only vs. + aarch64 | x86_64 only; Flathub builds every runtime arch by default, so the submission carries a `flathub.json` with `"only-arches": ["x86_64"]` until an aarch64 build is tested |
 | D7 | ~~adb server port~~ | closed: adb's standard port 5037, shared with the host. A private port (5038) was tested and rejected: adb only lets one server own a USB device, so the second server never saw the phone (verified) | - |
 
 ## Confirmed plan

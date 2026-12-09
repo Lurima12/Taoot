@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   v1 feature-complete as **Taoot**; M10 stage 1 done (scrcpy + adb built from source); lint, metadata and submission still open; public release pending a git remote    updated: 2026-12-09 UTC    by: opencode
-done:        M0-M9 built; live checks that need a phone are closed: CR-16 transfers run, CR-17/18 indicators, CR-19 companion link (pairing, Ring, clipboard, notifications, SMS/RCS), CR-20 RunCommand (the phone created the marker), CR-21 file transfer (user-ran the Wi-Fi send), and CR-33/34/35 remote input, Presentation and Multimedia (all three verified live with the phone). M11 UI is in: four-line sidebar with live SSID / active-SIM carrier+generation / live strength icons, Phone overview cards with standalone left icons and footer buttons, Clipboard Manager history (opt-in plain text), notification app icons from the payload, SMS initials avatars, and header tabs that show icon+label and fold to icons below 900 sp; window floor 400x540. Remote input has a documented RemoteDesktop-portal design and stays disabled. CR-38 lets the Phone tab and sidebar work from the companion link alone, and CR-39 offers wireless debugging when Install APKs has no adb device. 123 tests, fmt and clippy clean; 108 commits with 0 device/IP identifiers
+milestone:   v1 feature-complete as **Taoot**; M10 stage 1 done (scrcpy + adb built from source); M10 stage 2 lint done; Flathub submission blocked by its Generative AI policy (manifest must be human-authored) and by the missing public repo/screenshots    updated: 2026-12-09 UTC    by: opencode
+done:        M0-M9 built; live checks that need a phone are closed: CR-16 transfers run, CR-17/18 indicators, CR-19 companion link (pairing, Ring, clipboard, notifications, SMS/RCS), CR-20 RunCommand (the phone created the marker), CR-21 file transfer (user-ran the Wi-Fi send), and CR-33/34/35 remote input, Presentation and Multimedia (all three verified live with the phone). M11 UI is in: four-line sidebar with live SSID / active-SIM carrier+generation / live strength icons, Phone overview cards with standalone left icons and footer buttons, Clipboard Manager history (opt-in plain text), notification app icons from the payload, SMS initials avatars, and header tabs that show icon+label and fold to icons below 900 sp; window floor 400x540. Remote input has a documented RemoteDesktop-portal design and stays disabled. CR-38 lets the Phone tab and sidebar work from the companion link alone, and CR-39 offers wireless debugging when Install APKs has no adb device. 123 tests, fmt and clippy clean; 109 commits with 0 device/IP identifiers
 in flight:   none
-next:        M10 stage 2: run flatpak-builder-lint, add metainfo screenshots/release notes, decide the scrcpy-server exception wording, then submit once a public git remote exists; scrub the history and push; optional: a real incoming call for telephony
-blocked by:  Flathub submission needs a public git remote and the PII scrub; the scrcpy-server prebuilt jar needs the documented exception; flatpak-builder-lint is not installed here; the telephony live check needs a real incoming call
+next:        user decision on Flathub vs. own distribution after the Generative AI policy finding; if Flathub: the user authors the manifest, adds screenshots, pushes a public repo and opens the PR themselves (an agent must not), with the AI disclosure; otherwise ship the local bundle/own repo; optional: a real incoming call for telephony
+blocked by:  Flathub's Generative AI policy forbids AI-generated manifests and agent-run submission PRs; a public git remote and PII scrub are still missing; metainfo screenshots need that public repo; the scrcpy-server prebuilt jar needs the documented exception; the telephony live check needs a real incoming call
 ```
 
 ## Summary
@@ -228,7 +228,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | A5 | Username spelling in the app ID is exactly `Lurima12`; SPDX `GPL-3.0-or-later` (not `-only`); name "Taoot" has no conflict | M0 / M9 |
 
 ## Open questions
-D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`, but extra-data means Taoot does not redistribute them.
+D6 in `ARCHITECTURE.md` (default: x86_64 only; Flathub needs `flathub.json` with `only-arches` until aarch64 is tested). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`; M10 now redistributes the source-built binary, so the submission must state that.
 
 ## M10 stage 1: source build (2026-12-09)
 Implemented and verified locally:
@@ -239,6 +239,21 @@ Implemented and verified locally:
 | Layout | `/app/bin/{scrcpy,adb}` and `/app/share/scrcpy/scrcpy-server`; `Toolchain::locate` updated |
 | Verified | app starts; Toolchain dialog shows scrcpy 5.0 at `/app/bin/scrcpy`, adb 37.0.1-android-tools at `/app/bin/adb`, server at `/app/share/scrcpy/scrcpy-server`; `adb mdns check` reports the mdns daemon; 49 MB installed |
 | Open | scrcpy-server is the official prebuilt jar (Android SDK tooling missing); submission needs the documented exception |
+
+## M10 stage 2: linter and metadata (2026-12-09)
+Check results with `flatpak-builder-lint` from `org.flatpak.Builder`:
+| Target | Result |
+| --- | --- |
+| `manifest` | after adding `--require-version=1.16.0` and dropping the invalid `size` keys: no errors except `appid-url-not-reachable` (the GitHub repo does not exist yet) |
+| `builddir` / `repo` | same, plus `metainfo-missing-screenshots`; local `repo` also reports `appstream-screenshots-not-mirrored-in-ostree` (Flathub mirrors them server-side) |
+| warning | `runtime-update-available-to-org.gnome.Platform-51`; the app stays on 50 until 51 is verified |
+| `appstreamcli` | only the three unreachable GitHub URLs (homepage/bugtracker/vcs); no content warnings |
+| `desktop-file-validate` | clean |
+
+Not fixable locally: the metainfo has no `<screenshots>` and its URLs point at a repo that is not public yet.
+
+### Flathub Generative AI policy (blocker, 2026-12-09)
+The requirements page states that submitters must disclose AI-generated code, documentation, packaging and other material, that **Flathub manifests must not contain AI-generated or AI-assisted content**, and that AI tools or agents must not open or automate submission pull requests or write their messages. Taoot's manifest was written by an agent, so the Flathub route needs the user to author the submitted manifest themselves and to disclose the AI-written app code/docs; this cannot be fixed by an exception. Recorded before any submission work.
 
 ## M10 research (2026-12-09)
 Facts checked before writing any Flathub manifest:
