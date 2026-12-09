@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   v1 feature-complete as **Taoot**; M10 stage 1 done (scrcpy + adb built from source); M10 stage 2 lint done; Flathub submission blocked by its Generative AI policy (manifest must be human-authored) and by the missing public repo/screenshots    updated: 2026-12-09 UTC    by: opencode
-done:        M0-M9 built; live checks that need a phone are closed: CR-16 transfers run, CR-17/18 indicators, CR-19 companion link (pairing, Ring, clipboard, notifications, SMS/RCS), CR-20 RunCommand (the phone created the marker), CR-21 file transfer (user-ran the Wi-Fi send), and CR-33/34/35 remote input, Presentation and Multimedia (all three verified live with the phone). M11 UI is in: four-line sidebar with live SSID / active-SIM carrier+generation / live strength icons, Phone overview cards with standalone left icons and footer buttons, Clipboard Manager history (opt-in plain text), notification app icons from the payload, SMS initials avatars, and header tabs that show icon+label and fold to icons below 900 sp; window floor 400x540. Remote input has a documented RemoteDesktop-portal design and stays disabled. CR-38 lets the Phone tab and sidebar work from the companion link alone, and CR-39 offers wireless debugging when Install APKs has no adb device. 123 tests, fmt and clippy clean; 109 commits with 0 device/IP identifiers
+milestone:   v1 feature-complete as **Taoot**; M10 moved from Flathub to Taoot's own signed Flatpak repo + GitHub releases (CR-41); source build, lint and repo publishing verified locally; public hosting and the PII scrub remain    updated: 2026-12-09 UTC    by: opencode
+done:        M0-M9 built; live checks that need a phone are closed: CR-16 transfers run, CR-17/18 indicators, CR-19 companion link (pairing, Ring, clipboard, notifications, SMS/RCS), CR-20 RunCommand (the phone created the marker), CR-21 file transfer (user-ran the Wi-Fi send), and CR-33/34/35 remote input, Presentation and Multimedia (all three verified live with the phone). M11 UI is in: four-line sidebar with live SSID / active-SIM carrier+generation / live strength icons, Phone overview cards with standalone left icons and footer buttons, Clipboard Manager history (opt-in plain text), notification app icons from the payload, SMS initials avatars, and header tabs that show icon+label and fold to icons below 900 sp; window floor 400x540. Remote input has a documented RemoteDesktop-portal design and stays disabled. CR-38 lets the Phone tab and sidebar work from the companion link alone, and CR-39 offers wireless debugging when Install APKs has no adb device. 123 tests, fmt and clippy clean; 110 commits with 0 device/IP identifiers
 in flight:   none
-next:        user decision on Flathub vs. own distribution after the Generative AI policy finding; if Flathub: the user authors the manifest, adds screenshots, pushes a public repo and opens the PR themselves (an agent must not), with the AI disclosure; otherwise ship the local bundle/own repo; optional: a real incoming call for telephony
-blocked by:  Flathub's Generative AI policy forbids AI-generated manifests and agent-run submission PRs; a public git remote and PII scrub are still missing; metainfo screenshots need that public repo; the scrcpy-server prebuilt jar needs the documented exception; the telephony live check needs a real incoming call
+next:        publish the release channel: create the public GitHub repo, scrub the history, host the signed repo and Taoot.flatpakrepo, upload Taoot.flatpak; take metainfo screenshots; optional: a real incoming call for telephony
+blocked by:  the public git remote and PII scrub; the hosting URL for the signed repo; metainfo screenshots need the public repo; the telephony live check needs a real incoming call
 ```
 
 ## Summary
@@ -25,7 +25,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | M7 | Drag and drop: APK install plus file/folder transfer, overlay, queue, progress, results, advanced flags | R8, R14 | C10 USB + wireless |
 | M8 | Terminal: command console (no interactive shell), history, destructive-command confirm | R3 | DESIGN S4 ticked |
 | M9 | Polish + release: a11y pass, icons, metainfo, About, `LICENSE` + SPDX audit, `.flatpak` bundle, docs; plus CR-15 (device popover above the mockup) and CR-16 (auto-close transfers + mockup status animations) | R9, R10 | C1-C10 |
-| M10 | (later) Flathub: build from source, lint, submission | R9 | out of v1 |
+| M10 | Distribution: build from source, lint, signed Flatpak repo + GitHub releases (Flathub dropped) | R9 | release channel verified locally; publishing pending |
 | M11 | Companion (all-in-one): real-time indicators, Phone tab, notifications, messages, clipboard manager, telephony, commands, remote input, plugins; KDE Connect link so the GSConnect extension is not needed | R15 | companion works without GSConnect |
 
 ## File map
@@ -46,6 +46,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | --- | --- | --- |
 | 2026-11-29 | Mirroring = separate scrcpy window; app is launcher + controls | user |
 | 2026-11-29 | Distribution: local `.flatpak` / own repo first, Flathub later | user |
+| 2026-12-09 | Flathub dropped: Taoot ships via its own signed Flatpak repo and GitHub releases (CR-41), because Flathub's Generative AI policy forbids AI-generated manifests and agent-run submission PRs | user |
 | 2026-11-29 | UI English only (i18n-ready strings) | user |
 | 2026-11-29 | Stack: Rust + GTK4 + libadwaita; Flatpak; native GNOME look | user (initial brief) |
 | 2026-11-29 | Phone mockup + detailed info live in a collapsible sidebar; ASCII wireframes in DESIGN.md | user |
@@ -59,7 +60,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | 2026-11-29 | Features: full scrcpy parity, adb terminal, phone mockup + info, USB + wireless, APK drag-and-drop | user (initial brief) |
 | 2026-11-29 | Plan approved; repo lives in `~/Documents/OpenCode/Profiles/Hobby/taoot` (spec pack copied there) | user |
 | 2026-11-29 | D5 closed: runtime `org.gnome.Platform` 50 to match the user's GNOME 50 / Ubuntu 26.04 LTS host (GTK 4.22.5, libadwaita 1.9.4) | user (clarification) |
-| 2026-11-29 | D3 closed: scrcpy 5.0 Linux tarball via Flatpak `extra-data` (no redistribution); source build stays for Flathub | user (default) |
+| 2026-11-29 | D3 closed: scrcpy 5.0 Linux tarball via Flatpak `extra-data` (no redistribution); M10 replaced it with a source build | user (default) |
 | 2026-11-29 | D7 revised: adb's standard port 5037, shared with the host server. A private port (5038) cannot see a USB device while the host server owns it (verified) | user |
 | 2026-11-29 | D4 confirmed: GitHub username is `Lurima12`, so the app ID is `io.github.Lurima12.Taoot` | user |
 | 2026-11-30 | CR-1: the device list and "Add device" move from the sidebar into a header device menu; the sidebar keeps only the mockup and info card (user chose option A) | user |
@@ -228,7 +229,7 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 | A5 | Username spelling in the app ID is exactly `Lurima12`; SPDX `GPL-3.0-or-later` (not `-only`); name "Taoot" has no conflict | M0 / M9 |
 
 ## Open questions
-D6 in `ARCHITECTURE.md` (default: x86_64 only; Flathub needs `flathub.json` with `only-arches` until aarch64 is tested). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`; M10 now redistributes the source-built binary, so the submission must state that.
+D6 in `ARCHITECTURE.md` (default: x86_64 only; aarch64 can be added to the own repository once tested). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`; M10 redistributes the source-built binary in Taoot's own repository, so the release notes must state that.
 
 ## M10 stage 1: source build (2026-12-09)
 Implemented and verified locally:
@@ -238,7 +239,7 @@ Implemented and verified locally:
 | Libraries | SDL3 3.2.30, FFmpeg 7.1 and libusb come from the GNOME 50 runtime, so they are not built |
 | Layout | `/app/bin/{scrcpy,adb}` and `/app/share/scrcpy/scrcpy-server`; `Toolchain::locate` updated |
 | Verified | app starts; Toolchain dialog shows scrcpy 5.0 at `/app/bin/scrcpy`, adb 37.0.1-android-tools at `/app/bin/adb`, server at `/app/share/scrcpy/scrcpy-server`; `adb mdns check` reports the mdns daemon; 49 MB installed |
-| Open | scrcpy-server is the official prebuilt jar (Android SDK tooling missing); submission needs the documented exception |
+| Open | scrcpy-server is the official prebuilt jar (Apache-2.0); no Flathub submission is planned (CR-41), so it ships as-is |
 
 ## M10 stage 2: linter and metadata (2026-12-09)
 Check results with `flatpak-builder-lint` from `org.flatpak.Builder`:
@@ -252,10 +253,20 @@ Check results with `flatpak-builder-lint` from `org.flatpak.Builder`:
 
 Not fixable locally: the metainfo has no `<screenshots>` and its URLs point at a repo that is not public yet.
 
-### Flathub Generative AI policy (blocker, 2026-12-09)
-The requirements page states that submitters must disclose AI-generated code, documentation, packaging and other material, that **Flathub manifests must not contain AI-generated or AI-assisted content**, and that AI tools or agents must not open or automate submission pull requests or write their messages. Taoot's manifest was written by an agent, so the Flathub route needs the user to author the submitted manifest themselves and to disclose the AI-written app code/docs; this cannot be fixed by an exception. Recorded before any submission work.
+### Flathub Generative AI policy (2026-12-09)
+The requirements page states that submitters must disclose AI-generated code, documentation, packaging and other material, that **Flathub manifests must not contain AI-generated or AI-assisted content**, and that AI tools or agents must not open or automate submission pull requests or write their messages. Taoot's manifest was written by an agent, so the Flathub route would need the user to author the submitted manifest themselves and disclose the AI-written app code/docs; it cannot be fixed by an exception. The user chose the own-repository route instead (CR-41), so no Flathub PR is planned.
+
+## M10 stage 3: own release channel (2026-12-09)
+| Item | Detail |
+| --- | --- |
+| Decision | CR-41: Flathub dropped; publish a signed OSTree repository plus `Taoot.flatpak` on GitHub |
+| Script | `scripts/build-flatpak.sh` accepts `TAOOT_REPO_URL`, `TAOOT_GPG_KEY` and `TAOOT_GPG_HOMEDIR`; it runs `flatpak build-update-repo --generate-static-deltas --prune`, writes the bundle and a `Taoot.flatpakrepo` with the base64 public key |
+| Verified | with a throwaway GPG key and a `file://` URL: the repo was signed, static deltas generated, `Taoot.flatpak` written (11 MB), and `flatpak remote-add` + `flatpak remote-ls` listed `io.github.Lurima12.Taoot` (signature accepted). The test key and remote were removed afterwards |
+| Unsigned | without `TAOOT_GPG_KEY` the repo is built but the script warns; it is only for private `--no-gpg-verify` tests |
+| README | build steps, release commands and the user install/update commands are documented |
 
 ## M10 research (2026-12-09)
+Superseded by CR-41 (Flathub dropped); kept as research history.
 Facts checked before writing any Flathub manifest:
 | Fact | Status | Source |
 | --- | --- | --- |
@@ -285,7 +296,7 @@ Decisions this milestone needs from the user before implementation:
 | CR-11 | Drag-and-drop file/folder transfer to the phone in M7, alongside APK installs | `core/transfer.rs` (new), drop overlay + queue UI, DESIGN R14/F12/drag-drop, CHANGELOG; part of M7 | accepted, verified (live file + folder push) |
 | CR-12 | Send files… / Install APKs… shortcuts at the bottom of the sidebar; file chooser feeds the same transfer queue; no menu items | `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/W1, CHANGELOG; part of M7 | accepted, verified (both portal choosers open and close; the queue is verified by DnD) |
 | CR-13 | Shortcuts… menu item + reference dialog; remove Add device from the header hamburger | `ui/dialogs/shortcuts.rs` (new), `ui/window.rs`, `ui/dialogs/mod.rs`, `po/POTFILES.in`, DESIGN S7, CHANGELOG; part of M8 | accepted, verified (dialog opens via app.shortcuts; 2–3 column grid) |
-| CR-14 | Check/update scrcpy + adb from the Toolchain dialog | runtime download: official GitHub tarball → verify SHA256SUMS → extract into app data → `tools/current`; `updates.rs`, `toolchain.rs`, `ui/dialogs/toolchain.rs`, DESIGN S6, ARCHITECTURE D3, CHANGELOG | **removed by CR-40** (user chose store updates for the Flathub build; the runtime downloader is gone) |
+| CR-14 | Check/update scrcpy + adb from the Toolchain dialog | runtime download: official GitHub tarball → verify SHA256SUMS → extract into app data → `tools/current`; `updates.rs`, `toolchain.rs`, `ui/dialogs/toolchain.rs`, DESIGN S6, ARCHITECTURE D3, CHANGELOG | **removed by CR-40** (updates arrive with the app from the Flatpak remote; the runtime downloader is gone) |
 
 | CR-15 | Move the device popover (with Add device) into the sidebar above the mockup; keep it a popover; remove the device name under the mockup | `ui/device_switcher.rs`, `ui/sidebar.rs`, `ui/device_card.rs`, `ui/window.rs`, DESIGN navigation/S2/W1-W3, CHANGELOG; part of M9 | accepted, verified (switcher in the sidebar above the mockup; popover opens with Add device/No devices found; name label removed; live device-row check pending a phone) |
 | CR-16 | Start in the Transfers dialog closes it immediately and the sidebar mockup shows animated status illustrations (send files, install APK, working/loading, success or failure, finished); a status control reopens the queue | `ui/dialogs/transfers.rs`, mockup widget/`ui/device_card.rs`, `ui/sidebar.rs`, `ui/window.rs`, DESIGN S2/drag-drop, ARCHITECTURE if needed, CHANGELOG; part of M9 | verified live: transfers ran with the phone, the dialog closes and the sidebar shows the phase illustrations |
@@ -305,6 +316,7 @@ Decisions this milestone needs from the user before implementation:
 | CR-30 | Two pane headers in one window: the sidebar pane's header holds Ring and the centered device switcher, the content pane's header holds the sidebar toggle, the view tabs and the menu (OverlaySplitView keeps the toggle/overlay behaviour) | `ui/window.rs`, `ui/sidebar.rs`, CHANGELOG, DESIGN W1-W3; no milestone shift | built; structurally verified in the running app, visual seam/alignment to confirm |
 | CR-34 | Multimedia control: host MPRIS, send the player list and state to the phone, perform play/pause/next/previous/stop, volume, loop/shuffle and seek requests | `core/kdeconnect/mpris.rs` (new), `plugins.rs`, `link.rs`, `ui/dialogs/plugins.rs`, CHANGELOG; part of M11 | verified live: the phone lists the session players and its actions drive them |
 | CR-40 | Drop the CR-14 runtime updater: updates come through the store, so the downloader, its tests, the `tools/current` lookup and the Toolchain "Check for updates" button are removed; the dialog points at the bundled tools instead | `core/updates.rs` (deleted), `core/mod.rs`, `core/toolchain.rs`, `ui/dialogs/toolchain.rs`, DESIGN S6, ARCHITECTURE D3 + runtime-updates note, CHANGELOG; no milestone shift | built; 123 tests; live check pending |
+| CR-41 | Replace the Flathub plan with Taoot's own distribution: signed Flatpak repo + GitHub releases, after the Flathub Generative AI policy was found to forbid agent-written manifests and submission PRs | `scripts/build-flatpak.sh`, `README.md`, DESIGN R9, ARCHITECTURE release channel + D3/D6, PROGRESS, CHANGELOG; no app code; M10 redefined, no milestone shift | built; signed repo + `.flatpakrepo` verified with a throwaway key; publishing pending |
 | CR-39 | Install APKs with only the companion link: an alert first offers "Set up wireless debugging" (opens Add device and pairs over Wi-Fi) or "Send the APK instead" (Downloads only), instead of silently choosing the share route | `ui/window.rs`, `DESIGN.md`, CHANGELOG; no milestone shift | verified live with the adb server stopped: the alert appeared, "Set up wireless debugging" opened Add device and "Send the APK instead" opened the .apk file chooser |
 | CR-38 | Phone tab over the companion link alone: show the tab and its pages when a paired/connected link exists, label the header "Companion link · Wi-Fi", and add a link entry on the empty screen; adb only gates mirroring/transfers/console | `ui/pages/phone.rs`, `ui/window.rs`, `ui/device_card.rs`, CHANGELOG; no milestone shift | verified live with adb stopped: Phone tab/content and sidebar indicators stayed up over the companion link |
 | CR-37 | Background mode: closing the window hides it and keeps the companion link alive, with an Open/Quit notification and a Quit Taoot menu action; mirroring/console/portal input still stop on close | `src/application.rs`, `src/ui/window.rs`, CHANGELOG; no milestone shift | verified live: closing hides the window while the process keeps the link; `app.open` brings it back and `app.quit-taoot` ends it. Notification buttons need a visual check |

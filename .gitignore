@@ -18,3 +18,4 @@ settings
 # Python caches
 __pycache__/
 *.py[cod]
+/Taoot.flatpakrepo

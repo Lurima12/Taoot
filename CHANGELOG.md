@@ -6,6 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 ## [Unreleased]
 
 ### Added
+- 2026-12-09: Taoot's own release channel: `scripts/build-flatpak.sh` signs an OSTree repository, generates static deltas and writes an installable `Taoot.flatpakrepo`; `Taoot.flatpak` stays the bundle for GitHub releases. Documented in the README. Flathub is dropped (CR-41) because its Generative AI policy forbids AI-generated manifests and agent-run submission PRs; verified with a throwaway GPG key and a local `file://` remote.
 - 2026-12-09: Install APKs now asks first when only the companion link is up. The dialog offers Set up wireless debugging (opens Add device, pairs over Wi-Fi, so the APK really installs) or Send the APK instead (saved to the phone's Downloads and installed there); with no adb device at all it says so instead of pretending.
 - 2026-12-08: closing the window now keeps Taoot running in the background so the KDE Connect link (notifications, clipboard, SMS, commands, multimedia) stays connected. A notification offers Open and Quit, and the menu has Quit Taoot (Ctrl+Q). Mirroring, the console and the portal input session still stop on close, as before.
 - 2026-12-08: Presentation mode. The plugin advertises `kdeconnect.presenter`; the phone's gyroscope deltas become pointer motion in the same RemoteDesktop session as Remote input, while slide shortcuts (PageUp/PageDown/F5/Esc, Ctrl +/-) arrive as ordinary mousepad special keys.

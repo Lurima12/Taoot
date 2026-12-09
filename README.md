@@ -47,12 +47,12 @@ keyboard). Its dialog says so instead of pretending to work.
 
 ## Requirements
 
-- Linux with Flatpak
+- Linux with Flatpak 1.16 or newer (`--device=usb` requires it)
 - The GNOME 50 runtime and SDK (`org.gnome.Platform//50`, `org.gnome.Sdk//50`)
   and `org.freedesktop.Sdk.Extension.rust-stable//25.08`
 - An Android phone with **Developer options** and **USB debugging** enabled
-- Internet access for the first install (the pinned scrcpy release and adb are
-  downloaded once)
+- Internet access for the first build (Flatpak Builder downloads the pinned
+  sources once and caches them); installing `Taoot.flatpak` needs no network
 
 ## Build and install
 
@@ -67,9 +67,10 @@ flatpak-builder --user --install --force-clean \
 flatpak run io.github.Lurima12.Taoot
 ```
 
-The first install downloads the pinned scrcpy release tarball (sha256 verified)
-and unpacks it into `/app/extra`. The application build itself runs offline from
-`build-aux/cargo-sources.json`.
+The manifest builds scrcpy 5.0 and adb 37.0.1 from source, so the first build
+also compiles protobuf, googletest and android-tools; later builds reuse the
+cache. The application sources come from `build-aux/cargo-sources.json`, so the
+Rust build itself runs offline.
 
 `scripts/build-flatpak.sh` runs the same build and writes a `Taoot.flatpak`
 bundle you can copy to another machine (which still needs
@@ -81,6 +82,36 @@ flatpak install --user ./Taoot.flatpak
 ```
 
 Uninstall with `flatpak uninstall --user io.github.Lurima12.Taoot`.
+
+## Distribution and updates
+
+Releases are published on GitHub and from Taoot's own Flatpak repository; there
+is no Flathub submission. Updates arrive by installing a newer bundle or by
+running `flatpak update --user` against the Taoot remote; the app itself does
+not download tools or updates.
+
+To publish a signed repository, create or pick a GPG key and run:
+
+```sh
+TAOOT_REPO_URL=https://lurima12.github.io/Taoot/repo \
+TAOOT_GPG_KEY=<fingerprint> \
+scripts/build-flatpak.sh
+```
+
+This writes `Taoot.flatpak`, the ready-to-upload `/tmp/taoot-repo` directory, and
+a signed `Taoot.flatpakrepo`. Put the repository contents at the URL above (for
+example in a `gh-pages` branch) and the `.flatpakrepo` next to it, then users
+add it and install:
+
+```sh
+flatpak remote-add --user --if-not-exists taoot https://lurima12.github.io/Taoot/Taoot.flatpakrepo
+flatpak install --user taoot io.github.Lurima12.Taoot
+flatpak update --user
+```
+
+`TAOOT_GPG_HOMEDIR` selects a non-default GPG home. Without `TAOOT_GPG_KEY` the
+repository is unsigned; only add such a repository with `--no-gpg-verify` for a
+private test.
 
 ## Companion link
 

@@ -19,7 +19,7 @@
 | R6 | Connect over USB cable | stated |
 | R7 | Connect wirelessly (pair, connect, switch USB -> Wi-Fi) | stated |
 | R8 | Sideload APK by drag and drop (flagship) | stated |
-| R9 | Flatpak; local bundle/own repo first, Flathub later | stated + chosen |
+| R9 | Flatpak; local bundle plus Taoot's own signed repository and GitHub releases (Flathub dropped by CR-41) | stated + chosen |
 | R10 | UI text English only; strings i18n-ready | chosen |
 | R11 | Mirror = separate scrcpy window; app is launcher + controls | chosen |
 | R12 | Several devices listed; one selected; one phone and one mirroring session at a time | stated |
@@ -45,7 +45,7 @@
 | F13 | Phone tab: live overview cards + Notifications, Messages, Clipboard Manager, Telephony pages | R15 | M11 |
 | F14 | Companion link: KDE Connect discovery/pairing/plugins; Ring in the sidebar; Commands, Remote input and Plugins & Advanced dialogs | R15 | M11 |
 
-Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous mirroring sessions, embedded video, split APK/XAPK, quick-toggle bar, screenshots, Windows/macOS, rooting, file/package manager, Flathub submission, telemetry.
+Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous mirroring sessions, embedded video, split APK/XAPK, quick-toggle bar, screenshots, Windows/macOS, rooting, file/package manager, Flathub submission (dropped by CR-41), telemetry.
 
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
