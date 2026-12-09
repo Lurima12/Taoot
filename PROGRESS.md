@@ -2,11 +2,11 @@
 
 ```
 STATE
-milestone:   v1 feature-complete as **Taoot** (renamed from Tumbu); live checks closed except a real call; public release pending a git remote    updated: 2026-12-09 UTC    by: opencode
-done:        M0-M9 built; live checks that need a phone are closed: CR-16 transfers run, CR-17/18 indicators, CR-19 companion link (pairing, Ring, clipboard, notifications, SMS/RCS), CR-20 RunCommand (the phone created the marker), CR-21 file transfer (user-ran the Wi-Fi send), and CR-33/34/35 remote input, Presentation and Multimedia (all three verified live with the phone). M11 UI is in: four-line sidebar with live SSID / active-SIM carrier+generation / live strength icons, Phone overview cards with standalone left icons and footer buttons, Clipboard Manager history (opt-in plain text), notification app icons from the payload, SMS initials avatars, and header tabs that show icon+label and fold to icons below 900 sp; window floor 400x540. Remote input has a documented RemoteDesktop-portal design and stays disabled. 127 tests, fmt and clippy clean; 106 commits with 0 device/IP identifiers
+milestone:   v1 feature-complete as **Taoot** (renamed from Tumbu); M10 (Flathub) researched, implementation waiting for the user; public release pending a git remote    updated: 2026-12-09 UTC    by: opencode
+done:        M0-M9 built; live checks that need a phone are closed: CR-16 transfers run, CR-17/18 indicators, CR-19 companion link (pairing, Ring, clipboard, notifications, SMS/RCS), CR-20 RunCommand (the phone created the marker), CR-21 file transfer (user-ran the Wi-Fi send), and CR-33/34/35 remote input, Presentation and Multimedia (all three verified live with the phone). M11 UI is in: four-line sidebar with live SSID / active-SIM carrier+generation / live strength icons, Phone overview cards with standalone left icons and footer buttons, Clipboard Manager history (opt-in plain text), notification app icons from the payload, SMS initials avatars, and header tabs that show icon+label and fold to icons below 900 sp; window floor 400x540. Remote input has a documented RemoteDesktop-portal design and stays disabled. CR-38 lets the Phone tab and sidebar work from the companion link alone, and CR-39 offers wireless debugging when Install APKs has no adb device. 127 tests, fmt and clippy clean; 107 commits with 0 device/IP identifiers
 in flight:   none
-next:        scrub the history and push once a git remote exists; optional: a real incoming call for telephony
-blocked by:  the telephony live check needs a real incoming call; publishing needs a git remote and a stable connection
+next:        M10 stage 1 (source-build manifest: ffmpeg -> SDL3 -> android-tools -> scrcpy) once the user decides the server jar and CR-14 questions; scrub the history and push once a git remote exists; optional: a real incoming call for telephony
+blocked by:  M10 has two open user decisions (scrcpy-server build vs prebuilt; keep or drop CR-14 in the Flathub build); Flathub submission needs a public git remote and the PII scrub; the telephony live check needs a real incoming call
 ```
 
 ## Summary
@@ -229,6 +229,20 @@ Native GNOME GUI for scrcpy (Rust, GTK4, libadwaita), shipped as Flatpak. Mirror
 
 ## Open questions
 D6 in `ARCHITECTURE.md` (default: x86_64 only). D1-D5 and D7 are closed. The platform-tools redistribution terms stay `unverified`, but extra-data means Taoot does not redistribute them.
+
+## M10 research (2026-12-09)
+Facts checked before writing any Flathub manifest:
+| Fact | Status | Source |
+| --- | --- | --- |
+| Flathub requires the app and every runtime dependency in the manifest to be built from source; `extra-data` is only for non-redistributable sources, and exceptions to the source rule are case-by-case | verified | Flathub "App requirements", fetched 2026-12-09 |
+| scrcpy is not on Flathub (no appstream entry and no `flathub/com.genymobile.scrcpy` manifest) | verified | flathub.org API 404 + GitHub API 404 |
+| scrcpy 5.0 client needs SDL3, FFmpeg (avcodec/avdevice/avformat/avutil/swresample), libusb, v4l and libdrm; the server build needs Java 17 | verified | scrcpy `doc/build.md` at tag v5.0 |
+| adb can be built from source with android-tools (nmeum) 37.0.1, released 2026-12-07: CMake, patched source tarballs, depends on libusb, PCRE, protobuf, brotli, zstd, lz4 and gtest; the version matches the bundled adb 37.0.1 | verified | repository README at tag 37.0.1 |
+| `flatpak-builder-lint` is not installed here and has no PyPI package under that name; the install path still needs checking | unverified | host check + PyPI 404 |
+
+Decisions this milestone needs from the user before implementation:
+1. **scrcpy-server** — build it offline with Java 17 (needs a maven dependency set in the manifest) or ship the prebuilt upstream server jar (a source-build policy risk). Flathub prefers source.
+2. **CR-14 runtime updater** (downloads the official scrcpy tarball at runtime) — keep it in the Flathub build or disable it there, since Flathub updates arrive through the store.
 
 ## Change requests
 | ID | Request | Cost | Status |
