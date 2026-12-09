@@ -67,6 +67,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-12-09: the Flatpak now builds its tools from source instead of unpacking the `extra-data` release. The manifest adds protobuf 21.12, googletest 1.15.2, android-tools 37.0.1 (with mDNS discovery) and scrcpy 5.0, using the GNOME runtime's SDL3, FFmpeg and libusb; tools install to `/app/bin` and the server to `/app/share/scrcpy`. The device-side `scrcpy-server` remains the official prebuilt jar because the Android SDK tooling is not available. 49 MB installed.
+- 2026-12-09: the Toolchain dialog no longer downloads a scrcpy release. Updates come through the store (Flathub, or installing a newer local bundle), so the runtime downloader, its SHA256/update tests and the "Check for updates" button are removed and the dialog states that scrcpy and adb ship with the app.
 - 2026-12-08: the sidebar card also works from the companion link alone: with no adb device it shows the phone mockup and battery/connectivity/notification indicators from the link packets, and falls back to "No device selected" only when the link is gone too.
 - 2026-12-08: the Phone tab no longer needs adb. With a paired or connected companion link the tab and its pages stay available over Wi-Fi alone (battery, signal, notifications, messages, clipboard, calls); the empty screen also gained a "Use the companion link" button. adb is still required for mirroring, transfers and the console.
 - 2026-12-08: the Phone tab is the first tab and the page the window opens on, ahead of Mirror.

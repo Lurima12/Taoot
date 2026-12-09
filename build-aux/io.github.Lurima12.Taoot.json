@@ -17,16 +17,112 @@
     "--socket=pulseaudio",
     "--talk-name=org.mpris.MediaPlayer2.*"
   ],
-  "build-options": {
-    "append-path": "/usr/lib/sdk/rust-stable/bin",
-    "env": {
-      "CARGO_HOME": "/run/build/taoot/cargo"
-    }
-  },
   "modules": [
+    {
+      "name": "protobuf",
+      "buildsystem": "cmake",
+      "config-opts": [
+        "-Dprotobuf_BUILD_TESTS=OFF",
+        "-Dprotobuf_BUILD_SHARED_LIBS=ON",
+        "-DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/protocolbuffers/protobuf/releases/download/v21.12/protobuf-all-21.12.tar.gz",
+          "sha256": "2c6a36c7b5a55accae063667ef3c55f2642e67476d96d355ff0acb13dbb47f09",
+          "size": 7649074
+        }
+      ]
+    },
+    {
+      "name": "googletest",
+      "buildsystem": "cmake",
+      "config-opts": [
+        "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+        "-DINSTALL_GTEST=ON"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz",
+          "sha256": "7b42b4d6ed48810c5362c265a17faebe90dc2373c885e5216439d37927f02926",
+          "size": 872667
+        }
+      ]
+    },
+    {
+      "name": "android-tools",
+      "buildsystem": "cmake",
+      "builddir": true,
+      "build-options": {
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+        "env": {
+          "CARGO_HOME": "/run/build/android-tools/cargo-home",
+          "CARGO_NET_OFFLINE": "true"
+        }
+      },
+      "config-opts": [
+        "-DCMAKE_PREFIX_PATH=/app",
+        "-DCMAKE_CXX_FLAGS=-I/app/include",
+        "-DProtobuf_PROTOC_EXECUTABLE=/app/bin/protoc",
+        "-DANDROID_TOOLS_PATCH_VENDOR=OFF",
+        "-DANDROID_TOOLS_USE_BUNDLED_CORROSION=ON",
+        "-DANDROID_TOOLS_ADB_ENABLE_MDNS=ON",
+        "-DANDROID_TOOLS_LIBUSB_ENABLE_UDEV=OFF"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/nmeum/android-tools/releases/download/37.0.1/android-tools-37.0.1.tar.xz",
+          "sha256": "bf9647dd9cdfebf9540765c075c002b4a562bae911d226ef47be4db38a37cc03",
+          "size": 19268168,
+          "only-arches": [
+            "x86_64"
+          ]
+        },
+        {
+          "type": "archive",
+          "url": "https://github.com/nmeum/android-tools/releases/download/37.0.1/android-tools-37.0.1-vendor.tar.xz",
+          "sha256": "172a9a2eff15ab9c27dc690c90c7c3aa5f484789ae64afcccf45b9d5bd50c32f",
+          "size": 13177384,
+          "strip-components": 0,
+          "only-arches": [
+            "x86_64"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "scrcpy",
+      "buildsystem": "meson",
+      "config-opts": [
+        "-Dprebuilt_server=scrcpy-server-v5.0"
+      ],
+      "sources": [
+        {
+          "type": "archive",
+          "url": "https://github.com/Genymobile/scrcpy/archive/refs/tags/v5.0.tar.gz",
+          "sha256": "a431f6ed9e63629938464bbfe92b022d6dddf09d7e1d52758b3fc5b52d4c4b03",
+          "size": 513272
+        },
+        {
+          "type": "file",
+          "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.0/scrcpy-server-v5.0",
+          "sha256": "26cbc9ad0aced6c2282455bef4fb43462605c1f8758c74b4ab1dbf818c229daa",
+          "size": 733974
+        }
+      ]
+    },
     {
       "name": "taoot",
       "buildsystem": "simple",
+      "build-options": {
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+        "env": {
+          "CARGO_HOME": "/run/build/taoot/cargo"
+        }
+      },
       "build-commands": [
         "mkdir -p .cargo",
         "printf '[source.crates-io]\\nreplace-with = \"vendored-sources\"\\n[source.vendored-sources]\\ndirectory = \"cargo/vendor\"\\n' > .cargo/config.toml",
@@ -38,8 +134,7 @@
         "glib-compile-schemas /app/share/glib-2.0/schemas",
         "install -Dm644 data/icons/hicolor/scalable/apps/io.github.Lurima12.Taoot.svg /app/share/icons/hicolor/scalable/apps/io.github.Lurima12.Taoot.svg",
         "install -Dm644 data/icons/hicolor/scalable/actions/taoot-ring-symbolic.svg /app/share/icons/hicolor/scalable/actions/taoot-ring-symbolic.svg",
-        "install -Dm644 LICENSE /app/share/licenses/io.github.Lurima12.Taoot/LICENSE",
-        "install -Dm755 apply_extra /app/bin/apply_extra"
+        "install -Dm644 LICENSE /app/share/licenses/io.github.Lurima12.Taoot/LICENSE"
       ],
       "sources": [
         "cargo-sources.json",
@@ -55,24 +150,6 @@
             "cargo",
             ".cargo",
             ".cargo-home"
-          ]
-        },
-        {
-          "type": "extra-data",
-          "filename": "scrcpy-linux-x86_64-v5.0.tar.gz",
-          "url": "https://github.com/Genymobile/scrcpy/releases/download/v5.0/scrcpy-linux-x86_64-v5.0.tar.gz",
-          "sha256": "f052ad9eb981879e8c5f066c5ef122b39b6c9853b383d6497219030e6549baed",
-          "size": 17883086,
-          "only-arches": [
-            "x86_64"
-          ]
-        },
-        {
-          "type": "script",
-          "dest-filename": "apply_extra",
-          "commands": [
-            "tar -xzf scrcpy-linux-x86_64-v5.0.tar.gz --strip-components=1",
-            "rm -f scrcpy-linux-x86_64-v5.0.tar.gz"
           ]
         }
       ]

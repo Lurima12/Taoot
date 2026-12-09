@@ -54,9 +54,11 @@ po/  docs/  (OPTION-MATRIX.md, notes)
 - **Drop:** `GtkDropTarget` for `GdkFileList`; sandboxed paths may arrive via the document portal, so test `adb install` on those paths in M7 (unverified).
 
 ## Flatpak plan
-**Provisioning (D3, closed):** the official scrcpy Linux tarball (v5.0, 17,883,086 bytes, sha256 `f052ad9e…6549baed`; contains scrcpy, scrcpy-server and adb; verified) is downloaded as Flatpak `extra-data` at install time and unpacked by `apply_extra` into `/app/extra`, so the app does not redistribute it. Source-building scrcpy (SDL3, FFmpeg, libusb, server jar) is the Flathub-friendly path and is postponed.
+**Provisioning (M10):** the manifest builds the tools from source. The GNOME 50 runtime already ships SDL3 3.2.30, FFmpeg 7.1 (avcodec 61) and libusb, so the chain is: protobuf 21.12 (adb's generated protos), googletest 1.15.2 (headers used by libziparchive), android-tools 37.0.1 with its Rust mDNS vendor tarball (`-DANDROID_TOOLS_ADB_ENABLE_MDNS=ON`, so `adb mdns services` still works), then scrcpy 5.0 built with meson against the runtime libraries. Tools land in `/app/bin` and the server in `/app/share/scrcpy`; `Toolchain::locate` reads only those paths and then `PATH`.
 
-**Runtime updates (CR-14):** the Toolchain dialog checks the latest official GitHub release, downloads `scrcpy-linux-x86_64-vX.tar.gz`, verifies it against the release `SHA256SUMS.txt`, and extracts it into `$XDG_DATA_HOME/io.github.Lurima12.Taoot/tools/<version>` with a `current` symlink. `Toolchain::locate` prefers that directory over `/app/extra`; the app restarts to use it. This keeps the Flatpak deployment read-only and needs no extra permissions; the pinned extra-data remains the fallback.
+**scrcpy-server:** the device-side jar is the official release file `scrcpy-server-v5.0` (sha256 `26cbc9ad…c229daa`), passed through scrcpy's `prebuilt_server` option. Building it needs the Android SDK build-tools and javac, which the Flatpak SDK does not provide; this is the documented Flathub exception case, so the submission will request it. v1's old `extra-data` tarball with `apply_extra` is gone.
+
+**Runtime updates (removed, CR-40):** CR-14 used to download the official scrcpy release into the app data directory. The user decided updates come through the store, so the downloader, its `tools/current` lookup and the Toolchain "Check for updates" button are gone; `Toolchain::locate` reads only the bundled tools and then `PATH`. A Flathub build and the local `Taoot.flatpak` both replace the tools when the app is updated.
 
 **Proposed `finish-args`** (each needs a written reason, C5):
 | Permission | Reason | Label |
@@ -84,7 +86,7 @@ Hardware decoding via VA-API in Flatpak may need the matching VAAPI extension; s
 | --- | --- | --- | --- |
 | D1 | ~~Mockup screen content~~ | closed: static phone/tablet illustration (user) | - |
 | D2 | ~~Terminal engine~~ | closed: line console only; no VTE, no interactive shell in v1 (user) | - |
-| D3 | ~~scrcpy + adb provisioning~~ | closed: extra-data tarball v5.0 with pinned sha256; source build before Flathub | - |
+| D3 | ~~scrcpy + adb provisioning~~ | closed for M10: the manifest builds scrcpy 5.0 and android-tools 37.0.1 from source (protobuf + googletest added); the device-side server jar stays the official prebuilt file, an exception to request at submission | - |
 | D4 | ~~Name, app ID, licence~~ | closed: Taoot, `io.github.Lurima12.Taoot` (GitHub account confirmed), GPL-3.0-or-later (user). Name conflicts still unverified | - |
 | D5 | ~~GNOME runtime version~~ | closed: `org.gnome.Platform` 50, host-matching (GTK 4.22.5, libadwaita 1.9.4, verified) | - |
 | D6 | Architectures | x86_64 only vs. + aarch64 | x86_64 only |

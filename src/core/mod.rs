@@ -16,5 +16,4 @@ pub mod session;
 pub mod terminal;
 pub mod toolchain;
 pub mod transfer;
-pub mod updates;
 pub mod wireless;

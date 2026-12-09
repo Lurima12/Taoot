@@ -113,7 +113,7 @@ The W1-W3 drawings below predate CR-29/CR-30: the built window now has two pane 
 | S3 | Mirror | scrcpy options, presets, advanced options, Start/Stop; the exact argv goes to Logs (CR-2) |
 | S4 | Terminal | adb command console (no interactive shell in v1, D2 closed) |
 | S5 | Logs | Per-session scrcpy/adb output, bounded history, copy, clear |
-| S6 | Toolchain | Menu → Toolchain: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check; **Check for updates** downloads the official scrcpy release (with adb), verifies SHA256SUMS, extracts into the app data dir, and offers a restart (CR-14) |
+| S6 | Toolchain | Menu → Toolchain: scrcpy and adb versions + paths, scrcpy-server path, adb port (5037, shared with the host adb server); re-check; a note says the tools ship with the app and updates arrive with the app (CR-40; the runtime download of CR-14 is removed) |
 | S7 | Shortcuts | Menu → Shortcuts: reference for scrcpy keys and mouse gestures while mirroring (MOD is left Alt/Super by default); copied from the bundled 5.0 help |
 
 ### S2 Device card + info (R4, R5, R13)

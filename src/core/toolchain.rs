@@ -19,8 +19,9 @@ use std::process::Command;
 /// `ANDROID_ADB_SERVER_PORT` from the environment.
 pub const ADB_SERVER_PORT: u16 = 5037;
 
-/// Where Flatpak's `apply_extra` script unpacks the scrcpy release.
-const FLATPAK_EXTRA_DIR: &str = "/app/extra";
+/// Where the Flatpak build installs the bundled tools (M10 source build).
+const FLATPAK_BIN_DIR: &str = "/app/bin";
+const FLATPAK_SERVER: &str = "/app/share/scrcpy/scrcpy-server";
 
 #[derive(Clone, Debug)]
 pub struct Toolchain {
@@ -51,35 +52,22 @@ impl fmt::Display for ToolchainError {
 }
 
 impl Toolchain {
-    /// Find the tools: an in-app update wins, then the Flatpak extra-data,
-    /// then `PATH` for development runs.
+    /// Find the tools: the ones bundled in the Flatpak first, then `PATH`
+    /// for development runs. The app no longer downloads its own updates;
+    /// the store (Flathub or the local `Taoot.flatpak`) replaces them.
     pub fn locate() -> Result<Self, ToolchainError> {
-        Self::updated_tools()
-            .or_else(Self::in_flatpak)
+        Self::in_flatpak()
             .or_else(Self::on_path)
             .ok_or(ToolchainError::Missing)
     }
 
-    fn updated_tools() -> Option<Self> {
-        let dir = glib::user_data_dir()
-            .join(crate::config::APP_ID)
-            .join("tools")
-            .join("current");
-        Self::from_dir(&dir)
-    }
-
     fn in_flatpak() -> Option<Self> {
-        Self::from_dir(Path::new(FLATPAK_EXTRA_DIR))
-    }
-
-    fn from_dir(dir: &Path) -> Option<Self> {
-        if !dir.is_dir() {
-            return None;
-        }
-
+        // scrcpy and adb are built from source and land in /app/bin; the
+        // server keeps the layout scrcpy's meson install uses.
+        let dir = Path::new(FLATPAK_BIN_DIR);
         let scrcpy = dir.join("scrcpy");
         let adb = dir.join("adb");
-        let server = dir.join("scrcpy-server");
+        let server = Path::new(FLATPAK_SERVER).to_path_buf();
 
         (scrcpy.is_file() && adb.is_file() && server.is_file()).then_some(Self {
             scrcpy,

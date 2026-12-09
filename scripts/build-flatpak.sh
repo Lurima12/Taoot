@@ -3,7 +3,8 @@
 #
 # Build Taoot, install it for the current user, and write a local Flatpak
 # bundle. The bundle still needs org.gnome.Platform//50 on the machine that
-# installs it, and the first build downloads the pinned scrcpy and adb.
+# installs it. scrcpy and adb are built from source, so the first build also
+# fetches and compiles protobuf, googletest and android-tools.
 #
 # Usage: scripts/build-flatpak.sh [output.flatpak]
 
