@@ -342,7 +342,7 @@ mod tests {
 
     #[test]
     fn filters_and_cuts_device_names_like_kde() {
-        assert_eq!(filter_device_name("My phone (work)"), "My phone work");
+        assert_eq!(filter_device_name("Phone (work)"), "Phone work");
         assert_eq!(filter_device_name("  hello.  "), "hello");
         assert_eq!(filter_device_name(&"x".repeat(40)).len(), NAME_MAX);
     }
