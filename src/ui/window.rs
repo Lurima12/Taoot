@@ -293,10 +293,59 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let on_install_apks: Rc<dyn Fn()> = {
         let window = window.downgrade();
         let send = Rc::clone(&send_paths);
+        let current = Rc::clone(&current);
+        let phone = phone.clone();
+        let toolchain = toolchain_for_ui.clone();
         Rc::new(move || {
-            if let Some(window) = window.upgrade() {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let adb_ready = current
+                .borrow()
+                .as_ref()
+                .is_some_and(|device| device.state == DeviceState::Ready);
+            let linked = phone.link().is_some_and(|link| link.connected());
+            if adb_ready || !linked {
                 choose_files(&window, true, Rc::clone(&send));
+                return;
             }
+
+            // Only the companion link is up: the KDE Connect share plugin can
+            // deliver the APK but cannot install it. Say so and offer the adb
+            // route instead of silently dropping it in Downloads.
+            let dialog = adw::AlertDialog::builder()
+                .heading(gettext("Install APKs needs adb"))
+                .body(gettext(
+                    "With only the companion link the APK is saved to the phone's \
+                     Downloads and you install it there. Wireless debugging lets \
+                     Taoot install it over Wi-Fi instead.",
+                ))
+                .build();
+            dialog.add_response("cancel", &gettext("Cancel"));
+            dialog.add_response("send", &gettext("Send the APK instead"));
+            if toolchain.is_some() {
+                dialog.add_response("wireless", &gettext("Set up wireless debugging"));
+                dialog.set_response_appearance("wireless", adw::ResponseAppearance::Suggested);
+                dialog.set_default_response(Some("wireless"));
+            } else {
+                dialog.set_default_response(Some("send"));
+            }
+            dialog.set_close_response("cancel");
+
+            let window_for_response = window.clone();
+            let send_for_response = Rc::clone(&send);
+            let current_for_response = Rc::clone(&current);
+            let toolchain_for_response = toolchain.clone();
+            dialog.connect_response(None, move |_, response| match response {
+                "wireless" => add_device::present(
+                    &window_for_response,
+                    toolchain_for_response.clone(),
+                    current_for_response.borrow().clone(),
+                ),
+                "send" => choose_files(&window_for_response, true, Rc::clone(&send_for_response)),
+                _ => {}
+            });
+            dialog.present(Some(&window));
         })
     };
 
