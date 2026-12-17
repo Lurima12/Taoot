@@ -16,6 +16,11 @@
       <summary>Sidebar visible</summary>
       <description>Whether the device sidebar is shown.</description>
     </key>
+    <key name="start-at-login" type="b">
+      <default>false</default>
+      <summary>Start at Login</summary>
+      <description>Whether the desktop starts Taoot hidden when the user logs in.</description>
+    </key>
     <key name="expanded-groups" type="as">
       <default>['device']</default>
       <summary>Expanded device info groups</summary>

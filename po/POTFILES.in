@@ -1,4 +1,5 @@
 src/application.rs
+src/core/autostart.rs
 src/ui/device_card.rs
 src/ui/device_switcher.rs
 src/ui/devices.rs

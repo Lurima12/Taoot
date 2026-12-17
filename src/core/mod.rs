@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 pub mod adb;
+pub mod autostart;
 pub mod base64;
 pub mod clipboard;
 pub mod commands;

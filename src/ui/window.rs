@@ -9,9 +9,11 @@ use gettextrs::gettext;
 use gtk::gdk;
 use gtk::gio;
 use gtk::glib;
+use gtk::glib::variant::ToVariant;
 
 use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
+use crate::core::autostart;
 use crate::core::commands::Commands;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
@@ -432,6 +434,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     menu.append(Some(&gettext("Commands")), Some("app.commands"));
     menu.append(Some(&gettext("Remote input")), Some("app.remote-input"));
     menu.append(Some(&gettext("Plugins & Advanced")), Some("app.plugins"));
+    menu.append(Some(&gettext("Start at Login")), Some("app.start-at-login"));
     menu.append(Some(&gettext("About Taoot")), Some("app.about"));
     menu.append(Some(&gettext("Quit Taoot")), Some("app.quit-taoot"));
 
@@ -516,6 +519,68 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     }
     if app.lookup_action("plugins").is_none() {
         app.add_action(&plugins_action);
+    }
+
+    // CR-43: the portal owns the real autostart file. Keep the checkbox on the
+    // last confirmed state; only GSettings and the action update after the
+    // portal answers successfully.
+    let start_at_login_action = gio::SimpleAction::new_stateful(
+        "start-at-login",
+        None,
+        &settings.boolean("start-at-login").to_variant(),
+    );
+    {
+        let action = start_at_login_action.clone();
+        let settings = settings.clone();
+        let toast = toast.clone();
+        let busy = Rc::new(Cell::new(false));
+        action.connect_change_state(move |action, value| {
+            let Some(requested) = value.and_then(|value| value.get::<bool>()) else {
+                return;
+            };
+            if busy.replace(true) {
+                return;
+            }
+            action.set_enabled(false);
+            let action = action.clone();
+            let settings = settings.clone();
+            let toast = toast.clone();
+            let busy = Rc::clone(&busy);
+            glib::spawn_future_local(async move {
+                let result = gio::spawn_blocking(move || autostart::set_enabled(requested)).await;
+                busy.set(false);
+                action.set_enabled(true);
+                match result {
+                    Ok(Ok(actual)) => {
+                        let _ = settings.set_boolean("start-at-login", actual);
+                        action.set_state(&actual.to_variant());
+                        if actual {
+                            toast.add_toast(adw::Toast::new(&gettext(
+                                "Taoot will start at login and keep the companion link ready without opening a window.",
+                            )));
+                        } else {
+                            toast.add_toast(adw::Toast::new(&gettext(
+                                "Taoot will no longer start at login.",
+                            )));
+                        }
+                    }
+                    Ok(Err(error)) => {
+                        toast.add_toast(adw::Toast::new(&format!(
+                            "{}: {error}",
+                            gettext("Could not change Start at Login")
+                        )));
+                    }
+                    Err(_) => {
+                        toast.add_toast(adw::Toast::new(&gettext(
+                            "Could not change Start at Login",
+                        )));
+                    }
+                }
+            });
+        });
+    }
+    if app.lookup_action("start-at-login").is_none() {
+        app.add_action(&start_at_login_action);
     }
 
     let menu_button = gtk::MenuButton::builder()
