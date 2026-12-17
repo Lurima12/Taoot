@@ -20,6 +20,7 @@ use crate::ui::dialogs::{
     add_device, commands as commands_dialog, device_details, plugins, remote_input, shortcuts,
     transfers,
 };
+use crate::ui::layout::{self, WindowMode};
 use crate::ui::pages::logs::LogsPage;
 use crate::ui::pages::mirror::MirrorPage;
 use crate::ui::pages::phone::PhonePage;
@@ -209,6 +210,12 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let view_switcher = adw::ViewSwitcher::builder()
         .stack(&view_stack)
         .policy(adw::ViewSwitcherPolicy::Wide)
+        .build();
+    // Medium and narrow windows move the tabs to a bottom bar with the icon
+    // above the label (CR-42); the breakpoint reveals it.
+    let view_switcher_bar = adw::ViewSwitcherBar::builder()
+        .stack(&view_stack)
+        .reveal(false)
         .build();
 
     let switcher = DeviceSwitcher::new();
@@ -520,6 +527,7 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let content_view = adw::ToolbarView::new();
     content_view.add_top_bar(&content_header);
+    content_view.add_bottom_bar(&view_switcher_bar);
     content_view.set_content(Some(&stack));
 
     let split = adw::OverlaySplitView::builder()
@@ -562,23 +570,46 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     window.add_action(&open_link);
     app.set_accels_for_action("win.open-link", &["<Control><Shift>L"]);
 
-    // Two breakpoints: below 550 sp the sidebar collapses; below 900 sp the
-    // Phone overview becomes one column.
+    // Wide/medium breakpoint. Below 900 sp the header tabs move to the bottom
+    // bar (icon above label), the Phone overview becomes one column and the
+    // sidebar stays docked; the narrow breakpoint below overrides all of it.
     let compact = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
-        900.0,
+        layout::MEDIUM_MAX_WIDTH,
         adw::LengthUnit::Sp,
     ));
     {
+        let content_header = content_header.clone();
+        let view_switcher = view_switcher.clone();
+        let view_switcher_bar = view_switcher_bar.clone();
         let phone = phone.clone();
+        let split = split.clone();
         compact.connect_apply(move |_| {
-            phone.set_narrow(true);
+            apply_window_mode(
+                WindowMode::Medium,
+                &content_header,
+                &view_switcher,
+                &view_switcher_bar,
+                &phone,
+                &split,
+            );
         });
     }
     {
+        let content_header = content_header.clone();
+        let view_switcher = view_switcher.clone();
+        let view_switcher_bar = view_switcher_bar.clone();
         let phone = phone.clone();
+        let split = split.clone();
         compact.connect_unapply(move |_| {
-            phone.set_narrow(false);
+            apply_window_mode(
+                WindowMode::Wide,
+                &content_header,
+                &view_switcher,
+                &view_switcher_bar,
+                &phone,
+                &split,
+            );
         });
     }
     window.add_breakpoint(compact);
@@ -731,16 +762,51 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         }
     });
 
-    // Below 550 sp the sidebar would squeeze the content: collapse it into an
-    // overlay (AdwOverlaySplitView does not collapse on its own). Unapplying
-    // the breakpoint restores the sidebar.
+    // Narrow breakpoint (<= 720 sp), added last so it takes priority when both
+    // conditions match: libadwaita applies only one breakpoint at a time, so
+    // this breakpoint must set the complete narrow state (bottom tabs, one
+    // overview column and the sidebar as an overlay; AdwOverlaySplitView does
+    // not collapse on its own). Unapplying restores the wide state; growing
+    // from narrow to medium then applies the medium breakpoint.
     let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
         adw::BreakpointConditionLengthType::MaxWidth,
-        550.0,
+        layout::NARROW_MAX_WIDTH,
         adw::LengthUnit::Sp,
     ));
-    let collapsed = glib::Value::from(true);
-    narrow.add_setter(&split, "collapsed", Some(&collapsed));
+    {
+        let content_header = content_header.clone();
+        let view_switcher = view_switcher.clone();
+        let view_switcher_bar = view_switcher_bar.clone();
+        let phone = phone.clone();
+        let split = split.clone();
+        narrow.connect_apply(move |_| {
+            apply_window_mode(
+                WindowMode::Narrow,
+                &content_header,
+                &view_switcher,
+                &view_switcher_bar,
+                &phone,
+                &split,
+            );
+        });
+    }
+    {
+        let content_header = content_header.clone();
+        let view_switcher = view_switcher.clone();
+        let view_switcher_bar = view_switcher_bar.clone();
+        let phone = phone.clone();
+        let split = split.clone();
+        narrow.connect_unapply(move |_| {
+            apply_window_mode(
+                WindowMode::Wide,
+                &content_header,
+                &view_switcher,
+                &view_switcher_bar,
+                &phone,
+                &split,
+            );
+        });
+    }
     window.add_breakpoint(narrow);
 
     let settings_for_close = settings.clone();
@@ -778,6 +844,28 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     });
 
     window
+}
+
+/// Apply the tabs, overview and sidebar layout for `mode` (CR-42).
+/// Libadwaita applies only one breakpoint at a time, so every mode sets all
+/// three pieces of state rather than relying on another breakpoint's setters.
+fn apply_window_mode(
+    mode: WindowMode,
+    header: &adw::HeaderBar,
+    view_switcher: &adw::ViewSwitcher,
+    view_switcher_bar: &adw::ViewSwitcherBar,
+    phone: &PhonePage,
+    split: &adw::OverlaySplitView,
+) {
+    if mode.tabs_in_bottom_bar() {
+        header.set_title_widget(None::<&gtk::Widget>);
+        view_switcher_bar.set_reveal(true);
+    } else {
+        view_switcher_bar.set_reveal(false);
+        header.set_title_widget(Some(view_switcher));
+    }
+    phone.set_narrow(mode.single_column_overview());
+    split.set_collapsed(mode.sidebar_overlay());
 }
 
 fn show_selected(stack: &gtk::Stack, devices: &[Device], serial: Option<&str>, linked: bool) {

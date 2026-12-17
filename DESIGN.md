@@ -49,14 +49,15 @@ Not in v1 (each needs a yes = CR): interactive `adb shell`, several simultaneous
 
 ## Window and navigation
 `AdwApplicationWindow` with an `AdwOverlaySplitView` (sidebar at start; chosen over `AdwNavigationSplitView` because the user must be able to hide it) (R4, R12, R13):
-- **Two pane headers (CR-30):** each pane owns its `AdwToolbarView`/`AdwHeaderBar`, level with the other. The sidebar header holds [Ring] at the start and the centered device switcher; the content header holds the [Sidebar] toggle at the start, the view tabs centered and [Menu] at the end. The sidebar header shows no window title buttons; the content header keeps them.
+- **Two pane headers (CR-30):** each pane owns its `AdwToolbarView`/`AdwHeaderBar`, level with the other. The sidebar header holds [Ring] at the start and the centered device switcher; the content header holds the [Sidebar] toggle at the start, the view tabs in wide mode and [Menu] at the end. The sidebar header shows no window title buttons; the content header keeps them.
+- **Three responsive modes (CR-42):** two `AdwBreakpoint`s cut the window into wide, medium and narrow layouts. In **wide** (> 900 sp) the sidebar docks, the native `AdwViewSwitcher` sits centered in the content header with icon and label side by side, and the Phone overview has two columns. In **medium** (721-900 sp) the sidebar still docks, the tabs move to an `AdwViewSwitcherBar` at the bottom of the content pane with icon above label (the header's title widget is cleared), and the Phone overview becomes one column. In **narrow** (≤ 720 sp) the bottom tabs stay and the sidebar collapses into an overlay; below the 400x540 window floor nothing is clipped. The Phone tab remains the first tab and first page.
 - **Sidebar device popover** (CR-15, supersedes the header menu of CR-1): a flat menu button at the top of the sidebar, above the mockup, shows the selected device's name (or "No device") and opens a popover with the live device list (ready/unauthorized/offline) and "Add device...". Several devices can be listed; one is selected at a time. The selected device's name is no longer printed below the mockup.
 - **Left sidebar** (collapsible): the device popover (CR-15) above the mockup, the mockup, indicator rows (battery icon + %, USB/Wi-Fi link, Wi-Fi radio on/off, cellular signal + 4G/5G, Bluetooth on/off, notification bell + count), two bottom shortcuts: **Send files** and **Install APKs** (CR-12; these open a file chooser and reuse the transfer queue, since drag-and-drop cannot target scrcpy's window). With only the companion link and no adb device, **Install APKs** first asks: *Set up wireless debugging* (opens Add device and pairs over Wi-Fi, so the APK really installs) or *Send the APK instead* (delivered to the phone's Downloads, installed there) — CR-39. The device name is not repeated under the mockup. The seven info groups live in the **Device details** dialog (CR-5), opened from the (i) button on a device row in the popover (CR-29); [Ring] sits in the sidebar pane header (CR-29/30). Toggle: header button [Sidebar] and F9 (GNOME sidebar convention, verify). Open/closed state is saved. It opens automatically when a device is detected and closes when the last one leaves (wide windows only); a manual toggle wins until the next connection change. Default width TBD at M3.
-- **Content:** `AdwViewSwitcher` pages Mirror, Phone, Terminal, Logs, centered in the content pane header with [Sidebar] at its start. Primary menu [Menu] at the end: Shortcuts (S7), Toolchain (S6), Commands…, Remote input…, Plugins & Advanced…, About Taoot; the last three open dialogs (CR-18).
-- **Narrow (≤ 550 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed.
+- **Content:** `AdwViewSwitcher` pages Phone, Mirror, Terminal, Logs, centered in the content pane header while wide; medium and narrow windows reveal an `AdwViewSwitcherBar` at the bottom instead (icon with label below). [Sidebar] sits at the header start and [Menu] at the end in every mode. Primary menu [Menu]: Shortcuts (S7), Toolchain (S6), Commands…, Remote input…, Plugins & Advanced…, About Taoot; the last three open dialogs (CR-18).
+- **Narrow (≤ 720 sp):** the sidebar collapses (`AdwBreakpoint` sets `AdwOverlaySplitView:collapsed`; the split view does not collapse on its own) and slides in from the left as an overlay when [Sidebar] is pressed. The bottom tab bar remains visible.
 
 ## Wireframes (ASCII, structure only)
-The W1-W3 drawings below predate CR-29/CR-30: the built window now has two pane headers (Ring + device switcher on the sidebar side, sidebar toggle + tabs + menu on the content side) and no single title header.
+The W1-W3 drawings below predate CR-29/CR-30 and CR-42: the built window now has two pane headers (Ring + device switcher on the sidebar side, sidebar toggle + tabs + menu on the content side) and no single title header; in medium and narrow windows the tabs sit in a bottom `AdwViewSwitcherBar` with the icon above the label.
 **W1 — wide, sidebar open.** `v` expanded, `>` collapsed. The mockup is an illustration (phone shown; tablet variant below) and can animate for transfer status (CR-16).
 ```
 +------------------------------------------------------------------------------+
@@ -91,17 +92,19 @@ The W1-W3 drawings below predate CR-29/CR-30: the built window now has two pane 
 | (options use the full width; [Sidebar] re-opens the sidebar)                 |
 +------------------------------------------------------------------------------+
 ```
-**W3 — narrow:** content (left); sidebar overlay opened with [Sidebar] (right).
+**W3 — narrow:** content with the tabs in the bottom bar (left); sidebar overlay opened with [Sidebar] (right).
 ```
 +----------------------------+   +----------------------------+
 | [S] Taoot               [M]|   | [S] Taoot               [M]|
 +----------------------------+   +------------------+---------+
-| Mirror | Terminal | Logs   |   | [My phone ▾]      |:::::::::|
-| [> Start mirroring]        |   |    .-------.     |:::::::::|
-| Video                 [>]  |   |    | (o)   |     |:::::::::|
-| Audio                 [>]  |   |    '-------'     |:::::::::|
-| Control               [>]  |   | USB 85%          |:::::::::|
+| [> Start mirroring]        |   | [My phone ▾]     |:::::::::|
+| Video                 [>]  |   |    .-------.     |:::::::::|
+| Audio                 [>]  |   |    | (o)   |     |:::::::::|
+| Control               [>]  |   |    '-------'     |:::::::::|
+|                            |   | USB 85%          |:::::::::|
 +----------------------------+   +------------------+---------+
+| Phone Mirror Terminal Logs |   | Phone Mirror Terminal Logs |
++----------------------------+   +----------------------------+
 ```
 
 ## Screens
@@ -155,7 +158,7 @@ R15, F13, F14. GSConnect is not required: Taoot implements the KDE Connect proto
 - Connection status is one line: `My phone · USB · Linked`; only `Link lost` is surfaced as a problem (Opsi B).
 
 ### Phone tab
-- Overview cards (2 columns wide, 1 narrow): Battery (icon + level + charging), Connection (icon; Bluetooth On/Off, Wi-Fi SSID, active SIM carrier + generation with the live strength icon), Notifications (icon + count + latest), Clipboard (icon + preview + button), Messages (icon + button), Calls (icon + state + mute when ringing). Icons sit on their own left-aligned line; Battery and Notifications put theirs beside the number.
+- Overview cards (2 columns in wide mode, 1 column in medium and narrow): Battery (icon + level + charging), Connection (icon; Bluetooth On/Off, Wi-Fi SSID, active SIM carrier + generation with the live strength icon), Notifications (icon + count + latest), Clipboard (icon + preview + button), Messages (icon + button), Calls (icon + state + mute when ringing). Icons sit on their own left-aligned line; Battery and Notifications put theirs beside the number.
 - Pages pushed from the cards: Notifications (dismiss, clear all), Messages (threads + send), Clipboard Manager (history, copy/send/pin/delete/clear), Telephony (call state, mute).
 - Clipboard Manager is a Taoot-local history of synced items and what you send from here; GNOME Wayland does not let a normal app capture clipboard from other apps in the background.
 - Telephony reports call state and mutes the ringer; it does not answer or hang up.
