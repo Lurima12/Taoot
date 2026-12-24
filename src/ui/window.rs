@@ -15,6 +15,7 @@ use crate::config;
 use crate::core::adb::{self, Device, DeviceEvent, DeviceState};
 use crate::core::autostart;
 use crate::core::commands::Commands;
+use crate::core::plugins::Plugin;
 use crate::core::session::Session;
 use crate::core::toolchain::Toolchain;
 use crate::ui::device_switcher::DeviceSwitcher;
@@ -170,16 +171,66 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     stack.set_visible_child_name("loading");
 
+    // CR-44: Ring lives outside the sidebar, left of the content header's
+    // sidebar toggle. It rings the linked phone while Find phone is on.
+    let ring = gtk::Button::builder()
+        .icon_name("taoot-ring-symbolic")
+        .tooltip_text(gettext("Ring"))
+        .build();
+    ring.add_css_class("flat");
+    ring.update_property(&[gtk::accessible::Property::Label(&gettext("Ring"))]);
+    ring.connect_clicked({
+        let link = Rc::clone(&state.link);
+        let plugins = Rc::clone(&state.plugins);
+        move |_| {
+            if !plugins.borrow().is_enabled(Plugin::FindPhone) {
+                return;
+            }
+            if let Some(link) = link.borrow().as_ref() {
+                link.ping();
+            }
+        }
+    });
+    let refresh_ring: Rc<dyn Fn()> = {
+        let ring = ring.clone();
+        let link_connected = Rc::clone(&state.link_connected);
+        let plugins = Rc::clone(&state.plugins);
+        Rc::new(move || {
+            let connected = link_connected.get();
+            let enabled = connected && plugins.borrow().is_enabled(Plugin::FindPhone);
+            ring.set_sensitive(enabled);
+            let tooltip = if enabled {
+                gettext("Ring")
+            } else if connected {
+                gettext("Ring · find phone plugin is off")
+            } else {
+                gettext("Ring · companion link required")
+            };
+            ring.set_tooltip_text(Some(&tooltip));
+        })
+    };
+    refresh_ring();
+
     let logs = LogsPage::new();
+    // CR-44: with the Mirroring card removed, page feedback goes to toasts.
+    let on_mirror_status: Rc<dyn Fn(String)> = {
+        let toast = toast.clone();
+        Rc::new(move |text| {
+            if !text.is_empty() {
+                toast.add_toast(adw::Toast::new(&text));
+            }
+        })
+    };
     let mirror = MirrorPage::new(
         Rc::clone(&current),
         Rc::clone(&info),
         toolchain_for_ui.clone(),
         session.clone(),
         logs.clone(),
+        on_mirror_status,
     );
     let terminal = TerminalPage::new(toolchain_for_ui.clone(), Rc::clone(&current));
-    let phone = PhonePage::new(Rc::clone(&current), state.clone());
+    let phone = PhonePage::new(Rc::clone(&current), state.clone(), Rc::clone(&refresh_ring));
 
     let view_stack = adw::ViewStack::new();
     // Phone is first and is the page the window opens on.
@@ -361,6 +412,47 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
     let phone_for_live = phone.clone();
     let on_live: Rc<dyn Fn()> = Rc::new(move || phone_for_live.refresh());
 
+    let on_commands: Rc<dyn Fn()> = {
+        let window = window.downgrade();
+        let commands = Rc::clone(&commands);
+        let plugins = Rc::clone(&plugins);
+        let toolchain = toolchain_for_ui.clone();
+        let current = Rc::clone(&current);
+        let phone = phone.clone();
+        Rc::new(move || {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            let toolchain = toolchain.clone();
+            let current = Rc::clone(&current);
+            let target: Rc<dyn Fn() -> Option<(Toolchain, String)>> = Rc::new(move || {
+                let toolchain = toolchain.clone()?;
+                let serial = current.borrow().as_ref()?.serial.clone();
+                Some((toolchain, serial))
+            });
+            let phone = phone.clone();
+            let on_offered_changed: Rc<dyn Fn()> = Rc::new(move || phone.publish_commands());
+            commands_dialog::present(
+                &window,
+                Rc::clone(&commands),
+                Rc::clone(&plugins),
+                target,
+                on_offered_changed,
+            );
+        })
+    };
+
+    let on_remote_input: Rc<dyn Fn()> = {
+        let window = window.downgrade();
+        let phone = phone.clone();
+        Rc::new(move || {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            remote_input::present(&window, phone.clone());
+        })
+    };
+
     let sidebar = Sidebar::new(
         switcher.widget(),
         toolchain_for_ui.clone(),
@@ -371,6 +463,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
             on_show_transfers: Rc::clone(&on_show_transfers),
             on_send_files,
             on_install_apks,
+            on_commands: Rc::clone(&on_commands),
+            on_remote_input: Rc::clone(&on_remote_input),
         },
     );
 
@@ -420,11 +514,19 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let content_header = adw::HeaderBar::new();
 
+    // CR-44: Ring sits just left of the sidebar toggle, outside the sidebar.
+    content_header.pack_start(&ring);
+
     let sidebar_button = gtk::ToggleButton::builder()
         .icon_name("sidebar-show-symbolic")
         .tooltip_text(gettext("Show Sidebar"))
         .build();
     content_header.pack_start(&sidebar_button);
+
+    // CR-44: one suggested Mirroring/Stop button lives beside the sidebar
+    // toggle; it starts a session and doubles as Stop while one runs.
+    let mirroring = mirror.mirroring_widget().clone();
+    content_header.pack_start(&mirroring);
 
     content_header.set_title_widget(Some(&view_switcher));
 
@@ -451,33 +553,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let commands_action = gio::SimpleAction::new("commands", None);
     {
-        let window = window.downgrade();
-        let commands = Rc::clone(&commands);
-        let plugins = Rc::clone(&plugins);
-        let toolchain = toolchain_for_ui.clone();
-        let current = Rc::clone(&current);
-        let phone = phone.clone();
-        commands_action.connect_activate(move |_, _| {
-            let Some(window) = window.upgrade() else {
-                return;
-            };
-            let toolchain = toolchain.clone();
-            let current = Rc::clone(&current);
-            let target: Rc<dyn Fn() -> Option<(Toolchain, String)>> = Rc::new(move || {
-                let toolchain = toolchain.clone()?;
-                let serial = current.borrow().as_ref()?.serial.clone();
-                Some((toolchain, serial))
-            });
-            let phone = phone.clone();
-            let on_offered_changed: Rc<dyn Fn()> = Rc::new(move || phone.publish_commands());
-            commands_dialog::present(
-                &window,
-                Rc::clone(&commands),
-                Rc::clone(&plugins),
-                target,
-                on_offered_changed,
-            );
-        });
+        let on_commands = Rc::clone(&on_commands);
+        commands_action.connect_activate(move |_, _| on_commands());
     }
     if app.lookup_action("commands").is_none() {
         app.add_action(&commands_action);
@@ -485,14 +562,8 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
 
     let remote_action = gio::SimpleAction::new("remote-input", None);
     {
-        let window = window.downgrade();
-        let phone = phone.clone();
-        remote_action.connect_activate(move |_, _| {
-            let Some(window) = window.upgrade() else {
-                return;
-            };
-            remote_input::present(&window, phone.clone());
-        });
+        let on_remote_input = Rc::clone(&on_remote_input);
+        remote_action.connect_activate(move |_, _| on_remote_input());
     }
     if app.lookup_action("remote-input").is_none() {
         app.add_action(&remote_action);
@@ -504,15 +575,18 @@ pub fn new(app: &adw::Application) -> adw::ApplicationWindow {
         let plugins = Rc::clone(&plugins);
         let sidebar = sidebar.clone();
         let phone = phone.clone();
+        let refresh_ring = Rc::clone(&refresh_ring);
         plugins_action.connect_activate(move |_, _| {
             let Some(window) = window.upgrade() else {
                 return;
             };
             let sidebar = sidebar.clone();
             let phone = phone.clone();
+            let refresh_ring = Rc::clone(&refresh_ring);
             let on_changed: Rc<dyn Fn()> = Rc::new(move || {
                 sidebar.refresh_plugins();
                 phone.refresh();
+                refresh_ring();
             });
             plugins::present(&window, Rc::clone(&plugins), on_changed);
         });

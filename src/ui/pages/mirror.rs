@@ -6,7 +6,7 @@
 //! [`ScrcpyOptions::to_args`] builder. The session, not the UI, spawns scrcpy;
 //! output is pumped by the window into the Logs page.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -44,9 +44,9 @@ const RENDER_FITS: [&str; 3] = ["letterbox", "stretched", "unscaled"];
 #[derive(Clone)]
 pub struct MirrorPage {
     root: adw::PreferencesPage,
-    status: adw::ActionRow,
-    start: gtk::Button,
-    stop: gtk::Button,
+    mirroring: gtk::Button,
+    running: Rc<Cell<bool>>,
+    on_status: Rc<dyn Fn(String)>,
     max_size: adw::SpinRow,
     output: adw::ActionRow,
     bit_rate: adw::EntryRow,
@@ -113,29 +113,17 @@ impl MirrorPage {
         toolchain: Option<Toolchain>,
         session: Session,
         logs: LogsPage,
+        on_status: Rc<dyn Fn(String)>,
     ) -> Self {
         let root = adw::PreferencesPage::new();
 
-        let status = adw::ActionRow::builder()
-            .title(gettext("Mirroring"))
-            .subtitle(gettext("Not running"))
-            .subtitle_lines(2)
-            .build();
-
-        let start = gtk::Button::with_label(&gettext("Start mirroring"));
-        start.add_css_class("suggested-action");
-        start.set_valign(gtk::Align::Center);
-
-        let stop = gtk::Button::with_label(&gettext("Stop"));
-        stop.set_valign(gtk::Align::Center);
-        stop.set_sensitive(false);
-
-        status.add_suffix(&start);
-        status.add_suffix(&stop);
-
-        let session_group = adw::PreferencesGroup::new();
-        session_group.add(&status);
-        root.add(&session_group);
+        // CR-44: the Mirror page has no separate Mirroring card; one button
+        // in the content header starts mirroring and becomes Stop while the
+        // session runs. Feedback goes to a toast instead of a status card.
+        let mirroring = gtk::Button::with_label(&gettext("Mirroring"));
+        mirroring.add_css_class("suggested-action");
+        mirroring.set_valign(gtk::Align::Center);
+        mirroring.set_tooltip_text(Some(&gettext("Start mirroring")));
 
         let initial_preset = gettext("No presets");
         let presets_dropdown = gtk::DropDown::from_strings(&[initial_preset.as_str()]);
@@ -462,9 +450,9 @@ impl MirrorPage {
 
         let page = Self {
             root,
-            status,
-            start,
-            stop,
+            mirroring,
+            running: Rc::new(Cell::new(false)),
+            on_status,
             max_size,
             output,
             bit_rate,
@@ -598,15 +586,9 @@ impl MirrorPage {
         let r = Rc::clone(&refresh);
         page.window_title.connect_changed(move |_| r());
 
-        let page_for_start = page.clone();
-        page.start
-            .connect_clicked(move |_| page_for_start.start_session());
-
-        let page_for_stop = page.clone();
-        page.stop.connect_clicked(move |_| {
-            page_for_stop.status.set_subtitle(&gettext("Stopping..."));
-            page_for_stop.session.stop();
-        });
+        let page_for_toggle = page.clone();
+        page.mirroring
+            .connect_clicked(move |_| page_for_toggle.toggle_session());
 
         page.refresh();
         page
@@ -616,22 +598,40 @@ impl MirrorPage {
         &self.root
     }
 
+    /// The header's Mirroring/Stop button (CR-44).
+    pub fn mirroring_widget(&self) -> &gtk::Button {
+        &self.mirroring
+    }
+
     pub fn set_running(&self, running: bool) {
+        self.running.set(running);
         for group in &self.option_groups {
             group.set_sensitive(!running);
         }
-        self.start.set_sensitive(!running && self.is_ready());
-        self.stop.set_sensitive(running);
+        self.update_mirroring_button();
+    }
+
+    /// Keep the single header button truthful: start while idle (disabled
+    /// without a ready phone) and Stop while a session runs.
+    fn update_mirroring_button(&self) {
+        let running = self.running.get() || self.session.is_running();
+        let (label, tooltip) = if running {
+            (gettext("Stop"), gettext("Stop mirroring"))
+        } else {
+            (gettext("Mirroring"), gettext("Start mirroring"))
+        };
+        self.mirroring.set_label(&label);
+        self.mirroring.set_tooltip_text(Some(&tooltip));
+        self.mirroring.set_sensitive(running || self.is_ready());
     }
 
     pub fn set_status(&self, text: &str) {
-        self.status.set_subtitle(text);
+        (self.on_status)(text.to_owned());
     }
 
-    /// Refresh the Start state after the selected device changed.
+    /// Refresh the button state after the selected device changed.
     pub fn refresh(&self) {
-        self.start
-            .set_sensitive(self.is_ready() && !self.session.is_running());
+        self.update_mirroring_button();
         self.update_output();
     }
 
@@ -888,6 +888,17 @@ impl MirrorPage {
         self.camera_zoom.set_sensitive(on);
         self.camera_torch.set_sensitive(on);
         self.camera_high_speed.set_sensitive(on);
+    }
+
+    /// The header's one button starts scrcpy while idle and stops the
+    /// running session; the Mirror page no longer has a second Stop button.
+    fn toggle_session(&self) {
+        if self.running.get() || self.session.is_running() {
+            self.set_status(&gettext("Stopping..."));
+            self.session.stop();
+        } else {
+            self.start_session();
+        }
     }
 
     fn start_session(&self) {

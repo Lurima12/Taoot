@@ -150,7 +150,11 @@ struct SubPage {
 }
 
 impl PhonePage {
-    pub fn new(current: Rc<RefCell<Option<Device>>>, state: SharedState) -> Self {
+    pub fn new(
+        current: Rc<RefCell<Option<Device>>>,
+        state: SharedState,
+        on_link_changed: Rc<dyn Fn()>,
+    ) -> Self {
         let SharedState {
             info,
             live,
@@ -1066,6 +1070,7 @@ impl PhonePage {
                             }
                             drop(ids);
                             link_connected.set(true);
+                            on_link_changed();
                             phone_root.set_visible_child_name("content");
                             if link_status_for_events.text() == "—"
                                 || link_status_for_events.text().starts_with("Companion")
@@ -1083,6 +1088,7 @@ impl PhonePage {
                             connected.borrow_mut().retain(|id| *id != device_id);
                             if connected.borrow().is_empty() {
                                 link_connected.set(false);
+                                on_link_changed();
                                 if link_status_for_events.text().starts_with("Companion") {
                                     link_status_for_events.set_label(&gettext(
                                         "Companion link · waiting for the phone",
@@ -1094,6 +1100,7 @@ impl PhonePage {
                             trusted.borrow_mut().retain(|device| device.id != device_id);
                             connected.borrow_mut().retain(|id| *id != device_id);
                             link_connected.set(false);
+                            on_link_changed();
                             *notice.borrow_mut() = None;
                             banner.set_revealed(trusted.borrow().is_empty());
                         }

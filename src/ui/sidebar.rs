@@ -28,6 +28,8 @@ pub struct SidebarCallbacks {
     pub on_show_transfers: Rc<dyn Fn()>,
     pub on_send_files: Rc<dyn Fn()>,
     pub on_install_apks: Rc<dyn Fn()>,
+    pub on_commands: Rc<dyn Fn()>,
+    pub on_remote_input: Rc<dyn Fn()>,
 }
 
 impl Sidebar {
@@ -43,6 +45,8 @@ impl Sidebar {
             on_show_transfers,
             on_send_files,
             on_install_apks,
+            on_commands,
+            on_remote_input,
         } = callbacks;
 
         let root = adw::ToolbarView::new();
@@ -62,13 +66,36 @@ impl Sidebar {
         bottom_spacer.set_vexpand(true);
         center.append(&bottom_spacer);
 
-        // CR-30: Ring and the device switcher live in this pane's own header
-        // bar, level with the content pane's sidebar toggle and tabs.
+        // CR-30/CR-44: this pane's header has Remote input at the start, the
+        // device switcher in the centre, and Commands at the end, level with
+        // the content pane's header. Ring lives in the content header instead.
         let header = adw::HeaderBar::new();
         header.set_show_start_title_buttons(false);
         header.set_show_end_title_buttons(false);
-        header.pack_start(card.ring_widget());
+
+        let remote_input = gtk::Button::builder()
+            .icon_name("input-touchpad-symbolic")
+            .tooltip_text(gettext("Remote input"))
+            .build();
+        remote_input.add_css_class("flat");
+        remote_input.connect_clicked({
+            let on_remote_input = Rc::clone(&on_remote_input);
+            move |_| on_remote_input()
+        });
+        header.pack_start(&remote_input);
+
         header.set_title_widget(Some(device_switcher));
+
+        let commands = gtk::Button::builder()
+            .icon_name("system-run-symbolic")
+            .tooltip_text(gettext("Commands"))
+            .build();
+        commands.add_css_class("flat");
+        commands.connect_clicked({
+            let on_commands = Rc::clone(&on_commands);
+            move |_| on_commands()
+        });
+        header.pack_end(&commands);
         root.add_top_bar(&header);
 
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 6);
