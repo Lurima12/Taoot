@@ -21,7 +21,7 @@
   </categories>
   <content_rating type="oars-1.1"/>
   <releases>
-    <release version="0.1.0" date="2026-12-08">
+    <release version="0.1.0" date="2026-12-24">
       <description>
         <p>First release: device list, mirroring controls, wireless pairing, file and APK transfer, the adb console, and a built-in KDE Connect companion link with live indicators, notifications, SMS/MMS and RCS business chats, clipboard history, commands, remote input, presentation mode and multimedia control. Name and app ID are Taoot (formerly Tumbu).</p>
       </description>

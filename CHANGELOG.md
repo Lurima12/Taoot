@@ -5,6 +5,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-24
+
 ### Added
 - 2026-12-17: Start at Login (CR-43). The main menu has a stateful **Start at Login** item that asks the desktop Background portal to add or remove the host autostart entry with `Exec=flatpak run --command=taoot io.github.Lurima12.Taoot --hidden`; the checkbox and `start-at-login` setting change only after the portal confirms, and failures keep the old state with a toast. At login Taoot starts with `--hidden`, keeps its companion link running, and shows no window; a hidden second launch exits silently and normal activation presents the existing window. 131 tests pass.
 - 2026-12-17: three coherent responsive window modes (CR-42): wide (> 900 sp) shows the native header tabs with icon+label, docks the sidebar and keeps two Phone overview columns; medium (721-900 sp) keeps the sidebar docked, moves the tabs to a bottom `AdwViewSwitcherBar` with icon above label, and reflows the overview to one column; narrow (≤ 720 sp) keeps the bottom tabs and collapses the sidebar into an overlay. Breakpoints live in `src/ui/layout.rs`; 125 tests pass.
@@ -70,6 +72,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-29: spec pack (`AGENTS.md`, `DESIGN.md`, `CRITERIA.md`, `ARCHITECTURE.md`, `PROGRESS.md`, `CHANGELOG.md`) covering requirements R1-R12, criteria C1-C10, milestones M0-M10 and open decisions D1-D7.
 
 ### Changed
+- 2026-12-24: consumer-oriented README for the public GitHub release. Taoot 0.1.0 is the first release published on GitHub with a `Taoot.flatpak` bundle.
 - 2026-12-24: header and sidebar rearrangement (CR-44). The content header now holds Ring, the Sidebar toggle and one Mirroring/Stop button at the start; the single button starts scrcpy when a ready phone is selected, turns into Stop while a session runs, and is disabled while idle without a phone. The sidebar header holds Remote input at the start, the centered device switcher and Commands at the end, and Ring moved out of the sidebar header to just left of the hamburger toggle. The Mirroring card inside the Mirror tab is removed; status and preset feedback use toasts. 131 tests pass; the layout and no-device disabled state were verified in the running Flatpak, while the live start/stop toggle still needs a ready phone.
 - 2026-12-09: the manifest passes `flatpak-builder-lint` (manifest/builddir) after requiring Flatpak 1.16.0 for `--device=usb` and removing the invalid `size` source keys; the desktop file validates clean. The only remaining linter errors need a public repository and screenshots. Flathub's Generative AI policy was checked and blocks an agent-written manifest/PR, so submission is a user step.
 - 2026-12-09: the Flatpak now builds its tools from source instead of unpacking the `extra-data` release. The manifest adds protobuf 21.12, googletest 1.15.2, android-tools 37.0.1 (with mDNS discovery) and scrcpy 5.0, using the GNOME runtime's SDL3, FFmpeg and libusb; tools install to `/app/bin` and the server to `/app/share/scrcpy`. The device-side `scrcpy-server` remains the official prebuilt jar because the Android SDK tooling is not available. 49 MB installed.
@@ -146,6 +149,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Code releases 
 - 2026-11-30: Every device appeared twice in the sidebar: `set_devices` appended the rows in two loops. Found by visual review of the first M2 build.
 
 ### Security
+- 2026-12-24: before the public GitHub push, every reachable blob and commit message was scanned and the history rewritten again to genericize live carrier and RBM service examples and prune the old unreachable history; no credentials, tokens, private keys, local IPs, hostnames, device identifiers or live service names remain in any commit. A backup of the pre-scrub repository stays outside the project.
 - 2026-12-03: before publication, the git history was rewritten to replace the test phone's model, KDE Connect device ID, local IP addresses and the test APK package with documentation values; no device identifiers remain in any commit. A backup bundle stays outside the repository.
 
 ### Planned
