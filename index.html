@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Taoot — Flatpak repository</title>
+  <style>
+    :root { color-scheme: light dark; --accent: #3584e4; }
+    body { font-family: system-ui, sans-serif; line-height: 1.55; max-width: 44rem; margin: 0 auto; padding: 3rem 1.25rem 4rem; }
+    h1 { font-size: 2.4rem; margin-bottom: .2rem; }
+    h2 { margin-top: 2rem; }
+    p.lead { font-size: 1.15rem; opacity: .85; }
+    pre { padding: .9rem 1rem; border-radius: 10px; overflow-x: auto; background: rgba(127,127,127,.15); }
+    code { font-family: ui-monospace, monospace; }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <h1>Taoot</h1>
+  <p class="lead">A native GNOME front-end for scrcpy — mirror and control your Android phone from a clean desktop app.</p>
+  <p><a href="https://github.com/Lurima12/Taoot">Source and README</a> · <a href="https://github.com/Lurima12/Taoot/releases">Releases</a></p>
+
+  <h2>Install or update with Flatpak</h2>
+  <pre><code>flatpak remote-add --user --if-not-exists taoot https://lurima12.github.io/Taoot/Taoot.flatpakrepo
+flatpak install --user taoot io.github.Lurima12.Taoot
+flatpak update --user</code></pre>
+  <p>Or download <a href="Taoot.flatpak">Taoot.flatpak</a> directly and install it with <code>flatpak install --user ./Taoot.flatpak</code>.</p>
+
+  <h2>Repository details</h2>
+  <ul>
+    <li><a href="Taoot.flatpakrepo">Taoot.flatpakrepo</a> — signed repository configuration</li>
+    <li><a href="Taoot-release-key.asc">Taoot-release-key.asc</a> — release signing public key</li>
+    <li><a href="Taoot.flatpak.sha256">Taoot.flatpak.sha256</a> — checksum for the current bundle</li>
+  </ul>
+</body>
+</html>
