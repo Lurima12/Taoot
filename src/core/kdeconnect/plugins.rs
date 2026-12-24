@@ -485,8 +485,8 @@ pub fn business_name(agent: &str) -> String {
 }
 
 /// Capitalize a slug word, leaving connecting words such as "by" or "of" in
-/// lowercase unless they end the name. Short slugs such as `abc` or `acme` are
-/// acronyms, so they stay uppercase rather than becoming "Bni" and "Axa".
+/// lowercase unless they end the name. Short slugs such as `abc` stay
+/// uppercase rather than becoming `Abc`.
 fn title_word(word: &str, last: bool) -> String {
     let small = matches!(word, "by" | "of" | "and" | "for" | "the" | "on" | "in");
     if !last && small {
