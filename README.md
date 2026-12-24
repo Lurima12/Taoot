@@ -36,6 +36,20 @@ To uninstall:
 flatpak uninstall --user io.github.Lurima12.Taoot
 ```
 
+### Automatic updates from the signed repository
+
+Taoot also publishes a signed Flatpak repository on GitHub Pages, so you can install once and get future versions with `flatpak update`:
+
+```sh
+flatpak remote-add --user --if-not-exists taoot https://lurima12.github.io/Taoot/Taoot.flatpakrepo
+flatpak install --user taoot io.github.Lurima12.Taoot
+flatpak update --user
+```
+
+The repository is signed with Taoot's release key, published at
+[`Taoot-release-key.asc`](https://lurima12.github.io/Taoot/Taoot-release-key.asc).
+The [repository page](https://lurima12.github.io/Taoot/) has the same commands and links.
+
 ## Quick start
 
 1. **Prepare your phone.** Open *Settings → About phone* and tap *Build number* seven times to enable Developer options. Turn on **USB debugging** in *Developer options*.
@@ -117,7 +131,7 @@ Project notes live alongside the code: [`DESIGN.md`](DESIGN.md) describes the us
 
 ### Releases and signing
 
-Every version is tagged and published on the [Releases](https://github.com/Lurima12/Taoot/releases) page with its `Taoot.flatpak` bundle. Maintainers can also create a signed Flatpak repository with `scripts/build-flatpak.sh` by setting `TAOOT_REPO_URL` and `TAOOT_GPG_KEY`; the script writes `Taoot.flatpak`, `Taoot.flatpakrepo` and the repository directory.
+Every version is tagged and published on the [Releases](https://github.com/Lurima12/Taoot/releases) page with its `Taoot.flatpak` bundle and checksum. The same release is exported to the signed Flatpak repository at [lurima12.github.io/Taoot](https://lurima12.github.io/Taoot/) (configured by `Taoot.flatpakrepo` in the `gh-pages` branch). Maintainers can regenerate the repository locally with `scripts/build-flatpak.sh` by setting `TAOOT_REPO_URL=https://lurima12.github.io/Taoot/repo` and `TAOOT_GPG_KEY=<release-key-fingerprint>`; the script writes `Taoot.flatpak`, `Taoot.flatpakrepo` and the repository directory. After updating the version, CHANGELOG and metainfo and building the bundle, `scripts/publish-release.sh VERSION` tags the commit, creates the GitHub release with the bundle and checksum, and uses the matching CHANGELOG section as release notes.
 
 ## Credits
 
